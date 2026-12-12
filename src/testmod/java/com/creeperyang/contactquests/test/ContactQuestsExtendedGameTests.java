@@ -16,6 +16,7 @@ import com.creeperyang.contactquests.quest.task.RedPacketTask;
 import com.creeperyang.contactquests.registry.ModItems;
 import com.creeperyang.contactquests.bridge.ITeamDataExtension;
 import com.creeperyang.contactquests.utils.ContactMailNbt;
+import com.electronwill.nightconfig.core.CommentedConfig;
 import com.flechazo.contact.common.block.MailboxBlock;
 import com.flechazo.contact.common.item.PostcardItem;
 import com.flechazo.contact.common.item.RedPacketItem;
@@ -57,6 +58,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.fml.config.ConfigTracker;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -506,7 +508,16 @@ public final class ContactQuestsExtendedGameTests {
         PartyTeam team = party(player);
         bindMailbox(helper, player, 5);
         NpcLlmConfig.Config origLlm = NpcLlmConfig.INSTANCE.current();
+        // Forge autosaves each set(). A file watcher can reload the earlier false value
+        // between re-enabling delivery and sending the card. Keep the real spec and its
+        // cache invalidation, but scope these rapid changes to this synchronous test.
+        var spec = ContactConfig.INSTANCE.getSPEC();
+        var registered = ConfigTracker.INSTANCE.fileMap().get("contactquests/contactquests-common.toml");
+        helper.assertTrue(registered != null && registered.getConfigData() != null, "Missing Forge common config");
+        var originalConfig = registered.getConfigData();
         boolean origDelivery = ContactConfig.INSTANCE.getEnableDeliveryTime().get();
+        var testConfig = CommentedConfig.inMemory();
+        spec.correct(testConfig);
         ServerQuestFile file = ServerQuestFile.INSTANCE;
         Chapter chapter = new Chapter(file.newID(), file, file.getDefaultChapterGroup(), "cq_ext_llm_" + player.getUUID());
         file.getDefaultChapterGroup().addChapter(chapter);
@@ -531,6 +542,7 @@ public final class ContactQuestsExtendedGameTests {
             npcs.put(publicNpc, mockNpc(true));
             NpcLlmConfig.INSTANCE.configure(new NpcLlmConfig.Config(true, providers, npcs));
             npcOverrides.setNpcData(hiddenNpc, 5, false);
+            spec.setConfig(testConfig);
             ContactConfig.INSTANCE.getEnableDeliveryTime().set(true);
 
             // 1. Before quests or conversations: publicNpc visible, hiddenNpc hidden with delay=5
@@ -561,9 +573,14 @@ public final class ContactQuestsExtendedGameTests {
 
             // 3. Global enableDeliveryTime=false overrides hidden/available delay to 0
             ContactConfig.INSTANCE.getEnableDeliveryTime().set(false);
+            spec.afterReload();
             helper.assertTrue(Integer.valueOf(0).equals(DataManager.INSTANCE.getAvailableTargets(player).get(hiddenNpc)),
                     "Disabling enableDeliveryTime did not force LLM delay to 0");
             ContactConfig.INSTANCE.getEnableDeliveryTime().set(true);
+            spec.afterReload();
+            helper.assertTrue(ContactConfig.INSTANCE.getEnableDeliveryTime().get()
+                            && Integer.valueOf(5).equals(DataManager.INSTANCE.getAvailableTargets(player).get(hiddenNpc)),
+                    "Re-enabling delivery did not restore 5 ticks after config cache invalidation");
 
             // 4. Ender mail arrives immediately (0 ticks) while normal mail respects 5 ticks
             PlatformHelper.resetMailboxContents(team.getId());
@@ -571,7 +588,12 @@ public final class ContactQuestsExtendedGameTests {
             ContactMailNbt.INSTANCE.setSender(normalCard, player.getScoreboardName());
             helper.assertTrue(DataManager.INSTANCE.matchPostcardTaskItem(player, normalCard, hiddenNpc),
                     "matchPostcardTaskItem rejected normal LLM card");
-            // Pending in KubeJSMailQueueSavedData; not yet arrived in conversation until 5 ticks
+            var pending = KubeJSMailQueueSavedData.Companion.get(level).save(new CompoundTag()).getList("PendingMails", 10);
+            helper.assertTrue(pending.stream().map(tag -> (CompoundTag) tag)
+                            .filter(tag -> hiddenNpc.equals(tag.getString("Recipient")))
+                            .filter(tag -> team.getId().equals(tag.getUUID("TeamUUID")) && tag.getInt("TicksLeft") == 5)
+                            .count() == 1,
+                    "Normal LLM card was not queued once for the sending team with five ticks remaining");
             ((ITeamDataExtension) data).contactQuests$removeTag("CQLlmUnlock_" + player.getUUID());
             helper.assertTrue(!llmStore.hasActiveConversation(hiddenNpc, team.getId(), player.getUUID(), "player"),
                     "Normal LLM mail arrived immediately without configured delivery delay");
@@ -623,15 +645,17 @@ public final class ContactQuestsExtendedGameTests {
             helper.assertTrue(DataManager.INSTANCE.getAvailableTargets(player).containsKey(hiddenNpc),
                     "Existing LLM conversation did not keep NPC visible after quest removal");
         } finally {
+            spec.setConfig(originalConfig);
             onlineByUuid.remove(player.getUUID(), player);
             cleanupMailbox(team.getId());
             npcOverrides.removeNpcData(hiddenNpc);
-            ContactConfig.INSTANCE.getEnableDeliveryTime().set(origDelivery);
             NpcLlmConfig.INSTANCE.configure(origLlm);
             if (chapter != null) {
                 com.creeperyang.contactquests.quest.QuestGraphService.INSTANCE.deleteChapter(level, chapter.getCodeString());
             }
         }
+        helper.assertTrue(ContactConfig.INSTANCE.getEnableDeliveryTime().get() == origDelivery,
+                "LLM delivery test did not restore the Forge delivery setting");
         helper.succeed();
     }
 
