@@ -71,7 +71,7 @@ internal object NpcTargetResolver {
             .firstOrNull() ?: ItemStack.EMPTY
     }
 
-    fun getHiddenTargets(player: ServerPlayer): Map<String, Int> {
+    fun getHiddenTargets(player: ServerPlayer, visible: Map<String, Int> = getAvailableTargets(player)): Map<String, Int> {
         val hidden = mutableMapOf<String, Int>()
         val level = player.serverLevel()
         val kubeData = KubeJSNpcSavedData.get(level)
@@ -82,7 +82,6 @@ internal object NpcTargetResolver {
                 hidden[name] = if (enableDelay) config.deliveryTime else 0
             }
         }
-        val visible = getAvailableTargets(player)
         NpcLlmConfig.names().forEach { name ->
             if (!visible.containsKey(name)) {
                 hidden[name] = if (enableDelay) NpcConfigManager.getDeliveryTime(name, level) else 0
@@ -104,18 +103,16 @@ internal object NpcTargetResolver {
     private fun unlockedOrCompletedQuestTargets(teamData: TeamData?): Set<String> {
         if (teamData == null) return emptySet()
         val targets = mutableSetOf<String>()
-        ServerQuestFile.INSTANCE?.allChapters.orEmpty().forEach { chapter ->
-            chapter.quests.forEach { quest ->
-                if (teamData.canStartTasks(quest) || teamData.isCompleted(quest)) {
-                    quest.tasks.forEach { task ->
-                        if (task is ContactTask && task.targetAddressee.isNotBlank()) {
-                            targets.add(task.targetAddressee)
-                        }
+        DataManager.contactQuests.forEach { quest ->
+            if (teamData.canStartTasks(quest) || teamData.isCompleted(quest)) {
+                quest.tasks.forEach { task ->
+                    if (task is ContactTask && task.targetAddressee.isNotBlank()) {
+                        targets.add(task.targetAddressee)
                     }
-                    quest.rewards.forEach { reward ->
-                        if (reward is ParcelRewardBase && reward.targetAddressee.isNotBlank()) {
-                            targets.add(reward.targetAddressee)
-                        }
+                }
+                quest.rewards.forEach { reward ->
+                    if (reward is ParcelRewardBase && reward.targetAddressee.isNotBlank()) {
+                        targets.add(reward.targetAddressee)
                     }
                 }
             }
@@ -125,10 +122,7 @@ internal object NpcTargetResolver {
 
     private fun fileChoiceTargets(player: ServerPlayer): Set<String> {
         val data = getTeamData(player) ?: return emptySet()
-        return ServerQuestFile.INSTANCE?.allChapters.orEmpty()
-            .flatMap { it.quests }
-            .flatMap { it.rewards }
-            .filterIsInstance<ParcelChoiceReward>()
+        return DataManager.choiceRewards.asSequence()
             .filter { data.isCompleted(it.quest) && data.isRewardReadyToClaim(player.uuid, it) }
             .map { it.claimRecipient }
             .toSet()

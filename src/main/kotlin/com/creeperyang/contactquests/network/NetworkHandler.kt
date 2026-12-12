@@ -7,7 +7,11 @@ object NetworkHandler {
 
     fun register(event: RegisterPayloadHandlersEvent) {
         val registrar = event.registrar("contactquests")
-            .versioned("1.3.0")
+            .versioned("1.4.0")
+
+        registrar.playToClient(TaskTransitMessage.TYPE, TaskTransitMessage.STREAM_CODEC, TaskTransitMessage::handle)
+        registrar.playToClient(MailPageMessage.TYPE, MailPageMessage.STREAM_CODEC, MailPageMessage::handle)
+        registrar.playToServer(RequestMailPage.TYPE, RequestMailPage.STREAM_CODEC, RequestMailPage::handle)
 
         registrar.playToServer(RequestChoiceMessage.TYPE, RequestChoiceMessage.STREAM_CODEC, RequestChoiceMessage::handle)
         registrar.playToServer(PrepareChoicePostcardMessage.TYPE, PrepareChoicePostcardMessage.STREAM_CODEC, PrepareChoicePostcardMessage::handle)

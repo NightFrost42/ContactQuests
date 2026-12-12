@@ -1,6 +1,8 @@
 package com.creeperyang.contactquests.client.gui
 
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.client.ClientMailStatus
+import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.client.util.TooltipUtils
 import com.creeperyang.contactquests.client.util.MailItemInteraction
 import dev.ftb.mods.ftblibrary.icon.Color4I
@@ -36,10 +38,10 @@ abstract class BaseValidTaskScreen<T : Task>(
     abstract fun addSubmitTooltip(list: TooltipList, hasValidSlot: Boolean)
 
     override fun addWidgets() {
-        setWidth(max(156, theme.getStringWidth(titleComponent) + 12))
+        setWidth(max(246, theme.getStringWidth(titleComponent) + 12))
 
         mainPanel = createMainPanel()
-        mainPanel.setPosAndSize(0, 22, 144, 0)
+        mainPanel.setPosAndSize(0, 44, 144, 0)
         add(mainPanel)
 
         backButton = object : SimpleTextButton(this, Component.translatable("contactquest.gui.back"), Color4I.empty()) {
@@ -57,13 +59,17 @@ abstract class BaseValidTaskScreen<T : Task>(
             }
             override fun renderTitleInCenter() = true
             override fun addMouseOverText(list: TooltipList) {
+                if (coveredByTransit()) {
+                    list.add(Component.translatable("contactquests.mail.covered"))
+                    return
+                }
                 val hasSlot = findValidSlot(Minecraft.getInstance().player ?: return) != -1
                 addSubmitTooltip(list, hasSlot)
                 TooltipUtils.wrap(list)
             }
             override fun getWidgetType(): WidgetType {
                 val hasSlot = findValidSlot(Minecraft.getInstance().player ?: return WidgetType.DISABLED) != -1
-                return if (hasSlot) WidgetType.NORMAL else WidgetType.DISABLED
+                return if (hasSlot && !coveredByTransit()) WidgetType.NORMAL else WidgetType.DISABLED
             }
         }
 
@@ -71,7 +77,14 @@ abstract class BaseValidTaskScreen<T : Task>(
         add(submitButton)
     }
 
+    fun coveredByTransit(): Boolean {
+        val mail = task as? ContactTask ?: return false
+        val data = ClientQuestFile.INSTANCE?.selfTeamData ?: return false
+        return ClientMailStatus.pending(mail, data) > 0 && ClientMailStatus.remaining(mail, data) == 0L
+    }
+
     private fun handleSubmit() {
+        if (coveredByTransit()) return
         val mc = Minecraft.getInstance()
         val player = mc.player ?: return
         if (mc.connection == null) return
@@ -96,7 +109,23 @@ abstract class BaseValidTaskScreen<T : Task>(
     override fun drawBackground(graphics: GuiGraphics?, theme: Theme, x: Int, y: Int, w: Int, h: Int) {
         super.drawBackground(graphics, theme, x, y, w, h)
         if (graphics != null) {
-            theme.drawString(graphics, titleComponent, x + w / 2, y + 6, Color4I.WHITE, Theme.CENTERED)
+            theme.drawString(graphics, titleComponent, x + w / 2, y + 5, Color4I.WHITE, Theme.CENTERED)
+            val mail = task as? ContactTask ?: return
+            val data = ClientQuestFile.INSTANCE?.selfTeamData ?: return
+            val font = Minecraft.getInstance().font
+            val progress = ClientMailStatus.summary(mail, data).string
+            val span = w - 20
+            val left = x + 10
+            val delivered = data.getProgress(mail).coerceIn(0, mail.count)
+            val pending = ClientMailStatus.pending(mail, data).coerceAtMost(mail.count - delivered)
+            fun end(amount: Long) = left + (amount.toDouble() / mail.count * span).toInt()
+            graphics.drawCenteredString(font, font.plainSubstrByWidth(progress, span), x + w / 2, y + 16, 0xCCEDFF)
+            graphics.fill(left, y + 27, left + span, y + 30, 0xFF414852.toInt())
+            graphics.fill(left, y + 27, end(delivered), y + 30, 0xFF63CB87.toInt())
+            graphics.fill(end(delivered), y + 27, end(delivered + pending), y + 30, 0xFFE8B55B.toInt())
+            if (pending > 0) {
+                graphics.drawCenteredString(font, ClientMailStatus.eta(mail), x + w / 2, y + 32, 0xFFE197)
+            }
         }
     }
 

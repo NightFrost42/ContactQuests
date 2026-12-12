@@ -154,6 +154,10 @@ class ChoiceRewardSavedData : SavedData() {
         }
     }
 
+    fun active(player: UUID, team: UUID?) = inFlight.values.asSequence()
+        .filter { it.playerId == player && it.teamId == team && !it.cancelled && !it.delivered }
+        .map { MailRecord(MailKind.CHOICE, MailState.CONFIRMING, it.recipient, ticks = it.ticks) }
+
     fun tick(level: ServerLevel) {
         if (inFlight.isEmpty()) return
         inFlight.values.toList().forEach { request ->
@@ -206,6 +210,8 @@ class ChoiceRewardSavedData : SavedData() {
         }
         if (request.granted || team.isRewardClaimed(player.uuid, reward)) {
             request.delivered = true
+            MailHistorySavedData.get(player.serverLevel()).record(request.playerId, request.teamId,
+                MailRecord(MailKind.CHOICE, MailState.CONFIRMED, request.recipient, time = player.server.overworld().gameTime))
             inFlight.remove(request.token)
             RewardDistributionManager.flush(player.serverLevel())
             setDirty()
@@ -236,6 +242,8 @@ class ChoiceRewardSavedData : SavedData() {
             )
             RewardDistributionManager.flush(level)
         }
+        if (request.accepted) MailHistorySavedData.get(level).record(request.playerId, request.teamId,
+            MailRecord(MailKind.CHOICE, MailState.CANCELLED, request.recipient, time = level.server.overworld().gameTime))
         request.cancelled = true
         inFlight.remove(request.token)
         setDirty()

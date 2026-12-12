@@ -15,6 +15,9 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.level.saveddata.SavedData
 import java.util.*
+import java.math.BigInteger
+import com.creeperyang.contactquests.network.TaskTransitMessage
+import net.neoforged.neoforge.network.PacketDistributor
 
 class TaskDeliverySavedData : SavedData() {
     data class PendingParcel(
@@ -23,57 +26,98 @@ class TaskDeliverySavedData : SavedData() {
         var ticksLeft: Int,
         val target: String,
         val amount: Long,
-        val teamId: UUID?
+        val teamId: UUID?,
+        val item: String = "",
+        var blocked: Boolean = false
     )
 
-    private val pendingParcels = Collections.synchronizedList(ArrayList<PendingParcel>())
+    private val queue = DeliveryQueue<PendingParcel>({ it.teamId }) { it.playerUUID }
+    private class Bucket {
+        var amount = BigInteger.ZERO
+        val deadlines = TreeMap<Long, Int>()
+    }
+    private val index = hashMapOf<UUID, MutableMap<Long, Bucket>>()
+    private val changes = hashMapOf<UUID, MutableSet<Long>>()
+    private val viewers = WeakHashMap<ServerPlayer, UUID>()
 
-    fun addParcel(player: ServerPlayer, taskId: Long, duration: Int, target: String, amount: Long, teamId: UUID) {
-        require(amount > 0) { "A task delivery must contain a positive submitted amount" }
-        val entry = PendingParcel(player.uuid, taskId, duration, target, amount, teamId)
-        pendingParcels.add(entry)
-        setDirty()
-        ContactQuests.debug("为${player.name.string}添加包裹, 任务id $taskId, 剩余时间 $duration ticks")
+    private fun update(ticket: DeliveryQueue.Ticket<PendingParcel>, add: Boolean) {
+        val p = ticket.mail
+        val team = p.teamId ?: return
+        val tasks = index.getOrPut(team) { mutableMapOf() }
+        val bucket = tasks.getOrPut(p.taskId) { Bucket() }
+        val sign = if (add) 1 else -1
+        // Exact accumulator lets a saturated Long total recover correctly on dequeue.
+        bucket.amount += BigInteger.valueOf(if (add) p.amount else -p.amount)
+        val count = (bucket.deadlines[ticket.due] ?: 0) + sign
+        if (count == 0) bucket.deadlines.remove(ticket.due) else bucket.deadlines[ticket.due] = count
+        if (bucket.deadlines.isEmpty()) tasks.remove(p.taskId)
+        if (tasks.isEmpty()) index.remove(team)
+        changes.getOrPut(team) { mutableSetOf() }.add(p.taskId)
     }
 
-    fun getPendingAmount(teamId: UUID, taskId: Long): Long = synchronized(pendingParcels) {
-        pendingParcels.asSequence()
-            .filter { it.teamId == teamId && it.taskId == taskId }
-            .fold(0L) { total, parcel -> total + parcel.amount.coerceAtMost(Long.MAX_VALUE - total) }
+    private fun enqueue(p: PendingParcel) = update(queue.add(p, p.ticksLeft), true)
+
+    @JvmOverloads
+    fun addParcel(player: ServerPlayer, taskId: Long, duration: Int, target: String, amount: Long, teamId: UUID,
+                  item: String = "") {
+        require(amount > 0) { "A task delivery must contain a positive submitted amount" }
+        enqueue(PendingParcel(player.uuid, taskId, duration, target, amount, teamId, item))
+        setDirty()
+    }
+
+    fun getPendingAmount(teamId: UUID, taskId: Long): Long =
+        index[teamId]?.get(taskId)?.amount?.min(MAX_AMOUNT)?.toLong() ?: 0L
+
+    fun nextDelivery(teamId: UUID, taskId: Long): Int =
+        index[teamId]?.get(taskId)?.deadlines?.firstKey()?.let { queue.until(it) } ?: 0
+
+    internal fun active(player: UUID, team: UUID?) = queue.records(player, team) {
+        val p = it.mail
+        MailRecord(MailKind.TASK, if (p.blocked) MailState.LOCKED else MailState.TRANSIT,
+            p.target, p.amount, queue.remaining(it), item = p.item)
+    }
+
+    fun sync(level: ServerLevel) {
+        for (player in level.server.playerList.players) {
+            val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)?.id ?: NO_TEAM
+            val reset = viewers.put(player, team) != team
+            val ids = if (reset) index[team]?.keys.orEmpty() else changes[team] ?: continue
+            if (ids.isEmpty()) {
+                if (reset) PacketDistributor.sendToPlayer(player, TaskTransitMessage(team, true, emptyList()))
+                continue
+            }
+            ids.asSequence().chunked(512).forEachIndexed { page, keys ->
+                val rows = keys.map { TaskTransitMessage.Row(it, getPendingAmount(team, it), nextDelivery(team, it)) }
+                PacketDistributor.sendToPlayer(player, TaskTransitMessage(team, reset && page == 0, rows))
+            }
+        }
+        changes.clear()
     }
 
     fun tick(level: ServerLevel) {
-        if (pendingParcels.isEmpty()) return
-
         val notifiedThisTick = mutableSetOf<Pair<UUID, String>>()
-
-        val iterator = pendingParcels.iterator()
-        while (iterator.hasNext()) {
-            val parcel = iterator.next()
-            if (parcel.ticksLeft > 0) {
-                parcel.ticksLeft--
-                setDirty()
+        if (queue.tick { ticket ->
+            val parcel = ticket.mail
+            val result = completeDelivery(level, parcel, notifiedThisTick)
+            update(ticket, false)
+            if (result != null) {
+                MailHistorySavedData.get(level).record(parcel.playerUUID, parcel.teamId,
+                    MailRecord(MailKind.TASK, result, parcel.target, parcel.amount, time = level.gameTime, item = parcel.item))
+                null
+            } else {
+                parcel.blocked = true
+                ticket.due = queue.deadline(200)
+                update(ticket, true)
+                200
             }
-
-            if (parcel.ticksLeft <= 0) {
-                if (completeDelivery(level, parcel, notifiedThisTick)) {
-                    iterator.remove()
-                    setDirty()
-                } else {
-                    // 遇到临时任务锁定或团队数据暂未就绪时保留已受理的数量，延后重试而不能丢单。
-                    parcel.ticksLeft = 200;
-                    setDirty()
-                }
-            }
-            setDirty()
-        }
+        }) setDirty()
     }
 
     private fun completeDelivery(
         level: ServerLevel,
         parcel: PendingParcel,
         notifiedTargets: MutableSet<Pair<UUID, String>>
-    ) :Boolean {
+    ): MailState? {
         val teamManager = FTBTeamsAPI.api().manager
 
         val team = if (parcel.teamId != null) {
@@ -84,29 +128,29 @@ class TaskDeliverySavedData : SavedData() {
 
         if (team == null) {
             ContactQuests.warn("未找到玩家UUID的队伍：${parcel.playerUUID}")
-            return false
+            return null
         }
 
         val questFile = ServerQuestFile.INSTANCE
         if (questFile == null) {
             ContactQuests.warn("ServerQuestFile 还没加载。")
-            return false
+            return null
         }
 
         val teamData = questFile.getNullableTeamData(team.id)
 
         if (teamData == null) {
             ContactQuests.warn("任务 Team未找到团队数据：${team.id}")
-            return false
+            return null
         }
 
-        if (teamData.isLocked) return false
+        if (teamData.isLocked) return null
 
         val task = questFile.getTask(parcel.taskId)
 
         if (task !is ContactTask) {
             ContactQuests.warn("任务已从文件中删除或 ID 已变更 (Task ID: ${parcel.taskId})")
-            return true
+            return MailState.REMOVED
         }
 
         val countToSubmit = parcel.amount.coerceAtMost(task.getAmountNeeded(teamData))
@@ -131,22 +175,23 @@ class TaskDeliverySavedData : SavedData() {
             }
         }
 
-        return true
+        return MailState.DELIVERED
     }
 
     override fun save(tag: CompoundTag, provider: HolderLookup.Provider): CompoundTag {
         val list = ListTag()
-        synchronized(pendingParcels) {
-            for (p in pendingParcels) {
-                val pTag = CompoundTag()
-                pTag.putUUID("uuid", p.playerUUID)
-                pTag.putLong("taskId", p.taskId)
-                pTag.putInt("ticks", p.ticksLeft)
-                pTag.putString("target", p.target)
-                pTag.putLong("amount", p.amount)
-                if (p.teamId != null) pTag.putUUID("team", p.teamId)
-                list.add(pTag)
-            }
+        for (ticket in queue.all()) {
+            val p = ticket.mail
+            val pTag = CompoundTag()
+            pTag.putUUID("uuid", p.playerUUID)
+            pTag.putLong("taskId", p.taskId)
+            pTag.putInt("ticks", queue.remaining(ticket))
+            if (p.blocked) pTag.putBoolean("blocked", true)
+            if (p.item.isNotEmpty()) pTag.putString("item", p.item)
+            pTag.putString("target", p.target)
+            pTag.putLong("amount", p.amount)
+            if (p.teamId != null) pTag.putUUID("team", p.teamId)
+            list.add(pTag)
         }
         tag.put("PendingParcels", list)
         tag.putInt("DeliveryVersion", 2)
@@ -154,6 +199,9 @@ class TaskDeliverySavedData : SavedData() {
     }
 
     companion object {
+        private val MAX_AMOUNT = BigInteger.valueOf(Long.MAX_VALUE)
+        private val NO_TEAM = UUID(0, 0)
+
         operator fun get(level: ServerLevel): TaskDeliverySavedData {
             val storage = level.server.overworld().dataStorage
             return storage.computeIfAbsent(
@@ -176,13 +224,14 @@ class TaskDeliverySavedData : SavedData() {
                 if (!pTag.contains("amount")) {
                     ContactQuests.warn("Legacy task delivery ${pTag.getLong("taskId")} has no quantity; crediting one unit")
                 }
-                data.pendingParcels.add(PendingParcel(
+                data.enqueue(PendingParcel(
                     pTag.getUUID("uuid"),
                     pTag.getLong("taskId"),
                     pTag.getInt("ticks"),
                     pTag.getString("target"),
                     amount,
-                    if (pTag.hasUUID("team")) pTag.getUUID("team") else null
+                    if (pTag.hasUUID("team")) pTag.getUUID("team") else null,
+                    pTag.getString("item"), pTag.getBoolean("blocked")
                 ))
             }
             return data

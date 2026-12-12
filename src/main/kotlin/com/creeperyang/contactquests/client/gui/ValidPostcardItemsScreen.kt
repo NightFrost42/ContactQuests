@@ -49,13 +49,13 @@ class ValidPostcardItemsScreen(task: PostcardTask) :
 
                 val minScreenWidth = max(cardWidth + 40, theme.getStringWidth(screen.titleComponent) + 30)
 
-                screen.setWidth(minScreenWidth)
-                screen.setHeight(height + 50)
+                screen.setWidth(max(246, minScreenWidth))
+                screen.setHeight(height + 72)
 
-                setPos((screen.width - width) / 2, 22)
+                setPos((screen.width - width) / 2, 44)
 
-                backButton.setPosAndSize(posX, height + 24, 70, 20)
-                submitButton.setPosAndSize(posX + width - 70, height + 24, 70, 20)
+                backButton.setPosAndSize(posX, height + 46, 70, 20)
+                submitButton.setPosAndSize(posX + width - 70, height + 46, 70, 20)
             }
 
             override fun drawBackground(graphics: GuiGraphics, theme: Theme, x: Int, y: Int, w: Int, h: Int) {

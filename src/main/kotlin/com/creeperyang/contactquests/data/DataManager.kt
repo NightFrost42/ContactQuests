@@ -6,6 +6,9 @@ import com.creeperyang.contactquests.quest.reward.ParcelRewardBase
 import com.creeperyang.contactquests.quest.task.ParcelTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
+import com.creeperyang.contactquests.quest.task.ContactTask
+import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
+import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.task.Task
 import net.minecraft.server.level.ServerPlayer
@@ -42,6 +45,9 @@ object DataManager {
         questRevision++
     }
 
+    internal val choiceRewards = mutableListOf<ParcelChoiceReward>()
+    internal val contactQuests = mutableListOf<Quest>()
+
     private val parcelStrategy = TaskMailAllocator.TaskStrategy(parcelReceiver, parcelTasks)
     private val redPacketStrategy = TaskMailAllocator.TaskStrategy(redPacketReceiver, redPacketTasks)
     private val postcardStrategy = TaskMailAllocator.TaskStrategy(postcardReceiver, postcardTasks)
@@ -57,6 +63,9 @@ object DataManager {
 
         file.allChapters.forEach { chapter ->
             chapter.quests.forEach { quest ->
+                if (quest.tasks.any { it is ContactTask } || quest.rewards.any { it is ParcelRewardBase }) {
+                    contactQuests.add(quest)
+                }
                 quest.tasks.forEach { task ->
                     when (task) {
                         is ParcelTask -> registerTask(task, task.targetAddressee, parcelReceiver, parcelTasks, itemTestFunc, task::test)
@@ -66,6 +75,7 @@ object DataManager {
                 }
 
                 quest.rewards.forEach { reward ->
+                    if (reward is ParcelChoiceReward) choiceRewards.add(reward)
                     if (reward is ParcelRewardBase) {
                         rewardSenders.add(reward.targetAddressee)
                     }
@@ -89,10 +99,21 @@ object DataManager {
         redPacketReceiver.clear(); redPacketTasks.clear(); redPacketItemTestFunc.clear()
         postcardReceiver.clear(); postcardTasks.clear(); postcardItemTestFunc.clear()
         rewardSenders.clear()
+        contactQuests.clear()
+        choiceRewards.clear()
     }
 
     fun getAvailableTargets(player: ServerPlayer): Map<String, Int> =
         NpcTargetResolver.getAvailableTargets(player)
+
+    data class Targets(val visible: Map<String, Int>, val hidden: Map<String, Int>)
+
+    // Visibility depends on live tags, team, conversation and individual reward claims.
+    // Reuse one snapshot within an enquiry only.
+    fun resolveTargets(player: ServerPlayer): Targets {
+        val visible = getAvailableTargets(player)
+        return Targets(visible, NpcTargetResolver.getHiddenTargets(player, visible))
+    }
 
     fun isChoiceAddress(name: String): Boolean = NpcTargetResolver.isChoiceAddress(name)
 

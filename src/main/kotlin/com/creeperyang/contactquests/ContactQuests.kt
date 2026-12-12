@@ -197,6 +197,8 @@ object ContactQuests {
         com.creeperyang.contactquests.data.ChoiceRewardSavedData.get(overworld).tick(overworld)
         com.creeperyang.contactquests.llm.NpcLlmService.tick(overworld)
         RewardDistributionManager.onServerTick(overworld)
+        TaskDeliverySavedData[overworld].sync(overworld)
+        com.creeperyang.contactquests.data.MailHistorySavedData.get(overworld).applyLimit()
     }
 
     private fun onConfigLoad(event: ModConfigEvent.Loading) {

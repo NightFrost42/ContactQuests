@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.client.util
 
+import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.quest.task.ParcelTask
 import com.flechazo.contact.client.gui.screen.EnvelopeScreen
@@ -235,7 +236,7 @@ object ParcelAutoFiller : BaseAutoFiller<String>() {
             .filterIsInstance<ParcelTask>()
             .filter { task -> task.targetAddressee.trim() == targetName && !teamData.isCompleted(task) }
             .mapNotNull { task ->
-                val needed = task.getAmountNeeded(teamData)
+                val needed = ClientMailStatus.remaining(task, teamData)
                 if (needed > 0) {
                     TaskRequirement(
                         matcher = { stack -> task.test(stack) },

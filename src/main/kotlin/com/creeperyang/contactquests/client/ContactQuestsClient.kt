@@ -29,6 +29,9 @@ object ContactQuestsClient {
             }
         }
 
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
+            ClientMailStatus.clear()
+        }
         NeoForge.EVENT_BUS.register(ParcelAutoFiller)
         NeoForge.EVENT_BUS.register(RedPacketAutoFiller)
         NeoForge.EVENT_BUS.register(PostcardAutoFiller)

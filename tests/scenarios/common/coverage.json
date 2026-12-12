@@ -1819,6 +1819,46 @@
       ]
     },
     {
+      "id": "gametest.indexedTransitSurvivesReloadAndDrainsInOrder",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Verify 10,131 entries, queue budget, team isolation, FIFO and exact reserved counts through reload and overflow",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.rewardStatusRetriesWithoutDuplicates",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Persist unbound and full reasons and deliver exactly once after retry",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.mailHistoryIsPrivateBoundedAndOptional",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Round-trip retained history, owner and team scopes, shrinking and disabling retention",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.mailPagesFollowRealSubmissionAndTeam",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Check active and completed pages after actual parcel allocation, pagination bounds and player isolation",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.delayedRemainderWaitsForSendingTeamAcrossReload",
       "scope": "server",
       "required": true,
@@ -3385,6 +3425,39 @@
       "description": "Dynamic graph, deletion, progress, pending quantities, NPC, tags/mutex and scripts survive restart",
       "phases": [
         "client-rejoin"
+      ]
+    },
+    {
+      "id": "client.mail.progress",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "After restarting, assert the real client parcel autofill requires 5 of 10 when 3 arrived and 2 are in transit",
+      "phases": [
+        "client-rejoin",
+        "client-multiplayer-rejoin"
+      ]
+    },
+    {
+      "id": "client.mail.active",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Open the quest mail log via the sidebar and verify the server returns the outstanding two diamonds",
+      "phases": [
+        "client-rejoin",
+        "client-multiplayer-rejoin"
+      ]
+    },
+    {
+      "id": "client.mail.history",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Click History and verify the first process delivered a real diamond belonging to this team",
+      "phases": [
+        "client-rejoin",
+        "client-multiplayer-rejoin"
       ]
     },
     {
