@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.saveddata.SavedData
 import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.UUID
 
 class ChoiceRewardSavedData : SavedData() {
@@ -37,8 +38,14 @@ class ChoiceRewardSavedData : SavedData() {
         var submittedCard: ItemStack = ItemStack.EMPTY,
         var granted: Boolean = false,
         var cancelled: Boolean = false
-    )
+    ) {
+        // Deliberately transient. Reloading the world always rechecks the source at the first due tick.
+        internal var checkedRevision = -1L
+        internal var nextAudit = Long.MIN_VALUE
+    }
+
     private val requests = linkedMapOf<String, Request>()
+    private val inFlight = linkedMapOf<UUID, Request>()
 
     fun request(player: ServerPlayer, reward: ParcelChoiceReward, option: Int): Request {
         check(player.server.isSameThread) { "Choice requests must run on the server thread" }
@@ -120,7 +127,7 @@ class ChoiceRewardSavedData : SavedData() {
         return stacks.mapNotNull { original ->
             val stack = original.copy()
             if (stack.item is PostcardItem) {
-                val token = cardToken(stack)
+                val token = cardToken(stack) ?: return@mapNotNull stack
                 val sender = ContactMailNbt.getSender(stack)
                 val request = requests.values.firstOrNull {
                     !it.accepted && !it.delivered && !it.cancelled && it.playerId == player.uuid &&
@@ -133,6 +140,7 @@ class ChoiceRewardSavedData : SavedData() {
                     (sender.isNullOrBlank() || sender == player.scoreboardName) && valid(request, reward, data, player)
                 ) {
                     request.accepted = true
+                    inFlight[request.token] = request
                     request.ticks = delay.coerceAtLeast(0)
                     request.submittedCard = stack.copyWithCount(1)
                     stack.shrink(1)
@@ -145,7 +153,9 @@ class ChoiceRewardSavedData : SavedData() {
     }
 
     fun tick(level: ServerLevel) {
-        requests.values.toList().filter { it.accepted && !it.delivered && !it.cancelled }.forEach { request ->
+        if (inFlight.isEmpty()) return
+        inFlight.values.toList().forEach { request ->
+            if (request.cancelled || request.delivered) return@forEach
             if (request.ticks > 0) {
                 request.ticks--
                 setDirty()
@@ -154,21 +164,29 @@ class ChoiceRewardSavedData : SavedData() {
             val player = level.server.playerList.getPlayer(request.playerId)
             val reward = ServerQuestFile.INSTANCE?.getReward(request.rewardId) as? ParcelChoiceReward
             val data = ServerQuestFile.INSTANCE?.getNullableTeamData(request.teamId)
-            if (reward == null || data == null || !sourceValid(request, reward, data)) {
+            if (reward == null || data == null || !matchesSource(request, reward, data)) {
                 cancel(level, request, player)
                 return@forEach
             }
-            // 仅按原请求绑定时的玩家与队伍身份重试，在途请求绝不会随玩家更换队伍而迁移。
-            if (player == null ||
-                FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)?.id != request.teamId
-            ) return@forEach
-            if (valid(request, reward, data, player)) finish(player, request, reward, data)
+            val canDeliver = player != null &&
+                FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)?.id == request.teamId
+            // Revalidate on quest edits and before every delivery. Stagger idle audits for edits made
+            // by scripts which mutate tables directly without notifying FTB Quests.
+            if (canDeliver || request.checkedRevision != DataManager.questRevision || level.gameTime >= request.nextAudit) {
+                if (fingerprint(reward) != request.fingerprint) {
+                    cancel(level, request, player)
+                    return@forEach
+                }
+                request.checkedRevision = DataManager.questRevision
+                request.nextAudit = level.gameTime + 100 + Math.floorMod(request.token.hashCode(), 100)
+            }
+            if (canDeliver) finish(player, request, reward, data)
         }
     }
 
     private fun finish(player: ServerPlayer, request: Request, reward: ParcelChoiceReward, team: TeamData) {
-        if (!valid(request, reward, team, player)) return
-        if (active != null) return
+        // Both callers have just verified the source. Native claim authorization checks it again after event hooks.
+        if (active != null || request.granted || request.cancelled || !canClaim(team, player, reward)) return
         active = request
         authorizationUsed = false
         try {
@@ -185,6 +203,7 @@ class ChoiceRewardSavedData : SavedData() {
         }
         if (request.granted) {
             request.delivered = true
+            inFlight.remove(request.token)
             RewardDistributionManager.flush(player.serverLevel())
             setDirty()
             player.sendSystemMessage(Component.translatable("contactquests.choice.accepted"))
@@ -196,9 +215,12 @@ class ChoiceRewardSavedData : SavedData() {
             sourceValid(request, reward, data)
 
     private fun sourceValid(request: Request, reward: ParcelChoiceReward, data: TeamData) =
-        data.getCompletedTime(reward.quest.id).map { it.time }.orElse(-1L) == request.completedAt &&
-            fingerprint(reward) == request.fingerprint && request.recipient == reward.claimRecipient &&
-            reward.table?.weightedRewards?.getOrNull(request.option) != null
+        matchesSource(request, reward, data) && fingerprint(reward) == request.fingerprint
+
+    private fun matchesSource(request: Request, reward: ParcelChoiceReward, data: TeamData) =
+        request.recipient == reward.claimRecipient &&
+            reward.table?.weightedRewards?.getOrNull(request.option) != null &&
+            data.getCompletedTime(reward.quest.id).map { it.time }.orElse(-1L) == request.completedAt
 
     private fun cancel(level: ServerLevel, request: Request, player: ServerPlayer?) {
         if (request.cancelled || request.delivered || request.granted) return
@@ -209,6 +231,7 @@ class ChoiceRewardSavedData : SavedData() {
             RewardDistributionManager.flush(level)
         }
         request.cancelled = true
+        inFlight.remove(request.token)
         setDirty()
         player?.sendSystemMessage(Component.translatable("contactquests.choice.cancelled"))
     }
@@ -309,9 +332,8 @@ class ChoiceRewardSavedData : SavedData() {
         private fun fingerprint(reward: ParcelChoiceReward): String {
             val data = CompoundTag().also { reward.writeData(it) }
             reward.table?.let { data.put("resolved_table", CompoundTag().also { t -> it.writeData(t) }) }
-            return MessageDigest.getInstance("SHA-256")
-                .digest(data.toString().toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+            val hash = MessageDigest.getInstance("SHA-256").digest(data.toString().toByteArray(Charsets.UTF_8))
+            return HexFormat.of().formatHex(hash)
         }
 
         fun load(tag: CompoundTag): ChoiceRewardSavedData = ChoiceRewardSavedData().apply {
@@ -337,6 +359,9 @@ class ChoiceRewardSavedData : SavedData() {
                         r.getBoolean("cancelled")
                     )
                 }
+            }
+            requests.values.forEach { request ->
+                if (request.accepted && !request.delivered && !request.cancelled) inFlight[request.token] = request
             }
         }
     }

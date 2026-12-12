@@ -20,7 +20,12 @@ final class ContactQuestsTestUtil {
     }
 
     static <T extends SavedData> T roundTrip(T original) {
+        return roundTrip(original, tag -> {});
+    }
+
+    static <T extends SavedData> T roundTrip(T original, java.util.function.Consumer<CompoundTag> edit) {
         CompoundTag saved = original.save(new CompoundTag());
+        edit.accept(saved);
         try {
             Object companion = original.getClass().getField("Companion").get(null);
             var load = companion.getClass().getDeclaredMethod("load", CompoundTag.class);

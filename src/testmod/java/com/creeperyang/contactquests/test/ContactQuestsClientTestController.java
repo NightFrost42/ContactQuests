@@ -176,6 +176,7 @@ public final class ContactQuestsClientTestController {
                 }
                 case "llm_live_ui" -> liveLlmUi(step.get("phase").getAsString());
                 case "wait_for_server_case" -> waitForServerCase(step);
+                case "wait_for_escrow_ack" -> waitForEscrowAck();
                 case "features" -> sendServerCommand("contactquests_test features " + step.get("phase").getAsString());
                 case "features_seed_mail" -> {
                     featureMailText = step.get("text").getAsString();
@@ -1192,6 +1193,20 @@ public final class ContactQuestsClientTestController {
         } catch (Exception exception) {
             finish(false, "failed to read server case " + id + ": " + exception.getMessage());
         }
+    }
+
+    private static void waitForEscrowAck() {
+        String id = "client.features.escrow_ack";
+        long deadline = caseDeadlines.computeIfAbsent(id, key -> System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30));
+        long receipts = receivedSystemMessages.stream().map(Component::getString)
+                .filter(ContactQuestsNewFeatureFixtures.ESCROW_ACK::equals).count();
+        if (receipts == 0 && System.nanoTime() < deadline) {
+            stepIndex--;
+            waitTicks = 1;
+            return;
+        }
+        caseDeadlines.remove(id);
+        assertCase(id, receipts == 1, "Received the server's post-audit message before closing the integrated connection, count=" + receipts);
     }
 
     private static void waitForServerCase(JsonObject step) {

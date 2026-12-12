@@ -15,7 +15,6 @@ import net.minecraft.world.SimpleContainer
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import java.util.*
-import kotlin.math.min
 
 object RewardDistributionManager {
 
@@ -37,27 +36,7 @@ object RewardDistributionManager {
         val playerMap = buffer.computeIfAbsent(recipient) { mutableMapOf() }
         val items = playerMap.computeIfAbsent(key) { mutableListOf() }
 
-        mergeItemIntoList(items, stack)
-    }
-
-    private fun mergeItemIntoList(list: MutableList<ItemStack>, stack: ItemStack) {
-        val maxStack = stack.maxStackSize.coerceIn(1, 99)
-        var remaining = stack.count
-        for (existing in list) {
-            if (ItemStack.isSameItemSameTags(existing, stack) && existing.count < maxStack) {
-                val canAdd = min(remaining, maxStack - existing.count)
-                existing.grow(canAdd)
-                remaining -= canAdd
-                if (remaining <= 0) return
-            }
-        }
-        while (remaining > 0) {
-            val chunk = min(remaining, maxStack)
-            val copy = stack.copy()
-            copy.count = chunk
-            list.add(copy)
-            remaining -= chunk
-        }
+        MailStacks.merge(items, stack)
     }
 
     fun onServerTick(level: ServerLevel) {

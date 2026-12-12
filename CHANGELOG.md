@@ -2,6 +2,26 @@
 
 All notable changes to **ContactQuests** are documented in this file.
 
+## [2.1.7-1.20.1] - 2026-12-12
+
+### 🇨🇳 中文更新日志
+
+- **适用版本**　Minecraft 1.20.1、Forge 47.4.29、Java 17。本次沿用 2.1.6 的依赖版本。
+- **普通 NPC 寄存**　修复同类附件累积过多时超出 NBT 数量范围、读档后丢失物品的问题。`Save` 和 `WithReward` 按物品堆叠上限分组保存，保留自定义 NBT 标签。拆分后，回信中的物品序号、种类数和总数保持不变。
+- **NPC 配置**　`npc_config.json` 读取失败时保留上次有效配置，暂停自动补全和清理。修复文件后执行 `/reload` 即可恢复。正常改写前会把上一版有效文件保存为同目录的 `npc_config.json.bak`。
+- **延迟邮件**　新寄出的 NPC 邮件和任务剩余附件会记住寄出时的 FTB 队伍。寄件人换队后，邮件保留到本人上线并回到原队才继续处理。旧存档中缺少队伍信息的邮件仍按寄件人上线时的队伍处理。
+- **AI NPC 满仓**　`keep` 满仓时先等待 20 刻。若重试时仍放不下且有后续来信，NPC 会整封保留已收下的信，让后续的 `return` 能退回物品。保留的信仍占用队列名额。管理员可用 `/contactquests admin returnkept "<NPC>" <玩家>` 将该会话已保留的物品寄给指定在线玩家。队伍会话共用寄存，请确认收件人。此命令需要权限等级 2，未处理的来信和 `withReward` 寄存不受影响。
+- **自选奖励**　减少离线等待期间重复序列化奖励表的开销。任务编辑、重新加载后首次到期和实际发奖前都会重新核对。脚本直接修改奖励表且未通知 FTB 时，离线请求会在 100 至 199 刻的定期检查中发现变动。
+
+### 🇺🇸 English
+
+- **Compatibility** Built for Minecraft 1.20.1, Forge 47.4.29 and Java 17 with the same dependencies as 2.1.6.
+- **NPC storage** now splits accumulated `Save` and `WithReward` attachments at the item's stack limit. Custom NBT tags, placeholder order and logical item totals are preserved.
+- **NPC configuration** keeps the last valid settings in memory if `npc_config.json` fails to load. Automatic additions and pruning pause until the file is repaired and reloaded with `/reload`. Successful rewrites keep the previous file as `npc_config.json.bak`.
+- **Delayed NPC mail** and leftover task attachments now wait for the sender to be online and back on the original FTB team. Older entries without a team ID still use the sender's current team.
+- **AI NPC storage** retries a full `keep` after 20 ticks. If another letter is waiting and storage is still full, the accepted envelope is held intact so a later `return` can proceed. Held letters count against the inbox quota. Operators with permission level 2 can use `/contactquests admin returnkept "<NPC>" <player>` to send kept items to an online player. Team conversations share storage, so choose the recipient carefully. Pending mail and `withReward` escrow stay untouched.
+- **Choice rewards** avoid repeated table serialization while players are offline. Checks run after edits, when a reloaded request first comes due and before delivery. Staggered audits every 100–199 ticks catch direct script changes that bypass FTB notifications.
+
 ## [2.1.6-1.20.1] - 2026-11-21
 
 ### 🇨🇳 中文更新日志

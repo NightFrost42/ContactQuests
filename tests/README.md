@@ -1,6 +1,19 @@
 # ContactQuests 自动化回归测试
 
-适用组合：Minecraft 1.21.1、NeoForge 21.1.267、FTB Quests 2101.1.39、FTB Library 2101.1.40、FTB Teams 2101.1.12、KotlinForForge 5.13.0、KubeJS 2101.7.2-build.382。具体依赖固定在 `gradle.properties`；FTB 旧版的 void claim 接口不在本次新构件支持范围。
+适用组合为 Minecraft 1.20.1、Forge 47.4.29、Java 17、FTB Quests 2001.4.22、FTB Library 2001.2.13、FTB Teams 2001.3.2、KotlinForForge 4.13.0、KubeJS 2001.6.5-build.26。依赖版本见 `gradle.properties`。
+
+## 2.1.7 回归用例
+
+以下六项均纳入 `tests/scenarios/common/coverage.json` 的必跑服务端 GameTest。测试使用独立世界，配置损坏用例会在结束时恢复配置文件和备份。
+
+| 用例 | 关键断言 |
+| --- | --- |
+| `collectionLargeStacksSaveAndReturnExactlyOnce` | 64、99、100、127、128、255、256 件，以及 16 件上限、单件工具和自定义 NBT 标签都能存取。回信计数正确，重复领奖不补发。 |
+| `invalidNpcConfigSurvivesQuestSyncAndRecovers` | 损坏、空值、错误枚举、加载后的手工改动均不会被自动覆盖。修复后可同步且备份内容逐字节一致。 |
+| `delayedRemainderWaitsForSendingTeamAcrossReload` | 使用真实 FTB 队伍退队、保存、恢复和重新加入。验证提交 10 件、消耗 6 件时只保留 4 件，另测旧队伍字段缺失时的兼容路径。 |
+| `offlineChoicesSkipRepeatedSerializationAndInvalidate` | 统计奖励表唯一条目的真实序列化次数，首次到期 1 次，连续 80 次离线轮询无新增，任务图标脏后取消一次。 |
+| `llmKeepOverflowResumesReturnAcrossReload` | 256 栈满仓后保留整封信，经 NBT 往返和异步固定 mock 退还原物品。重复加载不重放。 |
+| `llmKeepCapacityAdminRecoveryIsScopedAndIdempotent` | 保留的信占用 64 封配额，超额退回。通过命令分发器验证管理员权限、只退一次、个人会话和随奖寄存隔离。 |
 
 ## 一键测试
 
@@ -10,22 +23,22 @@
 bash gradlew --no-configuration-cache contactquestsAutoTest
 ```
 
-这会先编译主模组和测试模组，导出当前依赖的启动参数，再依次运行服务端 GameTests、KubeJS、Windows 原生客户端的寄件／任务／编辑器场景、同存档新进程重进、三类独立自动填充，以及 Windows 独立服务端／客户端与服务端重启重连。最后使用独立世界实际移除 KubeJS／Rhino／JEI，再验证 Windows 服务端、客户端、寄件、五类领奖、物品格无查看器行为和重启重连。WSL 上客户端默认使用 Windows Java；可通过 `CQ_WINDOWS_JAVA=/mnt/c/…/bin/java.exe` 指定 Java 21。客户端需要本机图形会话。
+这会先编译主模组和测试模组，导出当前依赖的启动参数，再依次运行服务端 GameTests、KubeJS、Windows 原生客户端的寄件／任务／编辑器场景、同存档新进程重进、三类独立自动填充，以及 Windows 独立服务端／客户端与服务端重启重连。最后使用独立世界实际移除 KubeJS／Rhino／JEI，再验证 Windows 服务端、客户端、寄件、五类领奖、物品格无查看器行为和重启重连。WSL 上客户端默认使用 Windows Java；可通过 `CQ_WINDOWS_JAVA=/mnt/c/…/bin/java.exe` 指定 Java 17。客户端需要本机图形会话。
 
-集成世界在第二次进程领取持久化 withReward 暂存后，再以第三个独立 JVM 打开原存档，验证已领状态与空托管均落盘，重复领取不再次配送。当前完整 suite 共15阶段，含10个Windows客户端；该阶段不重建世界或重种物品。历史运行保留其原冻结阶段与清单。
+集成世界在第二次进程领取持久化 withReward 暂存后，再以第三个独立 JVM 打开原存档，验证已领状态与空托管均落盘，重复领取不再次配送。第三次启动还需收到服务端发回的核验完成消息后才能正常退出。当前完整 suite 共15阶段，含10个Windows客户端；该阶段不重建世界或重种物品。历史运行保留其原冻结阶段与清单。
 
 无 KubeJS 的四个阶段另按本轮冻结的 `coverage-no-kubejs-manifest.json` 逐项检查。专服只读本进程的结果，客户端只读自身断言及同次连接的专服结果；其他环境或首进的同名 PASS 不能补重进的缺项。同阶段任意明确失败保留为失败，`run.json` 记录必须项数量、缺项和失败 ID。
 
 每次创建新的 `run-test-<运行编号>/` 世界和 `test-results/<运行编号>/` 报告。不会清空旧世界、报告或正常的 `run/`。`test-results/latest.json` 指向最近一次；报告目录含 `report.md`、`report.json`、运行参数、游戏日志和逐项断言。
 
-新导出的启动配置会将当前生产 jar 放进各测试世界的 `mods/`，移除主模组编译目录的加载入口，测试模组单独加载。每个 JVM 的报告核对 ContactQuests 实际类来源及 jar 校验和；重进时如果 jar 改变会拒绝继续。这样一键测试同时覆盖生产打包结果。
+ForgeGradle 的开发环境通过 `devJar` 加载与开发映射匹配的主模组，测试模组单独加载。每个 JVM 核对实际加载来源和哈希，重进时若 jar 改变则拒绝继续。发布时通过 `reobfJar` 生成不带 `-dev` 的正式包，另用 `.github/scripts/verify-release-jar.py` 校验文件名、版本和测试类隔离。
 
-Windows 客户端把同版本 LWJGL 和 Windows 原生库放入 JVM 启动模块，避免 NeoForge 启动字体类在模组扫描期间从 UnionFS 读取。独立的测试启动 helper 仅开放 Minecraft 所需的 LWJGL 内存分配器访问；它不会进入生产 jar。每个客户端阶段都检查字体类、STB／FreeType 原生模块和访问设置的实际来源，启动字体错误、初始化崩溃及缺少完成报告会使验收失败。自动客户端关闭失去焦点时暂停，保证后台测试期间单人世界继续同步；该设置只应用于独立测试进程。
+自动客户端关闭失去焦点时暂停，保证后台测试期间单人世界继续同步；该设置只应用于独立测试进程。
 
 原 Windows 入口保持兼容，转发到同一 WSL runner：
 
 ```powershell
-.\tests\runner\run-1.21.1.ps1 -Mode suite
+.\tests\runner\run-1.20.1.ps1 -Mode suite
 ```
 
 ## 定点调试
@@ -57,7 +70,7 @@ python3 tests/report/generate-report.py --latest --check
 - 五类奖励经真实 FTB claim 两次后的准确邮箱数量；空奖励／缺表失败。
 - 锁队重试、寄出时队伍归属、离线脚本邮件保留、跨维度暂存与旧维度保存迁移。
 - KubeJS NPC 配置、stash／触发次数保存恢复、工厂组件、实际寄件数量、五类文本替换、状态控制、三类任务／奖励字段及文本覆盖重载和客户端同步。
-- Windows 11／Java 21 的真实邮筒、别名、三类邮件、FTB 编辑器对象数量与自动填充输入／错误物品保留。
+- Windows 11／Java 17 的真实邮筒、别名、三类邮件、FTB 编辑器对象数量与自动填充输入／错误物品保留。
 - 真实 Contact 邮箱附件和队伍块绑定的 NBT 保存恢复，以及日志中的保存／网络编解码失败。
 - NOW／SAVE／WITHREWARDS／DISCARD 的逐封寄错计数与保存，玩家／NPC 隔离、真实 getcount 消息和普通玩家／管理员命令权限。
 - 中文／英文翻译表逐项参数格式、三类任务与五类奖励编辑字段、标签与互斥选项，以及真实工具提示宽度、长邮箱消息换行。
@@ -79,25 +92,25 @@ python3 tests/report/generate-report.py --latest --check
 - 同一真实配置入口进一步保存非默认值，再清空两输入及输入超长数字，核对默认1/10、开关与磁盘保存；Cancel保持磁盘字节不变，最后使用原生Done恢复。原生Quest required_tags和ParcelReward unlock_tags分别经列表Add、Tag选择、列表Done、对象Done；独立服务器快照核对，重开检查tooltip并实际删除测试行，再保存恢复。
 - 重进执行原生 `/reload`，等待资源／命令替换、TagsUpdated与全局同步完成；检查被扰动的任务／奖励配置、原生章节／任务／孩子文字、世界文字覆盖、索引及NPC缓存恢复，五种Rhino替换器各注册一次，队伍／Tag／进度／在途不变且零剧情事件。Rhino非法结构和非字符串键以原生图、ID索引、SavedData与磁盘快照验证原子拒绝；合法整数浮点NBT仍可输入。
 - Tag 创建行通过真实键盘输入与 Enter 验证空白不新增、有效名称去空白且只保存一次；真实局部 Cancel 保留 Tag／配置且不触发保存，重新创建草稿为空。Choice 请求页实际点击复制正文，精确核对剪贴板、卡片组件与领取状态不变；写卡按钮 tooltip 和非隐藏外层奖励 tooltip 检查 NPC、条目及寄卡提示。明信片样式列表保留真实绘制帧，检查卡面纹理、居中尺寸、原生宽高比及过期图像缓存刷新。
-- 固定版 FTB 原配方助手为空实现时，由可选 JEI 插件使用其公共 OUTPUT 焦点显示配方；已有原生助手优先。当前 JEI 19.70.0.469 只用于编译／测试，不打进生产 jar 或声明为必需。无脚本独立环境同时从两套实际类路径移除 JEI，核对服务器／客户端代表类真缺席，并真实点击任务物品格，页面、库存、进度不变且无缺类错误。
+- 固定版 FTB 原配方助手为空实现时，由可选 JEI 插件使用其公共 OUTPUT 焦点显示配方；已有原生助手优先。当前 JEI 15.75.0.239 只用于编译／测试，不打进生产 jar 或声明为必需。无脚本独立环境同时从两套实际类路径移除 JEI，核对服务器／客户端代表类真缺席，并真实点击任务物品格，页面、库存、进度不变且无缺类错误。
 - 客户端手持真实绑定卡潜行右键邮箱上／下半，独立服务端观察真实交互并核对 Contact owner、双端队伍标记及扣卡一次；已占用邮箱拒绝时卡片和原邮件不变，结束恢复原队伍邮箱、玩家与隔离方块。
 - 六类邮件奖励隐藏时核对实际标题、包裹图标、tooltip／概率和物品查看入口；隐藏不改变五类原奖励配送。Random 和 All 的真实按钮跨帧绘制两种原生内容图标，Random 百分比直接来自原生 RewardTable。
-- 创建接口空白／null 默认、完整 Rhino 章节／任务及孩子配置、非法 bundle 无半创建对象或孤立翻译；逐项对比固定版本 19 类任务和 19 类奖励的工厂默认 NBT，包含 NeoForge energy。内嵌箱／drops 留空使用原生构造默认，明确的 0／false 保留；同表、其他表／对象和创建批次的条目 ID 冲突均拒绝，自己的 ID 可幂等更新。默认目录存于 `server/creation-defaults.json`。
+- 创建接口空白／null 默认、完整 Rhino 章节／任务及孩子配置、非法 bundle 无半创建对象或孤立翻译；逐项对比固定版本 19 类任务和 19 类奖励的工厂默认 NBT，包含 Forge energy。内嵌箱／drops 留空使用原生构造默认，明确的 0／false 保留；同表、其他表／对象和创建批次的条目 ID 冲突均拒绝，自己的 ID 可幂等更新。默认目录存于 `server/creation-defaults.json`。
 - mock NPC 的人设、模型／思考等级、两轮上下文、AI 明确决定原卡保留／退回／丢弃、Contact 明信片回复、授权图工具、真实新进程未完成工具续执行；重启续执行回信单独核对 NPC、原生样式、完整正文、已发布任务 ID 和数量一次，无脚本原五类奖励仍保持精确数量断言。get_quest 只能访问当前玩家／队伍会话发布的 key，非法 provider 配置替换保留原有效配置。响应缺少处置决定或 provider 暂时故障时，不回退旧反应、不伪造回复或处置，原信和上下文保持待处理并按间隔重试。固定 mock 和本机 Magpie endpoint/model 分别验收；远程部署环境中的真实 provider 不在自动 suite 内。
 - `withReward` 必须等领取同 NPC 的任务奖励时返还：逐类真实 FTB claim 覆盖六类 Contact 奖励，断言原队伍／原玩家、其他 NPC 暂存不受影响、未领不返还、两次 claim 仅一次配送。表奖励委托非物品子奖励成功时也触发所属 NPC 的返还。固定 keep／return／withReward／discard 都经真实 Contact 邮筒寄入，并逐轮核对原卡与回信数量。
-- keep 暂存只合并完整组件相同的栈；整封无法放入时不部分合并、不自动退回，保留已受理模型决定和原邮件等待。固定断言核对满仓前后原状态、保存恢复、释放空间后的单次完成与总数守恒。withReward非空暂存跨真实JVM后原玩家原生领取，第三次JVM再查持久化已领状态和不重放。
+- keep 暂存只合并完整组件相同的栈；整封无法放入时不部分合并、不自动退回，保留已受理模型决定和原邮件，20 刻后重试。仍满且有后续来信时，原邮件转入同一会话保留并继续占用队列名额。固定断言核对满仓前后原状态、保存恢复、释放空间后的单次完成与总数守恒。withReward非空暂存跨真实JVM后原玩家原生领取，第三次JVM再查持久化已领状态和不重放。
 - 实物 Contact 卡与真实 Rhino Tag 授予、原生 FTB 完成／重置、真实 mutex 和脚本 blockQuest 的独立事件，字符串 Quest ID 与队伍／玩家身份、前后状态、读取与同步不重复触发。
 
 服务端使用新建 FTB 对象和独立队伍。Windows 场景分别使用集成服务器及独立原生服务端／客户端网络。测试命令和结果接口全部位于 `src/testmod`，生产 jar 检查禁止包含测试模组。中文／英文检查在测试世界中切换资源语言，结束后恢复原选择。
 
-无 KubeJS 场景由 Java 夹具准备，使用 `scenarios/common/coverage-no-kubejs.json` 保存独立验收清单。不能直接去掉 KubeJS 后让含脚本的测试准备逻辑继续运行；完整 suite 同时保留有脚本和无脚本两组环境，任一环境缺项或失败都会使一键测试失败。启动参数的 JVM／NeoForge 两套类路径都会移除 KubeJS、Rhino 和 JEI，并在运行中检查其代表类不存在；日志出现相关缺类错误也会被判为失败。
+无 KubeJS 场景由 Java 夹具准备，使用 `scenarios/common/coverage-no-kubejs.json` 保存独立验收清单。不能直接去掉 KubeJS 后让含脚本的测试准备逻辑继续运行；完整 suite 同时保留有脚本和无脚本两组环境，任一环境缺项或失败都会使一键测试失败。启动参数的 JVM／Forge 两套类路径都会移除 KubeJS、Rhino 和 JEI，并在运行中检查其代表类不存在；日志出现相关缺类错误也会被判为失败。
 
 ## 手动项目与边界
 
 配置界面的保存、取消和输入范围已经加入自动化。下面的人工入口仍可用于额外视觉检查，不进入自动通过判定：
 
 ```bash
-bash gradlew runContactquestsClickTest -PcontactquestsClickGameDir=run-click-1.21.1
+bash gradlew runContactquestsClickTest -PcontactquestsClickGameDir=run-click-1.20.1
 ```
 
 自动测试不等于所有模组整合包、旧世界或远程服务器组合验收。实际执行结果与剩余风险见 `development/20261113/` 续开发记录和最新隔离报告；保留历史失败报告，不将局部通过表述为整套通过。

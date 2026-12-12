@@ -139,6 +139,8 @@
   "contactquests.choice.cancelled": "任务或奖励已改变，原领奖明信片已退回。",
   "contactquests.llm.queue_full": "该 NPC 的收信队列已满，这封邮件将退回。",
   "contactquests.llm.connection_failed": "该 NPC 暂时无法连接。你的邮件已保存，请稍后再寄信。",
+  "contactquests.command.returnkept.success": "已将 NPC %s 在该会话中保留的物品加入 %s 的投递队列。",
+  "contactquests.command.returnkept.empty": "当前 NPC 会话没有可退回的保留物品。",
   "contactquests.llm.storage_full": "该 NPC 的邮件暂存已满，本封信件已保留，待有空间后继续处理。",
   "contactquests.postcard.text_too_long": "这封信超出了明信片的书写空间。请缩短正文，或换一张书写空间更大的卡片。"
 }

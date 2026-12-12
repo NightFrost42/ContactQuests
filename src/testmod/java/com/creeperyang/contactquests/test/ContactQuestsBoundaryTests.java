@@ -564,4 +564,72 @@ public final class ContactQuestsBoundaryTests {
         helper.assertTrue("2/2|npc_reply".equals(text), "NPC count text placeholders changed: " + text);
         helper.succeed();
     }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    @SuppressWarnings("unchecked")
+    public static void delayedRemainderWaitsForSendingTeamAcrossReload(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel().getServer().overworld();
+        var owner = player(level);
+        var member = player(level);
+        var team = party(owner);
+        join(team, owner, member);
+        String npc = "CQHold_" + team.getId();
+        String script = npc + "Script";
+        var queue = new com.creeperyang.contactquests.compat.kubejs.KubeJSMailQueueSavedData();
+        queue.addMail(member, npc, List.of(new ItemStack(Items.DIAMOND, 4)), 1, false, false,
+                List.of(new ItemStack(Items.DIAMOND, 10)));
+        queue.addMail(member, script, List.of(new ItemStack(Items.EMERALD, 2)), 1, false, false);
+        team.leave(member.getUUID());
+        var other = FTBTeamsAPI.api().getManager().getTeamForPlayer(member).orElseThrow().getId();
+        helper.assertTrue(!team.getId().equals(other), "Member did not leave");
+        queue = ContactQuestsTestUtil.roundTrip(queue);
+        var field = net.minecraft.server.players.PlayerList.class.getDeclaredField("playersByUUID");
+        field.setAccessible(true);
+        var online = (Map<UUID, ServerPlayer>) field.get(level.getServer().getPlayerList());
+        var config = com.creeperyang.contactquests.llm.NpcLlmConfig.INSTANCE;
+        var previous = config.current();
+        var store = com.creeperyang.contactquests.llm.NpcLlmSavedData.Companion.get(level);
+        var c = store.conversation(npc, team.getId(), member.getUUID(), "team");
+        c.setLastTick(level.getGameTime());
+        var collection = CollectionSavedData.Companion.get(level);
+        NpcConfigManager.INSTANCE.syncWithQuests(Set.of(script), Set.of(), Set.of(), Set.of());
+        NpcConfigManager.INSTANCE.getNpcData(script).getErrorSolve().get(0).setReturnType(ErrorSolveType.WITHREWARDS);
+        try {
+            config.configure(new com.creeperyang.contactquests.llm.NpcLlmConfig.Config(true,
+                    Map.of("mock", new com.creeperyang.contactquests.llm.NpcLlmConfig.Provider()),
+                    Map.of(npc, new com.creeperyang.contactquests.llm.NpcLlmConfig.Npc(true, "mock", "team fixture", "team"))));
+            online.put(member.getUUID(), member);
+            queue.tick(level);
+            online.remove(member.getUUID());
+            var held = queue.save(new CompoundTag()).getList("PendingMails", Tag.TAG_COMPOUND);
+            helper.assertTrue(held.size() == 2 && held.stream().allMatch(tag -> ((CompoundTag) tag).getUUID("TeamUUID").equals(team.getId()))
+                    && c.getInbox().isEmpty() && !store.hasActiveConversation(npc, other, member.getUUID(), "team")
+                    && collection.getTriggerCount(member.getUUID(), script) == 0, "Mail escaped to the current team or was lost");
+            queue = ContactQuestsTestUtil.roundTrip(queue);
+            join(team, owner, member);
+            online.put(member.getUUID(), member);
+            queue.tick(level);
+            queue.tick(level);
+            helper.assertTrue(c.getInbox().size() == 1 && c.getInbox().get(0).getText().contains("6 units accepted")
+                    && ItemStack.matches(c.getInbox().get(0).getItems().get(0), new ItemStack(Items.DIAMOND, 4))
+                    && collection.getTriggerCount(member.getUUID(), script) == 1
+                    && ItemStack.matches(collection.getStacks(member.getUUID(), script).get(0), new ItemStack(Items.EMERALD, 2))
+                    && queue.save(new CompoundTag()).getList("PendingMails", Tag.TAG_COMPOUND).isEmpty(),
+                    "After rejoin the task receipt or unconsumed attachments were not delivered exactly once");
+            queue.addMail(member, script, List.of(new ItemStack(Items.EMERALD, 3)), 1, false, false);
+            var legacy = ContactQuestsTestUtil.roundTrip(queue,
+                    tag -> tag.getList("PendingMails", Tag.TAG_COMPOUND).getCompound(0).remove("TeamUUID"));
+            legacy.tick(level);
+            legacy.tick(level);
+            helper.assertTrue(collection.getTriggerCount(member.getUUID(), script) == 2
+                    && ItemStack.matches(collection.getStacks(member.getUUID(), script).get(0), new ItemStack(Items.EMERALD, 5))
+                    && legacy.save(new CompoundTag()).getList("PendingMails", Tag.TAG_COMPOUND).isEmpty(),
+                    "Legacy mail without a stored team did not use the original online-sender fallback exactly once");
+        } finally {
+            online.remove(member.getUUID());
+            config.configure(previous);
+            c.getInbox().clear();
+        }
+        helper.succeed();
+    }
 }

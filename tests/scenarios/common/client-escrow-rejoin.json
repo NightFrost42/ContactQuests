@@ -7,6 +7,8 @@
     {"action": "wait_ticks", "ticks": 40},
     {"action": "features", "phase": "escrow_audit"},
     {"action": "wait_for_server_case", "id": "server.features.escrow_audit", "timeout_seconds": 30},
+    {"action": "wait_for_escrow_ack"},
+    {"action": "wait_ticks", "ticks": 5},
     {"action": "finish"}
   ]
 }

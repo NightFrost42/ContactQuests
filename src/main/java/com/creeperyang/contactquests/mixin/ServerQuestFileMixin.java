@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerQuestFileMixin {
     @Inject(method = "markDirty", at = @At("HEAD"), remap = false)
     private void contactQuests$markTargetsDirty(CallbackInfo ci) {
-        DataManager.targetsDirty = true;
+        DataManager.invalidateTargets();
     }
 
     @Inject(method = "saveNow", at = @At("TAIL"), remap = false)

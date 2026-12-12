@@ -4,6 +4,7 @@ import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.data.CollectionSavedData
 import com.creeperyang.contactquests.data.DataManager
+import com.creeperyang.contactquests.llm.NpcLlmService
 import com.creeperyang.contactquests.network.OpenQuestMessage
 import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
@@ -69,6 +70,25 @@ object ModCommands {
                 .then(
                     Commands.literal("admin")
                         .requires { source -> source.hasPermission(2) }
+                        .then(
+                            Commands.literal("returnkept")
+                                .then(
+                                    Commands.argument("npc", StringArgumentType.string())
+                                        .then(Commands.argument("target", EntityArgument.player()).executes { ctx ->
+                                            val name = StringArgumentType.getString(ctx, "npc")
+                                            val target = EntityArgument.getPlayer(ctx, "target")
+                                            if (NpcLlmService.releaseKept(target, name)) {
+                                                ctx.source.sendSuccess({
+                                                    Component.translatable("contactquests.command.returnkept.success", name, target.name)
+                                                }, true)
+                                                Command.SINGLE_SUCCESS
+                                            } else {
+                                                ctx.source.sendFailure(Component.translatable("contactquests.command.returnkept.empty"))
+                                                0
+                                            }
+                                        })
+                                )
+                        )
                         .then(
                             Commands.literal("givebinder")
                                 .then(

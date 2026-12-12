@@ -32,6 +32,15 @@ object DataManager {
     @JvmField
     var targetsDirty: Boolean = true
 
+    var questRevision: Long = 0
+        private set
+
+    @JvmStatic
+    fun invalidateTargets() {
+        targetsDirty = true
+        questRevision++
+    }
+
     private val parcelStrategy = TaskMailAllocator.TaskStrategy(parcelReceiver, parcelTasks)
     private val redPacketStrategy = TaskMailAllocator.TaskStrategy(redPacketReceiver, redPacketTasks)
     private val postcardStrategy = TaskMailAllocator.TaskStrategy(postcardReceiver, postcardTasks)
@@ -91,6 +100,7 @@ object DataManager {
             rewardSenders
         )
         // 若此前中途返回，保持 targetsDirty 为 true，以便后续查询时继续尝试重建索引。
+        questRevision++
         targetsDirty = false
     }
 

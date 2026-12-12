@@ -140,4 +140,101 @@ public final class ContactQuestsMailTextGameTests {
                         && red.getResolvedText(null, null).equals(red.getBlessing()), "Persistent cache or absent-context fallback changed text");
         helper.succeed();
     }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void collectionLargeStacksSaveAndReturnExactlyOnce(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel().getServer().overworld();
+        var player = player(level);
+        var id = player.getUUID();
+        var npc = "CQStack_" + id;
+        NpcConfigManager.INSTANCE.syncWithQuests(Set.of(npc), Set.of(), Set.of(), Set.of());
+        var config = NpcConfigManager.INSTANCE.getNpcData(npc);
+        var policy = rule(StyleType.SPECIFIC, "<item_1_count>/<item_2_count>/<total_types>/<total_count>");
+        policy.setReturnType(ErrorSolveType.WITHREWARDS);
+        config.getErrorSolve().clear();
+        config.getErrorSolve().add(policy);
+        var store = new CollectionSavedData();
+        var special = new ItemStack(Items.STONE, 3);
+        special.setHoverName(net.minecraft.network.chat.Component.literal("marked"));
+        for (int i = 0; i < 2; i++) {
+            store.addItems(player, npc, List.of(new ItemStack(Items.STONE, 64), new ItemStack(Items.ENDER_PEARL, 16),
+                    new ItemStack(Items.IRON_PICKAXE), special));
+        }
+        var saved = ContactQuestsTestUtil.roundTrip(store);
+        var stacks = saved.getStacks(id, npc);
+        helper.assertTrue(stacks.size() == 7 && stacks.stream().allMatch(s -> s.getCount() <= s.getMaxStackSize())
+                && stacks.stream().filter(s -> ItemStack.isSameItemSameTags(s, special)).mapToInt(ItemStack::getCount).sum() == 6
+                && special.getCount() == 3 && saved.getTriggerCount(id, npc) == 2, "Stash lost legal splits, components or mail count");
+        saved.returnReward(player, npc);
+        saved.returnReward(player, npc);
+        var result = buffered(player);
+        var cards = result.stream().filter(s -> s.getItem() instanceof PostcardItem).toList();
+        helper.assertTrue(cards.size() == 1 && PostcardItem.getText(cards.get(0)).equals("128/32/4/168|npc_reply")
+                && result.stream().filter(s -> s.is(Items.STONE)).mapToInt(ItemStack::getCount).sum() == 134
+                && result.stream().filter(s -> s.is(Items.ENDER_PEARL)).mapToInt(ItemStack::getCount).sum() == 32
+                && result.stream().filter(s -> s.is(Items.IRON_PICKAXE)).count() == 2
+                && ContactQuestsTestUtil.roundTrip(saved).getStacks(id, npc).isEmpty(),
+                "Split changed logical placeholders, lost items or duplicated a claim");
+        policy.setReturnType(ErrorSolveType.SAVE);
+        for (int count : new int[]{64, 99, 100, 127, 128, 255, 256}) {
+            store.setStacks(id, npc, List.of());
+            store.addItems(player, npc, List.of(new ItemStack(Items.STONE, count)));
+            var roundTrip = ContactQuestsTestUtil.roundTrip(store).getStacks(id, npc);
+            helper.assertTrue(roundTrip.stream().allMatch(s -> s.getCount() <= 64)
+                    && roundTrip.stream().mapToInt(ItemStack::getCount).sum() == count, "SAVE count " + count);
+        }
+        // Scripts can still mutate the public stash after insertion.
+        store.setStacks(id, npc, List.of(special));
+        store.getStacks(id, npc).get(0).setCount(128);
+        var repaired = ContactQuestsTestUtil.roundTrip(store).getStacks(id, npc);
+        helper.assertTrue(repaired.size() == 2 && repaired.stream().allMatch(s -> s.getCount() == 64
+                && ItemStack.isSameItemSameTags(s, special)), "Save did not handle a mutated oversized stack");
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void invalidNpcConfigSurvivesQuestSyncAndRecovers(GameTestHelper helper) throws Exception {
+        helper.assertTrue(Boolean.getBoolean("contactquests.test.server"), "Requires the isolated test server");
+        var dir = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("contactquests");
+        var path = dir.resolve("npc_config.json");
+        var backup = dir.resolve("npc_config.json.bak");
+        var original = java.nio.file.Files.readAllBytes(path);
+        var previousBackup = java.nio.file.Files.exists(backup) ? java.nio.file.Files.readAllBytes(backup) : null;
+        var config = NpcConfigManager.INSTANCE;
+        try {
+            var valid = "{\"ReviewNpc\":{\"deliveryTime\":275}}";
+            java.nio.file.Files.writeString(path, valid);
+            config.reload();
+            for (String broken : List.of("{\"Unfinished\":{", "null", "", "{\"npc\":null}", "[]", "{} {}", "{npc:{}}",
+                    "{\"npc\":{\"errorSolve\":[{\"message\":[null]}]}}",
+                    "{\"npc\":{\"errorSolve\":[{\"returnType\":\"Typo\"}]}}")) {
+                java.nio.file.Files.writeString(path, broken);
+                config.reload();
+                config.syncWithQuests(Set.of("NewNpc"), Set.of(), Set.of(), Set.of());
+                boolean blocked = false;
+                try { config.removeUnusedNpcs(Set.of()); } catch (IllegalStateException expected) { blocked = true; }
+                helper.assertTrue(blocked && java.nio.file.Files.readString(path).equals(broken)
+                        && config.getNpcData("ReviewNpc").getDeliveryTime() == 275
+                        && !config.getAllNpcNames().contains("NewNpc"), "Invalid reload clobbered disk or live settings");
+            }
+            java.nio.file.Files.writeString(path, valid);
+            config.reload();
+            java.nio.file.Files.writeString(path, "{");
+            config.syncWithQuests(Set.of("NewNpc"), Set.of(), Set.of(), Set.of());
+            helper.assertTrue(java.nio.file.Files.readString(path).equals("{") && !config.getAllNpcNames().contains("NewNpc"),
+                    "A manual edit between load and sync was overwritten");
+            java.nio.file.Files.writeString(path, valid);
+            config.reload();
+            config.syncWithQuests(Set.of("NewNpc"), Set.of(), Set.of(), Set.of());
+            config.reload();
+            helper.assertTrue(config.getAllNpcNames().contains("NewNpc") && config.getNpcData("ReviewNpc").getDeliveryTime() == 275
+                    && java.nio.file.Files.readString(backup).equals(valid), "Repair did not re-enable sync or preserve last valid file");
+        } finally {
+            java.nio.file.Files.write(path, original);
+            if (previousBackup == null) java.nio.file.Files.deleteIfExists(backup);
+            else java.nio.file.Files.write(backup, previousBackup);
+            config.reload();
+        }
+        helper.succeed();
+    }
 }

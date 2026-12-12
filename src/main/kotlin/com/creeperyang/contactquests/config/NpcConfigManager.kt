@@ -6,10 +6,16 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import net.minecraftforge.fml.loading.FMLPaths
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlin.random.Random
 
 enum class ErrorSolveType {
@@ -70,32 +76,56 @@ object NpcConfigManager {
 
     private val npcMap: MutableMap<String, NpcData> = mutableMapOf()
 
+    // Only the last successfully read version may be replaced. A failed reload freezes writes.
+    private var loadedBytes: ByteArray? = null
+
     fun initFile() {
-        if (!CONFIG_DIR.exists()) CONFIG_DIR.mkdirs()
+        CONFIG_DIR.mkdirs()
         loadFromDisk()
     }
 
     fun reload() {
-        loadFromDisk()
-        ContactQuests.info("从硬盘重载NPC数据")
+        if (loadFromDisk()) ContactQuests.info("从硬盘重载NPC数据")
     }
 
-    private fun loadFromDisk() {
-        if (CONFIG_FILE.exists()) {
-            try {
-                CONFIG_FILE.reader(Charsets.UTF_8).use { reader ->
-                    val type = object : TypeToken<Map<String, NpcData>>() {}.type
-                    val loaded: Map<String, NpcData>? = GSON.fromJson(reader, type)
-                    if (loaded != null) {
-                        npcMap.clear()
-                        npcMap.putAll(loaded)
+    private fun loadFromDisk(): Boolean {
+        loadedBytes = null
+        try {
+            val path = CONFIG_FILE.toPath()
+            if (Files.notExists(path)) {
+                Files.write(path, GSON.toJson(npcMap).toByteArray(), java.nio.file.StandardOpenOption.CREATE_NEW)
+            }
+            val bytes = Files.readAllBytes(path)
+            val json = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+            val loaded = JsonReader(json.reader()).use { reader ->
+                require(reader.peek() == JsonToken.BEGIN_OBJECT) { "Expected an NPC configuration object" }
+                val type = object : TypeToken<Map<String, NpcData>>() {}
+                val entries = requireNotNull(GSON.getAdapter(type).read(reader))
+                require(reader.peek() == JsonToken.END_DOCUMENT) { "Unexpected trailing data" }
+                entries
+            }
+            // Gson can assign null even to non-null Kotlin fields, notably for unknown enum names.
+            loaded.values.forEach { npc ->
+                requireNotNull(npc)
+                requireNotNull(npc.errorSolve).forEach { rule ->
+                    requireNotNull(rule)
+                    requireNotNull(rule.returnType)
+                    requireNotNull(rule.styleType)
+                    requireNotNull(rule.style)
+                    requireNotNull(rule.message).forEach { message ->
+                        requireNotNull(message)
+                        requireNotNull(message.text)
+                        requireNotNull(message.style)
                     }
                 }
-            } catch (e: Exception) {
-                ContactQuests.error("读取npc_config.json失败，可能是JSON结构不匹配", e)
             }
-        } else {
-            save()
+            npcMap.clear()
+            npcMap.putAll(loaded)
+            loadedBytes = bytes
+            return true
+        } catch (e: Exception) {
+            ContactQuests.error("读取 npc_config.json 失败，保留原配置并暂停写入，请修复后重载。%s", e)
+            return false
         }
     }
 
@@ -105,30 +135,23 @@ object NpcConfigManager {
         postcardNpcs: Set<String> = emptySet(),
         rewardNpcs: Set<String> = emptySet()
     ) {
-        var hasChanges = false
-        val allNpcs = parcelNpcs + redPacketNpcs + postcardNpcs + rewardNpcs
-
-        for (name in allNpcs) {
-            if (!npcMap.containsKey(name)) {
-                npcMap[name] = NpcData(deliveryTime = 0)
-                hasChanges = true
-            }
-        }
-
-        if (hasChanges) {
-            save()
+        if (loadedBytes == null) return
+        val missing = (parcelNpcs + redPacketNpcs + postcardNpcs + rewardNpcs) - npcMap.keys
+        if (missing.isEmpty()) return
+        val updated = npcMap + missing.associateWith { NpcData() }
+        if (persist(updated)) {
+            npcMap.putAll(updated)
             ContactQuests.info("同步新NPC到配置文件")
         }
     }
 
     fun removeUnusedNpcs(activeNpcs: Set<String>): Int {
-        val initialSize = npcMap.size
-        npcMap.keys.retainAll(activeNpcs)
-
-        val removedCount = initialSize - npcMap.size
-
+        check(loadedBytes != null) { "Repair npc_config.json and reload before pruning" }
+        val retained = npcMap.filterKeys { it in activeNpcs }
+        val removedCount = npcMap.size - retained.size
         if (removedCount > 0) {
-            save()
+            check(persist(retained)) { "Could not save npc_config.json" }
+            npcMap.keys.retainAll(activeNpcs)
             ContactQuests.info("已通过命令清理 $removedCount 个未使用的NPC配置")
         }
         return removedCount
@@ -174,13 +197,36 @@ object NpcConfigManager {
         return data.message.last()
     }
 
-    private fun save() {
-        try {
-            CONFIG_FILE.writer(Charsets.UTF_8).use { writer ->
-                GSON.toJson(npcMap, writer)
-            }
+    private fun save(): Boolean = persist(npcMap)
+
+    private fun persist(updated: Map<String, NpcData>): Boolean {
+        val previous = loadedBytes ?: return false
+        val path = CONFIG_FILE.toPath()
+        return try {
+            val next = GSON.toJson(updated).toByteArray()
+            check(previous.contentEquals(Files.readAllBytes(path))) { "File changed since last load" }
+            replace(path.resolveSibling("npc_config.json.bak"), previous)
+            replace(path, next)
+            loadedBytes = next
+            true
         } catch (e: Exception) {
-            ContactQuests.error("保存npc_config.json失败", e)
+            loadedBytes = null
+            ContactQuests.error("保存 npc_config.json 失败，暂停写入，请检查后重载。%s", e)
+            false
+        }
+    }
+
+    private fun replace(path: Path, bytes: ByteArray) {
+        val temp = Files.createTempFile(path.parent, "npc_config", ".tmp")
+        try {
+            Files.write(temp, bytes)
+            try {
+                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(temp)
         }
     }
 }

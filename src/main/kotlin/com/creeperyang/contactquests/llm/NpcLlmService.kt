@@ -45,7 +45,7 @@ object NpcLlmService {
         player: ServerPlayer, c: NpcLlmSavedData.Conversation, npc: NpcLlmConfig.Npc,
         store: NpcLlmSavedData, input: String, valid: List<ItemStack>
     ) {
-        if (c.inbox.size >= 64 || store.all().sumOf { it.inbox.size } >= 2048) {
+        if (c.queuedCount >= 64 || store.all().sumOf { it.queuedCount } >= 2048) {
             // 触发背压时原样退回未受理信件，不额外合成 NPC 假回复。
             valid.forEach { RewardDistributionManager.distributeTo(player.uuid, c.teamId, it, c.npc, false, true) }
             RewardDistributionManager.flush(player.serverLevel())
@@ -149,7 +149,15 @@ object NpcLlmService {
         val id = c.pendingId ?: return
         val key = runtimeKey(level, c)
         if (running.putIfAbsent(key, id) != null) return
-        val kept = c.keptItems.joinToString(", ", transform = ::describe).take(2000)
+        val kept = buildString {
+            if (c.heldMail.isNotEmpty()) append("Storage full, additional letters held until return")
+            val items = c.heldMail.asSequence().flatMap { it.items } + c.keptItems.asSequence()
+            for (stack in items) {
+                if (length >= 2000) break
+                if (isNotEmpty()) append(", ")
+                append(describe(stack))
+            }
+        }.take(2000)
         val input = NpcLlmTransport.Input(
             c.npc, npc.persona, npc.model.ifBlank { provider.model },
             npc.reasoning.ifBlank { provider.reasoning }, c.turns.toList(), c.pendingText +
@@ -306,8 +314,10 @@ object NpcLlmService {
             return
         }
         val keptPlan = if (c.mailPolicy == "keep") planKeptItems(c.keptItems, mail?.items.orEmpty()) else null
-        if (c.mailPolicy == "keep" && keptPlan == null) {
-            // 寄存容量上限不得篡改模型做出的收下决定；预先整体校验整封来信容量，防止重试时重复合并其中物品。
+        if (c.mailPolicy == "keep" && keptPlan == null &&
+            (c.retryAfterTick == Long.MIN_VALUE || c.inbox.size <= 1)
+        ) {
+            // Give the normal storage a retry first. A later letter may itself request a return.
             if (c.retryAfterTick == Long.MIN_VALUE) {
                 level.server.playerList.getPlayer(playerId)
                     ?.sendSystemMessage(Component.translatable("contactquests.llm.storage_full"))
@@ -318,10 +328,10 @@ object NpcLlmService {
         }
         when (c.mailPolicy) {
             "return" -> {
-                (c.keptItems + mail?.items.orEmpty()).forEach {
+                returnKept(c, playerId)
+                mail?.items?.forEach {
                     RewardDistributionManager.distributeTo(playerId, c.teamId, it, c.npc, false, true)
                 }
-                c.keptItems.clear()
             }
             "discard" -> Unit
             "withReward", "with_rewards", "with_reward" -> mail?.items?.forEach { stack ->
@@ -330,8 +340,13 @@ object NpcLlmService {
                 escrow.items.add(stack.copy())
             }
             else -> {
-                c.keptItems.clear()
-                c.keptItems.addAll(checkNotNull(keptPlan))
+                if (keptPlan == null) {
+                    // Retain the whole envelope against the same queue quota. Never replay the model or tools.
+                    c.heldMail.add(checkNotNull(mail))
+                } else {
+                    c.keptItems.clear()
+                    c.keptItems.addAll(keptPlan)
+                }
             }
         }
         if (c.replyText.isNotBlank()) {
@@ -351,6 +366,30 @@ object NpcLlmService {
         c.toolReplyText = ""
         c.toolMailPolicy = ""
         store.setDirty()
+    }
+
+    private fun returnKept(c: NpcLlmSavedData.Conversation, playerId: UUID) {
+        (c.keptItems.asSequence() + c.heldMail.asSequence().flatMap { it.items }).forEach {
+            RewardDistributionManager.distributeTo(playerId, c.teamId, it, c.npc, false, true)
+        }
+        c.keptItems.clear()
+        c.heldMail.clear()
+    }
+
+    /** Manual recovery when even the bounded inbox has filled. Never claim withReward or unresolved mail. */
+    fun releaseKept(player: ServerPlayer, npcName: String): Boolean {
+        check(player.server.isSameThread)
+        val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null) ?: return false
+        val npc = NpcLlmConfig.npc(npcName) ?: return false
+        val store = NpcLlmSavedData.get(player.serverLevel())
+        val owner = player.uuid.takeUnless { npc.scope == "team" }
+        val c = store.all().firstOrNull { it.npc == npcName && it.teamId == team.id && it.owner == owner }
+            ?: return false
+        if (c.keptItems.isEmpty() && c.heldMail.isEmpty()) return false
+        returnKept(c, player.uuid)
+        store.setDirty()
+        RewardDistributionManager.flush(player.serverLevel())
+        return true
     }
 
     private fun planKeptItems(kept: List<ItemStack>, incoming: List<ItemStack>): List<ItemStack>? {

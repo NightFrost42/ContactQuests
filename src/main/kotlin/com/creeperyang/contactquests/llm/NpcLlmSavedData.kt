@@ -35,7 +35,11 @@ class NpcLlmSavedData : SavedData() {
         val pendingTools: MutableList<ToolState> = mutableListOf(),
         var toolReplyText: String = "",
         var toolMailPolicy: String = ""
-    )
+    ) {
+        // An already resolved keep can yield the head of the inbox without surrendering its items.
+        val heldMail = mutableListOf<Mail>()
+        val queuedCount get() = inbox.size + heldMail.size
+    }
 
     private val conversations = linkedMapOf<String, Conversation>()
 
@@ -49,7 +53,7 @@ class NpcLlmSavedData : SavedData() {
     fun hasActiveConversation(npc: String, team: UUID, player: UUID, scope: String): Boolean {
         val key = "$npc|$team|${if (scope == "team") "team" else player}"
         val c = conversations[key] ?: return false
-        return c.turns.isNotEmpty() || c.inbox.isNotEmpty() || c.pendingId != null ||
+        return c.turns.isNotEmpty() || c.queuedCount > 0 || c.pendingId != null ||
             c.published.isNotEmpty() || c.rewardItems.isNotEmpty() || c.keptItems.isNotEmpty()
     }
 
@@ -91,18 +95,8 @@ class NpcLlmSavedData : SavedData() {
                             })
                         }
                     })
-                    put("inbox", ListTag().apply {
-                        c.inbox.forEach { mail ->
-                            add(CompoundTag().apply {
-                                putUUID("id", mail.id)
-                                putUUID("player", mail.playerId)
-                                putString("text", mail.text)
-                                put("items", ListTag().apply {
-                                    mail.items.forEach { add(it.save(CompoundTag())) }
-                                })
-                            })
-                        }
-                    })
+                    put("inbox", encodeMail(c.inbox))
+                    if (c.heldMail.isNotEmpty()) put("held_mail", encodeMail(c.heldMail))
                     put("kept_items", ListTag().apply {
                         c.keptItems.forEach { add(it.save(CompoundTag())) }
                     })
@@ -135,6 +129,31 @@ class NpcLlmSavedData : SavedData() {
 
     companion object {
         private const val DATA_NAME = "contactquests_npc_llm"
+
+        private fun encodeMail(mails: List<Mail>) = ListTag().apply {
+            mails.forEach { mail ->
+                add(CompoundTag().apply {
+                    putUUID("id", mail.id)
+                    putUUID("player", mail.playerId)
+                    putString("text", mail.text)
+                    put("items", ListTag().apply { mail.items.forEach { add(it.save(CompoundTag())) } })
+                })
+            }
+        }
+
+        private fun decodeMail(t: CompoundTag, key: String, target: MutableList<Mail>) {
+            t.getList(key, Tag.TAG_COMPOUND.toInt()).forEach { raw ->
+                val mail = raw as CompoundTag
+                target.add(Mail(
+                    mail.getUUID("id"),
+                    mail.getUUID("player"),
+                    mail.getString("text"),
+                    mail.getList("items", Tag.TAG_COMPOUND.toInt())
+                        .map { ItemStack.of(it as CompoundTag) }
+                        .filter { !it.isEmpty }
+                ))
+            }
+        }
 
         fun get(level: ServerLevel): NpcLlmSavedData {
             val overworld = level.server.overworld()
@@ -173,17 +192,8 @@ class NpcLlmSavedData : SavedData() {
                             if (tool.contains("result")) tool.getString("result") else null
                         ))
                     }
-                    t.getList("inbox", Tag.TAG_COMPOUND.toInt()).forEach { rawMail ->
-                        val mail = rawMail as CompoundTag
-                        c.inbox.add(Mail(
-                            mail.getUUID("id"),
-                            mail.getUUID("player"),
-                            mail.getString("text"),
-                            mail.getList("items", Tag.TAG_COMPOUND.toInt())
-                                .map { ItemStack.of(it as CompoundTag) }
-                                .filter { !it.isEmpty }
-                        ))
-                    }
+                    decodeMail(t, "inbox", c.inbox)
+                    decodeMail(t, "held_mail", c.heldMail)
                     t.getList("kept_items", Tag.TAG_COMPOUND.toInt()).forEach {
                         c.keptItems.add(ItemStack.of(it as CompoundTag))
                     }
