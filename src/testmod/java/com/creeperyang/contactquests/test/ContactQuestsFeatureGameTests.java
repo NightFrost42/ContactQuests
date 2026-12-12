@@ -1469,4 +1469,133 @@ public final class ContactQuestsFeatureGameTests {
         }
         helper.succeed();
     }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void offlineChoicesSkipRepeatedSerializationAndInvalidate(GameTestHelper helper) {
+        var f = fixture(helper);
+        var file = ServerQuestFile.INSTANCE;
+        int[] writes = {0};
+        var table = new RewardTable(file.newID(), file) {
+            @Override public void writeData(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider) {
+                writes[0]++;
+                super.writeData(tag, provider);
+            }
+        };
+        var item = new ItemReward(file.newID(), table.getFakeQuest(), new ItemStack(Items.APPLE), 3);
+        table.addReward(new WeightedReward(item, 1));
+        file.addRewardTable(table);
+        var reward = choice(f);
+        reward.setTable(table);
+        var store = new ChoiceRewardSavedData();
+        var request = store.request(f.player, reward, 0);
+        helper.assertTrue(store.receive(f.player, request.getRecipient(), List.of(card(request)), 1).isEmpty(), "Mail was not accepted");
+        store = ContactQuestsTestUtil.roundTrip(store, f.level.registryAccess());
+        writes[0] = 0;
+        store.tick(f.level);
+        helper.assertTrue(writes[0] == 1, "Due source must be verified once after load");
+        for (int i = 0; i < 80; i++) store.tick(f.level);
+        helper.assertTrue(writes[0] == 1 && !f.data.isRewardClaimed(f.player.getUUID(), reward),
+                "Offline idle ticks reserialized an unchanged reward table or granted the reward");
+        var changed = new CompoundTag();
+        item.writeData(changed, f.level.registryAccess());
+        changed.putInt("count", 8);
+        item.readData(changed, f.level.registryAccess());
+        file.markDirty();
+        store.tick(f.level);
+        int after = writes[0];
+        store.tick(f.level);
+        var saved = store.save(new CompoundTag(), f.level.registryAccess()).getList("Requests", Tag.TAG_COMPOUND).getCompound(0);
+        helper.assertTrue(after == 2 && writes[0] == after && saved.getBoolean("cancelled") && !saved.getBoolean("granted"),
+                "Dirty table failed to invalidate the offline choice, or cancelled requests still ran");
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", batch = "cq_keep_recovery", timeoutTicks = 300)
+    public static void llmKeepOverflowResumesReturnAcrossReload(GameTestHelper helper) throws Exception {
+        var f = fixture(helper);
+        var name = "CQResume_" + f.quest.getCodeString();
+        var provider = new NpcLlmConfig.Provider();
+        var npc = new NpcLlmConfig.Npc(true, "mock", "Keep recovery", "player");
+        var config = new NpcLlmConfig.Config(true, Map.of("mock", provider), Map.of(name, npc));
+        var store = new NpcLlmSavedData();
+        var c = store.conversation(name, f.data.getTeamId(), f.player.getUUID(), "player");
+        for (int i = 0; i < 256; i++) c.getKeptItems().add(new ItemStack(Items.STONE, 64));
+        var incoming = keepCapacityStack(Items.DIAMOND, 4, "overflow");
+        withKeepState(f, store, config, () -> {
+            processMockKeep(helper, f, c, npc, provider, List.of(incoming), false);
+            helper.assertTrue(NpcLlmService.INSTANCE.submit(f.player, name, "CQ_MOCK_RETURN") && c.getInbox().size() == 2,
+                    "Return message not accepted behind a blocked keep");
+            c.setRetryAfterTick(f.level.getGameTime());
+            NpcLlmService.INSTANCE.tick(f.level);
+            helper.assertTrue(c.getPendingId() == null && c.getInbox().size() == 1 && c.getKeptItems().size() == 256
+                    && c.getTurns().size() == 2 && bufferCount(f.player.getUUID(), Items.DIAMOND) == 0,
+                    "Full keep blocks the next letter, replays history or returns the items before a return decision");
+        });
+        var restored = ContactQuestsTestUtil.roundTrip(store, f.level.registryAccess());
+        var resumed = restored.conversation(name, f.data.getTeamId(), f.player.getUUID(), "player");
+        var oldConfig = NpcLlmConfig.INSTANCE.current();
+        var oldStore = NpcLlmSavedData.Companion.get(f.level);
+        f.level.getDataStorage().set("contactquests_npc_llm", restored);
+        NpcLlmConfig.INSTANCE.configure(config);
+        // This test has its own batch. Let the real server scheduler and fixed mock handle the second letter.
+        helper.runAfterDelay(110, () -> {
+            try {
+                var parcels = keepDeliverySnapshot(f, RewardDeliverySavedData.Companion.get(f.level));
+                var contents = parcels.stream().map(tag -> ItemStack.parseOptional(f.level.registryAccess(), tag.getCompound("parcel")))
+                        .flatMap(s -> s.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).stream()).toList();
+                helper.assertTrue(resumed.getPendingId() == null && resumed.getInbox().isEmpty() && resumed.getKeptItems().isEmpty()
+                        && "return".equals(resumed.getMailPolicy()) && resumed.getTurns().size() == 4
+                        && contents.stream().filter(s -> ItemStack.matches(s, incoming)).count() == 1
+                        && contents.stream().filter(s -> s.is(Items.STONE)).mapToInt(ItemStack::getCount).sum() == 256 * 64,
+                        "Mock return failed to return the exact held envelope and all 256 stacks once");
+                var again = ContactQuestsTestUtil.roundTrip(restored, f.level.registryAccess());
+                f.level.getDataStorage().set("contactquests_npc_llm", again);
+                NpcLlmService.INSTANCE.tick(f.level);
+                helper.assertTrue(keepDeliverySnapshot(f, RewardDeliverySavedData.Companion.get(f.level)).equals(parcels),
+                        "Reload replayed the completed return");
+            } finally {
+                f.level.getDataStorage().set("contactquests_npc_llm", oldStore);
+                NpcLlmConfig.INSTANCE.configure(oldConfig);
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void llmKeepCapacityAdminRecoveryIsScopedAndIdempotent(GameTestHelper helper) throws Exception {
+        var f = fixture(helper);
+        var name = "CQAdmin_" + f.quest.getCodeString();
+        var npc = new NpcLlmConfig.Npc(true, "mock", "Recovery", "player");
+        var config = new NpcLlmConfig.Config(true, Map.of("mock", new NpcLlmConfig.Provider()), Map.of(name, npc));
+        var store = new NpcLlmSavedData();
+        var c = store.conversation(name, f.data.getTeamId(), f.player.getUUID(), "player");
+        c.getKeptItems().add(new ItemStack(Items.EMERALD, 2));
+        for (int i = 0; i < 64; i++) {
+            c.getHeldMail().add(new NpcLlmSavedData.Mail(UUID.randomUUID(), f.player.getUUID(), "held", List.of(new ItemStack(Items.DIAMOND))));
+        }
+        c.getRewardItems().add(new NpcLlmSavedData.RewardEscrow(f.player.getUUID(), new java.util.ArrayList<>(List.of(new ItemStack(Items.APPLE)))));
+        var other = store.conversation(name, f.data.getTeamId(), UUID.randomUUID(), "player");
+        other.getKeptItems().add(new ItemStack(Items.GOLD_INGOT));
+        withKeepState(f, store, config, () -> {
+            var command = "contactquests admin returnkept " + name + " @s";
+            var source = f.player.createCommandSourceStack().withPermission(2).withSuppressedOutput();
+            var dispatcher = f.player.server.getCommands().getDispatcher();
+            NpcLlmService.INSTANCE.receive(f.player, name, List.of(new ItemStack(Items.CARROT, 3)));
+            boolean denied = false;
+            try { dispatcher.execute(command, source.withPermission(0)); }
+            catch (com.mojang.brigadier.exceptions.CommandSyntaxException expected) { denied = true; }
+            helper.assertTrue(denied && c.getQueuedCount() == 64 && c.getInbox().isEmpty(), "Permission or held-mail quota bypass");
+            helper.assertTrue(dispatcher.execute(command, source) == 1 && dispatcher.execute(command, source) == 0
+                    && c.getQueuedCount() == 0 && c.getKeptItems().isEmpty() && other.getKeptItems().size() == 1
+                    && c.getRewardItems().size() == 1, "Admin recovery crossed conversation or escrow boundaries, or replayed");
+            var contents = keepDeliverySnapshot(f, RewardDeliverySavedData.Companion.get(f.level)).stream()
+                    .map(tag -> ItemStack.parseOptional(f.level.registryAccess(), tag.getCompound("parcel")))
+                    .flatMap(s -> s.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).stream()).toList();
+            helper.assertTrue(contents.stream().filter(s -> s.is(Items.DIAMOND)).mapToInt(ItemStack::getCount).sum() == 64
+                    && contents.stream().filter(s -> s.is(Items.EMERALD)).mapToInt(ItemStack::getCount).sum() == 2
+                    && contents.stream().filter(s -> s.is(Items.CARROT)).mapToInt(ItemStack::getCount).sum() == 3
+                    && contents.stream().mapToInt(ItemStack::getCount).sum() == 69, "Recovery lost or duplicated a queued item");
+        });
+        helper.succeed();
+    }
 }

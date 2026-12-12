@@ -131,6 +131,8 @@
   "contactquests.choice.cancelled": "The quest or reward changed. Your claim postcard has been returned.",
   "contactquests.llm.queue_full": "This NPC’s inbox is full. This envelope will be returned.",
   "contactquests.llm.connection_failed": "This NPC is temporarily disconnected. Your mail has been kept; send a message again later.",
+  "contactquests.command.returnkept.success": "Queued items kept by %s in this conversation for delivery to %s.",
+  "contactquests.command.returnkept.empty": "No kept items are available in this NPC conversation.",
   "contactquests.llm.storage_full": "This NPC’s mail storage is full. Your letter is safely held until space is available.",
   "contactquests.postcard.text_too_long": "This letter is too long for this postcard. Please use a shorter note or a card with more writing space."
 }

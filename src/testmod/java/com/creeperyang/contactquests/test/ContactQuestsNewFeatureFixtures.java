@@ -32,6 +32,7 @@ import java.util.function.Consumer;
 
 /** New assertions use the same native Windows UI, real network and persistent worlds as the original suite. */
 public final class ContactQuestsNewFeatureFixtures {
+    static final String ESCROW_ACK = "contactquests_test:escrow_audit_complete";
     public static final String NPC = "CQFeatureLLM";
     private static final String ESCROW_NPC = NPC + "_EscrowPersistence";
     private static final String ESCROW_MARKER = "cq_test_escrow_restart";
@@ -779,6 +780,8 @@ public final class ContactQuestsNewFeatureFixtures {
                 "Third-JVM native duplicate claim replayed mail or changed persisted context");
         ContactQuestsTestServerController.recordCase("server.features.escrow_audit", true,
                 "Third distinct JVM retained claimed=true, empty escrow/queue and exact original card/copper x3/amethyst x5; native duplicate claim changed zero mailbox slots or context");
+        // The on-disk result can reach the client before the last inventory/quest packets do.
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(ESCROW_ACK));
     }
 
     private static CompoundTag escrowContext(ServerPlayer player, NpcLlmSavedData.Conversation c) {

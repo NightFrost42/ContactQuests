@@ -2,6 +2,19 @@
 
 适用组合：Minecraft 1.21.1、NeoForge 21.1.267、FTB Quests 2101.1.39、FTB Library 2101.1.40、FTB Teams 2101.1.12、KotlinForForge 5.13.0、KubeJS 2101.7.2-build.382。具体依赖固定在 `gradle.properties`；FTB 旧版的 void claim 接口不在本次新构件支持范围。
 
+## 2.1.7 回归用例
+
+以下六项均纳入 `tests/scenarios/common/coverage.json` 的必跑服务端 GameTest。测试使用独立世界，配置损坏用例会在结束时恢复配置文件和备份。
+
+| 用例 | 关键断言 |
+| --- | --- |
+| `collectionLargeStacksSaveAndReturnExactlyOnce` | 64、99、100、128、256 件，以及 16 件上限、单件工具和自定义组件都能存取。回信计数正确，重复领奖不补发。 |
+| `invalidNpcConfigSurvivesQuestSyncAndRecovers` | 损坏、空值、错误枚举、加载后的手工改动均不会被自动覆盖。修复后可同步且备份内容逐字节一致。 |
+| `delayedRemainderWaitsForSendingTeamAcrossReload` | 使用真实 FTB 队伍退队、保存、恢复和重新加入。验证提交 10 件、消耗 6 件时只保留 4 件，另测旧队伍字段缺失时的兼容路径。 |
+| `offlineChoicesSkipRepeatedSerializationAndInvalidate` | 计数实际奖励表写入，首次到期 1 次，连续 80 次离线轮询无新增，任务图标脏后取消一次。 |
+| `llmKeepOverflowResumesReturnAcrossReload` | 256 栈满仓后保留整封信，经 NBT 往返和异步固定 mock 退还原物品。重复加载不重放。 |
+| `llmKeepCapacityAdminRecoveryIsScopedAndIdempotent` | 保留的信占用 64 封配额，超额退回。通过命令分发器验证管理员权限、只退一次、个人会话和随奖寄存隔离。 |
+
 ## 一键测试
 
 在 WSL 的项目目录执行：
@@ -12,7 +25,7 @@ bash gradlew --no-configuration-cache contactquestsAutoTest
 
 这会先编译主模组和测试模组，导出当前依赖的启动参数，再依次运行服务端 GameTests、KubeJS、Windows 原生客户端的寄件／任务／编辑器场景、同存档新进程重进、三类独立自动填充，以及 Windows 独立服务端／客户端与服务端重启重连。最后使用独立世界实际移除 KubeJS／Rhino／JEI，再验证 Windows 服务端、客户端、寄件、五类领奖、物品格无查看器行为和重启重连。WSL 上客户端默认使用 Windows Java；可通过 `CQ_WINDOWS_JAVA=/mnt/c/…/bin/java.exe` 指定 Java 21。客户端需要本机图形会话。
 
-集成世界在第二次进程领取持久化 withReward 暂存后，再以第三个独立 JVM 打开原存档，验证已领状态与空托管均落盘，重复领取不再次配送。当前完整 suite 共15阶段，含10个Windows客户端；该阶段不重建世界或重种物品。历史运行保留其原冻结阶段与清单。
+集成世界在第二次进程领取持久化 withReward 暂存后，再以第三个独立 JVM 打开原存档，验证已领状态与空托管均落盘，重复领取不再次配送。客户端须收到服务端核验完毕后发出的确认消息再退出，磁盘结果、确认消息、网络日志各自独立判定。当前完整 suite 共15阶段，含10个Windows客户端；该阶段不重建世界或重种物品。历史运行保留其原冻结阶段与清单。
 
 无 KubeJS 的四个阶段另按本轮冻结的 `coverage-no-kubejs-manifest.json` 逐项检查。专服只读本进程的结果，客户端只读自身断言及同次连接的专服结果；其他环境或首进的同名 PASS 不能补重进的缺项。同阶段任意明确失败保留为失败，`run.json` 记录必须项数量、缺项和失败 ID。
 
@@ -85,7 +98,7 @@ python3 tests/report/generate-report.py --latest --check
 - 创建接口空白／null 默认、完整 Rhino 章节／任务及孩子配置、非法 bundle 无半创建对象或孤立翻译；逐项对比固定版本 19 类任务和 19 类奖励的工厂默认 NBT，包含 NeoForge energy。内嵌箱／drops 留空使用原生构造默认，明确的 0／false 保留；同表、其他表／对象和创建批次的条目 ID 冲突均拒绝，自己的 ID 可幂等更新。默认目录存于 `server/creation-defaults.json`。
 - mock NPC 的人设、模型／思考等级、两轮上下文、AI 明确决定原卡保留／退回／丢弃、Contact 明信片回复、授权图工具、真实新进程未完成工具续执行；重启续执行回信单独核对 NPC、原生样式、完整正文、已发布任务 ID 和数量一次，无脚本原五类奖励仍保持精确数量断言。get_quest 只能访问当前玩家／队伍会话发布的 key，非法 provider 配置替换保留原有效配置。响应缺少处置决定或 provider 暂时故障时，不回退旧反应、不伪造回复或处置，原信和上下文保持待处理并按间隔重试。固定 mock 和本机 Magpie endpoint/model 分别验收；远程部署环境中的真实 provider 不在自动 suite 内。
 - `withReward` 必须等领取同 NPC 的任务奖励时返还：逐类真实 FTB claim 覆盖六类 Contact 奖励，断言原队伍／原玩家、其他 NPC 暂存不受影响、未领不返还、两次 claim 仅一次配送。表奖励委托非物品子奖励成功时也触发所属 NPC 的返还。固定 keep／return／withReward／discard 都经真实 Contact 邮筒寄入，并逐轮核对原卡与回信数量。
-- keep 暂存只合并完整组件相同的栈；整封无法放入时不部分合并、不自动退回，保留已受理模型决定和原邮件等待。固定断言核对满仓前后原状态、保存恢复、释放空间后的单次完成与总数守恒。withReward非空暂存跨真实JVM后原玩家原生领取，第三次JVM再查持久化已领状态和不重放。
+- keep 暂存只合并完整组件相同的栈；整封无法放入时不部分合并、不自动退回，保留已受理模型决定和原邮件，20 刻后重试。若重试时仍满且有后续来信，整封信转入同一会话保留，继续占用队列名额。固定断言核对满仓前后原状态、保存恢复、释放空间后的单次完成、后续退回和总数守恒。withReward非空暂存跨真实JVM后原玩家原生领取，第三次JVM再查持久化已领状态和不重放。
 - 实物 Contact 卡与真实 Rhino Tag 授予、原生 FTB 完成／重置、真实 mutex 和脚本 blockQuest 的独立事件，字符串 Quest ID 与队伍／玩家身份、前后状态、读取与同步不重复触发。
 
 服务端使用新建 FTB 对象和独立队伍。Windows 场景分别使用集成服务器及独立原生服务端／客户端网络。测试命令和结果接口全部位于 `src/testmod`，生产 jar 检查禁止包含测试模组。中文／英文检查在测试世界中切换资源语言，结束后恢复原选择。

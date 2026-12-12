@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.compat.kubejs
 
 import com.creeperyang.contactquests.data.DataManager
+import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
@@ -21,7 +22,8 @@ class KubeJSMailQueueSavedData : SavedData() {
         var ticksLeft: Int,
         val isPostcard: Boolean,
         val isRedPacket: Boolean,
-        val originalItems: List<ItemStack>? = null
+        val originalItems: List<ItemStack>? = null,
+        val teamId: UUID? = null
     )
 
     companion object {
@@ -63,7 +65,8 @@ class KubeJSMailQueueSavedData : SavedData() {
                         ticksLeft = mailTag.getInt("TicksLeft"),
                         isPostcard = mailTag.getBoolean("IsPostcard"),
                         isRedPacket = mailTag.getBoolean("IsRedPacket"),
-                        originalItems = originalItems
+                        originalItems = originalItems,
+                        teamId = if (mailTag.hasUUID("TeamUUID")) mailTag.getUUID("TeamUUID") else null
                     )
                 )
             }
@@ -76,6 +79,7 @@ class KubeJSMailQueueSavedData : SavedData() {
         pendingMails.forEach { mail ->
             val mailTag = CompoundTag()
             mailTag.putUUID("PlayerUUID", mail.playerUUID)
+            mail.teamId?.let { mailTag.putUUID("TeamUUID", it) }
             mailTag.putString("Recipient", mail.recipient)
             mailTag.putInt("TicksLeft", mail.ticksLeft)
             mailTag.putBoolean("IsPostcard", mail.isPostcard)
@@ -117,7 +121,8 @@ class KubeJSMailQueueSavedData : SavedData() {
                 delay.coerceAtLeast(0),
                 isPostcard,
                 isRedPacket,
-                originalItems?.map { it.copy() }
+                originalItems?.map { it.copy() },
+                FTBTeamsAPI.api().manager.getTeamForPlayerID(player.uuid).orElse(null)?.id
             )
         )
         setDirty()
@@ -137,6 +142,10 @@ class KubeJSMailQueueSavedData : SavedData() {
             if (mail.ticksLeft <= 0) {
                 val player = level.server.playerList.getPlayer(mail.playerUUID)
                 if (player != null) {
+                    // Script callbacks and AI tools derive permissions from the live player.
+                    // Retain the entire envelope until the sender belongs to the original team again.
+                    val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null) ?: continue
+                    if (!team.isValid || (mail.teamId != null && team.id != mail.teamId)) continue
                     if (mail.originalItems != null && com.creeperyang.contactquests.llm.NpcLlmConfig.npc(mail.recipient) != null) {
                         com.creeperyang.contactquests.llm.NpcLlmService.receiveAfterTasks(
                             player,

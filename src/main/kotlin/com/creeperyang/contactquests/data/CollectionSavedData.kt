@@ -96,7 +96,7 @@ class CollectionSavedData : SavedData() {
                         val itemsTag = npcTag.getList("itemStacks", Tag.TAG_COMPOUND.toInt())
                         for (k in 0 until itemsTag.size) {
                             val stack = ItemStack.parseOptional(provider, itemsTag.getCompound(k))
-                            if (!stack.isEmpty) itemStacks.add(stack)
+                            MailStacks.forEachPart(stack) { itemStacks.add(it) }
                         }
                         val lastStyle = if (npcTag.contains("lastPostcardStyle")) npcTag.getString("lastPostcardStyle") else ""
                         npcMap[name] = CollectionData(name, count, itemStacks, lastStyle)
@@ -118,7 +118,7 @@ class CollectionSavedData : SavedData() {
                     for (j in 0 until itemsListTag.size) {
                         val stackTag = itemsListTag.getCompound(j)
                         val stack = ItemStack.parseOptional(provider, stackTag)
-                        if (!stack.isEmpty) itemStacks.add(stack)
+                        MailStacks.forEachPart(stack) { itemStacks.add(it) }
                     }
                     legacyMap.putIfAbsent(name, CollectionData(name, count, itemStacks))
                 }
@@ -206,19 +206,7 @@ class CollectionSavedData : SavedData() {
     }
 
     private fun mergeItemsIntoData(data: CollectionData, stacks: List<ItemStack>) {
-        for (stack in stacks) {
-            var merged = false
-            for (existingStack in data.itemStacks) {
-                if (ItemStack.isSameItemSameComponents(existingStack, stack)) {
-                    existingStack.grow(stack.count)
-                    merged = true
-                    break
-                }
-            }
-            if (!merged) {
-                data.itemStacks.add(stack.copy())
-            }
-        }
+        stacks.forEach { MailStacks.merge(data.itemStacks, it) }
     }
 
     @JvmOverloads
@@ -247,7 +235,7 @@ class CollectionSavedData : SavedData() {
         val count = countOverride ?: (getTriggerCount(player.uuid, name) + 1)
         val npcData = NpcConfigManager.getErrorSolve(name, count) ?: return
         val itemsToSend = mutableListOf<ItemStack>()
-        val finalContext = contextItems.ifEmpty { getStacks(player.uuid, name) }
+        val finalContext = contextItems.ifEmpty { MailStacks.forText(getStacks(player.uuid, name)) }
         CollectionReplyComposer.processAndDistribute(this, player, name, npcData, itemsToSend, finalContext, incomingStyle)
     }
 
@@ -262,7 +250,9 @@ class CollectionSavedData : SavedData() {
         val count = countOverride ?: getTriggerCount(player.uuid, name)
         val npcData = NpcConfigManager.getErrorSolve(name, count) ?: return
         val itemsToSend = mutableListOf<ItemStack>()
-        CollectionReplyComposer.processAndDistribute(this, player, name, npcData, itemsToSend, getStacks(player.uuid, name), incomingStyle)
+        CollectionReplyComposer.processAndDistribute(
+            this, player, name, npcData, itemsToSend, MailStacks.forText(getStacks(player.uuid, name)), incomingStyle
+        )
     }
 
     @JvmOverloads
@@ -285,7 +275,7 @@ class CollectionSavedData : SavedData() {
 
             val itemsToSend = ArrayList(validSaved.map { it.copy() })
             CollectionReplyComposer.processAndDistribute(
-                this, player, name, npcData, itemsToSend, itemsToSend, data.lastPostcardStyle, isEnder
+                this, player, name, npcData, itemsToSend, MailStacks.forText(validSaved), data.lastPostcardStyle, isEnder
             )
 
             data.itemStacks.clear()
@@ -313,11 +303,12 @@ class CollectionSavedData : SavedData() {
     fun setStacks(uuid: UUID, name: String, stacks: List<ItemStack>) {
         synchronized(dataMap) {
             val data = getOrCreateData(uuid, name)
-            data.itemStacks.clear()
-            val validStacks = stacks.filter { !it.isEmpty }
-            for (stack in validStacks) {
-                data.itemStacks.add(stack.copy())
+            val replacement = mutableListOf<ItemStack>()
+            stacks.forEach { stack ->
+                MailStacks.forEachPart(stack) { replacement.add(if (it === stack) it.copy() else it) }
             }
+            data.itemStacks.clear()
+            data.itemStacks.addAll(replacement)
             setDirty()
         }
     }
@@ -390,7 +381,8 @@ class CollectionSavedData : SavedData() {
 
                     val itemsTag = ListTag()
                     for (stack in data.itemStacks) {
-                        itemsTag.add(stack.save(provider))
+                        // Scripts can modify a stack through getStacks() after insertion.
+                        MailStacks.forEachPart(stack) { itemsTag.add(it.save(provider)) }
                     }
                     npcTag.put("itemStacks", itemsTag)
                     if (data.lastPostcardStyle.isNotEmpty()) {

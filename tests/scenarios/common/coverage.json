@@ -1629,6 +1629,16 @@
       ]
     },
     {
+      "id": "client.features.escrow_ack",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The third JVM receives the post-audit server message before closing the integrated connection",
+      "phases": [
+        "client-escrow-rejoin"
+      ]
+    },
+    {
       "id": "server.features.escrow_audit",
       "scope": "server",
       "required": true,
@@ -1784,6 +1794,66 @@
       "required": true,
       "implementation": "implemented",
       "description": "Full escrow preserves exact resolved withReward mail through reload; no early return, resumes after real claim frees capacity and returns new escrow only on a later claim",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.collectionLargeStacksSaveAndReturnExactlyOnce",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Check Save and WithReward split, data components, totals, legacy mutations and a single return across NBT reload",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.invalidNpcConfigSurvivesQuestSyncAndRecovers",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Reject incomplete or invalid NPC files, preserve live data and original bytes, then resume sync with a backup",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.delayedRemainderWaitsForSendingTeamAcrossReload",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Hold script and AI remainders across real FTB leave and reload, then deliver the exact items and receipt on rejoin",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.offlineChoicesSkipRepeatedSerializationAndInvalidate",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Count reward table writes during idle offline ticks and verify cancellation after graph invalidation",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmKeepCapacityAdminRecoveryIsScopedAndIdempotent",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Exercise bounded held mail, admin permission, exact returns, escrow and player isolation",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmKeepOverflowResumesReturnAcrossReload",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Keep a full envelope across reload, then process the queued mock return without actor intervention or replay",
       "phases": [
         "server"
       ]
