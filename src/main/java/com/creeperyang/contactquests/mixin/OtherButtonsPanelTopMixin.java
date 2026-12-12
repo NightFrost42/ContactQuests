@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.mixin;
 
 import com.creeperyang.contactquests.client.gui.GetBinderButton;
+import com.creeperyang.contactquests.client.gui.MailLogButton;
 import dev.ftb.mods.ftblibrary.ui.Panel;
 import dev.ftb.mods.ftbquests.client.gui.quests.OtherButtonsPanelTop;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,5 +22,6 @@ public abstract class OtherButtonsPanelTopMixin extends Panel {
     private void contactQuests$addBinderButton(CallbackInfo ci) {
         // 这里的 this 会被 Mixin 转换为 OtherButtonsPanelTop 实例
         this.add(new GetBinderButton(this));
+        this.add(new MailLogButton(this));
     }
 }

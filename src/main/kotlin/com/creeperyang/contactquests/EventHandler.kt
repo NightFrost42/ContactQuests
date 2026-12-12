@@ -56,6 +56,8 @@ object EventHandler {
         com.creeperyang.contactquests.data.ChoiceRewardSavedData.get(level).tick(level)
         com.creeperyang.contactquests.llm.NpcLlmService.tick(level)
         com.creeperyang.contactquests.data.RewardDistributionManager.onServerTick(level)
+        com.creeperyang.contactquests.data.TaskDeliverySavedData[level].sync(level)
+        com.creeperyang.contactquests.data.MailHistorySavedData.get(level).applyLimit()
     }
 
 

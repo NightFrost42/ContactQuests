@@ -68,11 +68,13 @@ public final class ContactQuestsFeatureGameTests {
             if (!player.equals(accessor.invoke(entry.getKey()))) continue;
             for (var list : ((Map<?, ?>) entry.getValue()).values()) for (var stack : (List<ItemStack>) list) if (stack.is(item)) count += stack.getCount();
         }
-        var queueField = RewardDeliverySavedData.class.getDeclaredField("pendingRewards"); queueField.setAccessible(true);
         var level = ServerQuestFile.INSTANCE.server.overworld();
-        for (var value : (List<RewardDeliverySavedData.PendingReward>) queueField.get(RewardDeliverySavedData.Companion.get(level))) {
-            if (!player.equals(value.getPlayerUUID())) continue;
-            var stack = value.getParcelStack();
+        var queued = RewardDeliverySavedData.Companion.get(level).save(new CompoundTag())
+                .getList("PendingRewards", Tag.TAG_COMPOUND);
+        for (var value : queued) {
+            var entry = (CompoundTag) value;
+            if (!player.equals(entry.getUUID("uuid"))) continue;
+            var stack = ItemStack.of(entry.getCompound("parcel"));
             if (stack.is(item)) count += stack.getCount();
             for (var inside : ContactMailNbt.INSTANCE.readContents(stack)) if (inside.is(item)) count += inside.getCount();
         }
@@ -1205,8 +1207,13 @@ public final class ContactQuestsFeatureGameTests {
                                                 && cards.stream().map(PostcardItem::getText).collect(java.util.stream.Collectors.joining()).equals(reply),
                                         "Retry must send one complete fragment group containing exactly the saved original reply");
                                 var completed = restored.save(new CompoundTag());
-                                // Delivery countdowns naturally change while the isolated NPC state is detached.
-                                queued.forEach(tag -> tag.remove("ticks"));
+                                // The detached player's mailbox is unbound. Assert the exact expected transition
+                                // while still comparing all item, owner, sender and conversation data byte for byte.
+                                for (var tag : queued) {
+                                    helper.assertTrue("TRANSIT".equals(tag.getString("state")), "Reply was not initially in transit");
+                                    tag.remove("ticks");
+                                    tag.putString("state", "UNBOUND");
+                                }
                                 helper.runAfterDelay(21, () -> {
                                     try {
                                         withKeepState(f, restored, config, () -> {
@@ -1215,7 +1222,8 @@ public final class ContactQuestsFeatureGameTests {
                                             after.forEach(tag -> tag.remove("ticks"));
                                             helper.assertTrue(f.level.getGameTime() > due + 20
                                                             && completed.equals(restored.save(new CompoundTag())) && queued.equals(after),
-                                                    "Later real-time pumps replayed the keep merge, model history, original mail return or saved reply");
+                                                    "Unexpected keep replay or reply transition, actual states=" +
+                                                            after.stream().map(tag -> tag.getString("state")).toList());
                                             helper.succeed();
                                         });
                                     } catch (Exception error) { helper.fail("Keep no-replay check failed: " + error); }
@@ -1544,26 +1552,39 @@ public final class ContactQuestsFeatureGameTests {
         f.level.getDataStorage().set("contactquests_npc_llm", restored);
         NpcLlmConfig.INSTANCE.configure(config);
         // This test has its own batch. Let the real server scheduler and fixed mock handle the second letter.
-        helper.runAfterDelay(110, () -> {
-            try {
-                var parcels = keepDeliverySnapshot(f, RewardDeliverySavedData.Companion.get(f.level));
-                var contents = parcels.stream().map(tag -> ItemStack.of(tag.getCompound("parcel")))
-                        .flatMap(s -> ContactMailNbt.INSTANCE.readContents(s).stream()).toList();
-                helper.assertTrue(resumed.getPendingId() == null && resumed.getInbox().isEmpty() && resumed.getKeptItems().isEmpty()
-                        && "return".equals(resumed.getMailPolicy()) && resumed.getTurns().size() == 4
-                        && contents.stream().filter(s -> ItemStack.matches(s, incoming)).count() == 1
-                        && contents.stream().filter(s -> s.is(Items.STONE)).mapToInt(ItemStack::getCount).sum() == 256 * 64,
-                        "Mock return failed to return the exact held envelope and all 256 stacks once");
-                var again = ContactQuestsTestUtil.roundTrip(restored);
-                f.level.getDataStorage().set("contactquests_npc_llm", again);
-                NpcLlmService.INSTANCE.tick(f.level);
-                helper.assertTrue(keepDeliverySnapshot(f, RewardDeliverySavedData.Companion.get(f.level)).equals(parcels),
-                        "Reload replayed the completed return");
-            } finally {
-                f.level.getDataStorage().set("contactquests_npc_llm", oldStore);
-                NpcLlmConfig.INSTANCE.configure(oldConfig);
+        // GameTest can advance many ticks while the asynchronous mock is still running.
+        // Check the actual completion signal, with a deadline before the framework timeout for cleanup.
+        helper.runAfterDelay(40, new Runnable() {
+            int remainingChecks = 48;
+            @Override public void run() {
+                if ((resumed.getPendingId() != null || !resumed.getInbox().isEmpty()) && remainingChecks-- > 0) {
+                    helper.runAfterDelay(5, this::run);
+                    return;
+                }
+                try {
+                    var parcels = keepDeliverySnapshot(f, RewardDeliverySavedData.Companion.get(f.level));
+                    var contents = parcels.stream().map(tag -> ItemStack.of(tag.getCompound("parcel")))
+                            .flatMap(s -> ContactMailNbt.INSTANCE.readContents(s).stream()).toList();
+                    helper.assertTrue(resumed.getPendingId() == null && resumed.getInbox().isEmpty() && resumed.getKeptItems().isEmpty()
+                            && "return".equals(resumed.getMailPolicy()) && resumed.getTurns().size() == 4
+                            && contents.stream().filter(s -> ItemStack.matches(s, incoming)).count() == 1
+                            && contents.stream().filter(s -> s.is(Items.STONE)).mapToInt(ItemStack::getCount).sum() == 256 * 64,
+                            "Mock return did not return the held envelope and all 256 stacks exactly once: pending="
+                                    + resumed.getPendingId() + ", inbox=" + resumed.getInbox().size()
+                                    + ", kept=" + resumed.getKeptItems().size() + ", policy=" + resumed.getMailPolicy()
+                                    + ", turns=" + resumed.getTurns().size() + ", parcels=" + parcels.size()
+                                    + ", stacks=" + contents.size());
+                    var again = ContactQuestsTestUtil.roundTrip(restored);
+                    f.level.getDataStorage().set("contactquests_npc_llm", again);
+                    NpcLlmService.INSTANCE.tick(f.level);
+                    helper.assertTrue(keepDeliverySnapshot(f, RewardDeliverySavedData.Companion.get(f.level)).equals(parcels),
+                            "Reload replayed the completed return");
+                } finally {
+                    f.level.getDataStorage().set("contactquests_npc_llm", oldStore);
+                    NpcLlmConfig.INSTANCE.configure(oldConfig);
+                }
+                helper.succeed();
             }
-            helper.succeed();
         });
     }
 

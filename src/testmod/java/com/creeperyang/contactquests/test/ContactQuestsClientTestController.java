@@ -257,6 +257,7 @@ public final class ContactQuestsClientTestController {
                 case "edit_ui_object" -> editUiObject(step);
                 case "test_style_selector" -> testStyleSelector(step.get("kind").getAsString());
                 case "click_binder_button" -> clickBinderButton();
+                case "check_mail_log" -> checkMailLog(step.get("phase").getAsString());
                 case "assert_binder_button" -> assertBinderButton();
                 case "assert_editor_fields" -> assertEditorFields();
                 case "verify_editor_fields" -> sendServerCommand("contactquests_test verify_editor_fields");
@@ -1040,8 +1041,8 @@ public final class ContactQuestsClientTestController {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
             if (System.getProperty("contactquests.test.serverAddress") != null) {
-                try (Reader reader = Files.newBufferedReader(Path.of(System.getProperty("contactquests.test.serverResult")))) {
-                    var server = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("runtime");
+                try {
+                    var server = editorServerResult().getAsJsonObject("runtime");
                     assertCase("client.multiplayer.separate_process", mc.getSingleplayerServer() == null
                                     && server.get("dedicated").getAsBoolean() && server.get("pid").getAsLong() != ProcessHandle.current().pid(),
                             "Windows client is connected over TCP to a dedicated server in a separate JVM");
@@ -1151,8 +1152,8 @@ public final class ContactQuestsClientTestController {
             return;
         }
 
-        try (Reader reader = Files.newBufferedReader(resultPath)) {
-            JsonObject serverResult = JsonParser.parseReader(reader).getAsJsonObject();
+        try {
+            JsonObject serverResult = JsonParser.parseString(Files.readString(resultPath)).getAsJsonObject();
             result.put("serverResult", serverResult);
             JsonArray failures = serverResult.has("failures")
                     ? serverResult.getAsJsonArray("failures") : new JsonArray();
@@ -1178,8 +1179,8 @@ public final class ContactQuestsClientTestController {
             finish(false, "server result file does not exist for case " + id);
             return;
         }
-        try (Reader reader = Files.newBufferedReader(resultPath)) {
-            JsonObject serverResult = JsonParser.parseReader(reader).getAsJsonObject();
+        try {
+            JsonObject serverResult = JsonParser.parseString(Files.readString(resultPath)).getAsJsonObject();
             JsonObject cases = serverResult.has("cases")
                     ? serverResult.getAsJsonObject("cases") : new JsonObject();
             if (!cases.has(id)) {
@@ -1576,8 +1577,8 @@ public final class ContactQuestsClientTestController {
             waitTicks = 20;
             return;
         }
-        try (Reader reader = Files.newBufferedReader(Path.of(System.getProperty("contactquests.test.serverResult")))) {
-            JsonObject server = JsonParser.parseReader(reader).getAsJsonObject();
+        try {
+            JsonObject server = editorServerResult();
             if (!server.has("editorQuestId")) {
                 if (server.has("cases") && server.getAsJsonObject("cases").has("server.editor.prepared")
                         && !server.getAsJsonObject("cases").getAsJsonObject("server.editor.prepared").get("success").getAsBoolean()) {
@@ -1694,7 +1695,7 @@ public final class ContactQuestsClientTestController {
             throw new IllegalStateException("Real reward-table selector did not open: " + gui.getClass().getName());
         }
         result.put("editorSelectorScreen", gui.getClass().getName());
-        var server = JsonParser.parseString(Files.readString(Path.of(System.getProperty("contactquests.test.serverResult")))).getAsJsonObject();
+        var server = editorServerResult();
         long tableId = Long.parseUnsignedLong(server.get("editorRewardTableId").getAsString(), 16);
         Button choice = null;
         var titles = new java.util.ArrayList<String>();
@@ -1841,7 +1842,7 @@ public final class ContactQuestsClientTestController {
         }
     }
 
-    private static JsonObject editorServerResult() throws Exception {
+    private static JsonObject editorServerResult() throws java.io.IOException {
         return JsonParser.parseString(Files.readString(Path.of(System.getProperty("contactquests.test.serverResult")))).getAsJsonObject();
     }
 
@@ -2353,8 +2354,8 @@ public final class ContactQuestsClientTestController {
     }
 
     private static void openScriptQuest() {
-        try (Reader reader = Files.newBufferedReader(Path.of(System.getProperty("contactquests.test.serverResult")))) {
-            JsonObject server = JsonParser.parseReader(reader).getAsJsonObject();
+        try {
+            JsonObject server = editorServerResult();
             visibleTextQuest = ClientQuestFile.INSTANCE.getQuest(Long.parseUnsignedLong(server.get("runtimeQuestId").getAsString(), 16));
             var gui = ClientQuestFile.openGui(visibleTextQuest, false);
             gui.viewQuest(visibleTextQuest);
@@ -2430,6 +2431,86 @@ public final class ContactQuestsClientTestController {
             result.put("screenshot." + name, path.toString());
         } catch (Exception error) {
             finish(false, "Screenshot capture failed: " + error);
+        }
+    }
+
+    private static int expectedMailPage;
+    private static int mailPageWaits;
+
+    private static void checkMailLog(String phase) {
+        try {
+            var file = ClientQuestFile.INSTANCE;
+            var saved = JsonParser.parseString(Files.readString(ContactQuestsRejoinFixtures.snapshotPath())).getAsJsonObject();
+            var task = (ParcelTask) file.getTask(Long.parseUnsignedLong(saved.get("task").getAsString(), 16));
+            var state = com.creeperyang.contactquests.client.ClientMailStatus.INSTANCE;
+            var mc = Minecraft.getInstance();
+            // Keep unrelated quest popups out of the screenshots. Toast events have already been captured.
+            mc.getToasts().clear();
+            if (phase.equals("progress")) {
+                var filler = com.creeperyang.contactquests.client.util.ParcelAutoFiller.INSTANCE;
+                var requirements = filler.getClass().getDeclaredMethod("getRequirementsForReceiver", String.class,
+                        dev.ftb.mods.ftbquests.quest.TeamData.class);
+                requirements.setAccessible(true);
+                var list = (java.util.List<?>) requirements.invoke(filler, "CQPersistentNpc", file.selfTeamData);
+                boolean correct = list.size() == 1 && list.get(0) instanceof
+                        com.creeperyang.contactquests.client.util.ParcelAutoFiller.TaskRequirement req && req.getAmountNeeded() == 5;
+                task.openTaskGui(task.getValidDisplayItems());
+                assertCase("client.mail.progress", state.pending(task, file.selfTeamData) == 2
+                                && state.remaining(task, file.selfTeamData) == 5 && correct
+                                && mc.screen instanceof dev.ftb.mods.ftblibrary.ui.IScreenWrapper wrapper
+                                && wrapper.getGui() instanceof com.creeperyang.contactquests.client.gui.ValidParcelItemsScreen view
+                                && !view.coveredByTransit(),
+                        "Fresh client received 3/10 delivered, 2 pending and 5 missing in the real parcel filler and task screen");
+                return;
+            }
+            if (phase.equals("open")) {
+                expectedMailPage = mailPageWaits = 0;
+                var gui = ClientQuestFile.openGui(null, false);
+                var button = flatten(gui).stream().filter(w -> w instanceof com.creeperyang.contactquests.client.gui.MailLogButton)
+                        .map(w -> (Button) w).findFirst().orElseThrow();
+                button.onClicked(MouseButton.LEFT);
+                return;
+            }
+            if (!(mc.screen instanceof dev.ftb.mods.ftblibrary.ui.IScreenWrapper wrapper)
+                    || !(wrapper.getGui() instanceof com.creeperyang.contactquests.client.gui.MailLogScreen screen)) {
+                throw new IllegalStateException("Mail log sidebar did not open the real FTB screen");
+            }
+            if (phase.equals("recent")) {
+                expectedMailPage = mailPageWaits = 0;
+                screen.getRecentButton().onClicked(MouseButton.LEFT);
+                return;
+            }
+            var data = state.getPage();
+            boolean history = phase.equals("history");
+            if (data == null || data.getRecent() != history || data.getPage() != expectedMailPage) {
+                if (++mailPageWaits > 20) throw new IllegalStateException("Mail page " + expectedMailPage + " did not arrive");
+                stepIndex--;
+                waitTicks = 4;
+                return;
+            }
+            if (!data.getTeam().equals(file.selfTeamData.getTeamId()) || data.getRecords().size() > 5) {
+                throw new IllegalStateException("Wrong team or oversized mail page");
+            }
+            boolean ok = data.getPage() == expectedMailPage
+                    && data.getRecords().stream().anyMatch(row ->
+                    "CQPersistentNpc".equals(row.getPeer()) && "item.minecraft.diamond".equals(row.getItem())
+                            && row.getKind() == com.creeperyang.contactquests.data.MailKind.TASK
+                            && row.getAmount() == (history ? 1 : 2)
+                            && (history ? row.getState() == com.creeperyang.contactquests.data.MailState.DELIVERED
+                            : row.getState() == com.creeperyang.contactquests.data.MailState.TRANSIT && row.getTicks() > 0));
+            if (!ok && (data.getPage() + 1) * com.creeperyang.contactquests.network.RequestMailPage.PAGE_SIZE < data.getTotal()) {
+                // Other fixtures send additional rewards after this delivery. Inspect pages through
+                // the actual next button and wait for each distinct response before continuing.
+                if (++expectedMailPage > 20) throw new IllegalStateException("Expected delivery missing from mail log");
+                mailPageWaits = 0;
+                screen.getNextButton().onClicked(MouseButton.LEFT);
+                stepIndex--;
+                waitTicks = 8;
+                return;
+            }
+            assertCase("client.mail." + phase, ok, "Real server page after world restart: " + data);
+        } catch (Exception error) {
+            assertCase("client.mail." + phase, false, error.toString());
         }
     }
 
@@ -2613,8 +2694,8 @@ public final class ContactQuestsClientTestController {
     }
 
     private static void assertScriptSync() {
-        try (Reader reader = Files.newBufferedReader(Path.of(System.getProperty("contactquests.test.serverResult")))) {
-            JsonObject server = JsonParser.parseReader(reader).getAsJsonObject();
+        try {
+            JsonObject server = editorServerResult();
             long id = Long.parseUnsignedLong(server.get("runtimeQuestId").getAsString(), 16);
             Quest quest = ClientQuestFile.INSTANCE.getQuest(id);
             boolean text = quest != null

@@ -26,10 +26,12 @@ object ContactQuestsClient {
             }
         }
 
+        EVENT_BUS.addListener<net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
+            ClientMailStatus.clear()
+        }
         EVENT_BUS.register(ParcelAutoFiller)
         EVENT_BUS.register(RedPacketAutoFiller)
         EVENT_BUS.register(PostcardAutoFiller)
-
         EVENT_BUS.addListener<ScreenEvent.Closing> { event ->
             ParcelAutoFiller.onScreenClosed(event.screen)
             RedPacketAutoFiller.onScreenClosed(event.screen)

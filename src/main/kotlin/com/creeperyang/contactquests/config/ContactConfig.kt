@@ -11,6 +11,8 @@ object ContactConfig {
 
     val autoFillSpeed: ForgeConfigSpec.IntValue
 
+    val mailHistoryLimit: ForgeConfigSpec.IntValue
+
     val retryInterval: ForgeConfigSpec.IntValue
 
     val defaultTargetAddressee: ForgeConfigSpec.ConfigValue<String>
@@ -29,6 +31,10 @@ object ContactConfig {
             .comment("0 = 立即填充 (关闭打字机效果 / Instant fill)")
             .comment("1 = 极快 (Very Fast), 2 = 正常 (Normal), >2 = 慢速 (Slow)")
             .defineInRange("auto_fill_speed", 1, 0, 100)
+
+        mailHistoryLimit = BUILDER
+            .comment("Recent completed deliveries per player. Set to 0 to disable and clear history.")
+            .defineInRange("mail_history_limit", 100, 0, 100)
 
         retryInterval = BUILDER
             .comment("邮箱已满或发送失败时的重试检测间隔 (Retry interval when mailbox is full)")

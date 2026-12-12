@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.quest.task
 
+import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.config.ContactConfig
 import dev.ftb.mods.ftblibrary.config.ConfigGroup
 import dev.ftb.mods.ftblibrary.icon.Icon
@@ -120,6 +121,10 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     @OnlyIn(Dist.CLIENT)
     override fun addMouseOverText(list: TooltipList, teamData: TeamData) {
         list.blankLine()
+        list.add(ClientMailStatus.summary(this, teamData).copy().withStyle(ChatFormatting.AQUA))
+        if (ClientMailStatus.pending(this, teamData) > 0) {
+            list.add(ClientMailStatus.eta(this).copy().withStyle(ChatFormatting.GOLD))
+        }
         list.add(
             Component.translatable("contactquest.task.click_to_submit")
                 .withStyle(ChatFormatting.YELLOW, ChatFormatting.UNDERLINE)

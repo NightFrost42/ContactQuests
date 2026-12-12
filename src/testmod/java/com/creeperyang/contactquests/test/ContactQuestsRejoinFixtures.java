@@ -107,7 +107,12 @@ public final class ContactQuestsRejoinFixtures {
             var task = (ParcelTask) api.addTask(level, quest.getCodeString(), "cqtest:persistence/task", "contactquests:parcel_task", taskData);
             var data = ServerQuestFile.INSTANCE.getOrCreateTeamData(team);
             ((ITeamDataExtension) data).contactQuests$unlockTag("CQPersistTag");
-            data.setProgress(task, 3);
+            data.setProgress(task, 2);
+            // Deliver a real reserved unit so the next process must also read completed mail from disk.
+            var delivered = new TaskDeliverySavedData();
+            delivered.addParcel(player, task.id, 1, "CQPersistentNpc", 1, team.getId(), "item.minecraft.diamond");
+            delivered.tick(level);
+            require(data.getProgress(task) == 3, "Persistent mail did not credit the third diamond");
             ContactKubeJSPlugin.editQuestTitleSaved(level, quest.getCodeString(), "重进后任务标题", "zh_cn");
             ContactKubeJSPlugin.editQuestSubtitleSaved(level, quest.getCodeString(), "重进后任务副标题", "zh_cn");
             ContactKubeJSPlugin.editQuestDescriptionSaved(level, quest.getCodeString(), java.util.List.of("重进后任务描述"), "zh_cn");
@@ -115,7 +120,7 @@ public final class ContactQuestsRejoinFixtures {
             ContactKubeJSPlugin.editQuestSubtitleSaved(level, quest.getCodeString(), "重进后任务副标题", "en_us");
             ContactKubeJSPlugin.editQuestDescriptionSaved(level, quest.getCodeString(), java.util.List.of("重进后任务描述"), "en_us");
             ContactKubeJSPlugin.setNpcConfig(level, "CQPersistentNpc", 8765, true);
-            TaskDeliverySavedData.Companion.get(level).addParcel(player, task.id, 12000, "CQPersistentNpc", 2, team.getId());
+            TaskDeliverySavedData.Companion.get(level).addParcel(player, task.id, 12000, "CQPersistentNpc", 2, team.getId(), "item.minecraft.diamond");
             var doomed = api.createQuest(level, chapter.getCodeString(), "cqtest:persistence/deleted", "Must stay deleted");
             String deleted = doomed.getCodeString(); api.deleteQuest(level, deleted);
 

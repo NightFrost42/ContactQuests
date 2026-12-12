@@ -99,6 +99,7 @@ internal object TaskMailAllocator {
             )
         } else {
             NpcLlmService.receiveAfterTasks(player, recipientName, originalItems, remainder)
+            recordNpc(player, recipientName)
         }
     }
 
@@ -120,6 +121,7 @@ internal object TaskMailAllocator {
                 )
             } else {
                 NpcLlmService.receive(player, recipient, afterChoice)
+                recordNpc(player, recipient)
             }
             return true
         }
@@ -129,8 +131,16 @@ internal object TaskMailAllocator {
             )
         } else {
             dispatchRemainder(player, recipient, afterChoice, isPostcard)
+            recordNpc(player, recipient)
         }
         return true
+    }
+
+    private fun recordNpc(player: ServerPlayer, name: String) {
+        val level = player.server.overworld()
+        val team = dev.ftb.mods.ftbteams.api.FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)?.id
+        MailHistorySavedData.get(level).record(player.uuid, team,
+            MailRecord(MailKind.NPC, MailState.DELIVERED, name, time = level.gameTime))
     }
 
     fun dispatchRemainder(player: ServerPlayer, recipient: String, items: List<ItemStack>, isPostcard: Boolean) {
@@ -198,7 +208,7 @@ internal object TaskMailAllocator {
         if (amount <= 0) return 0
 
         if (sendTime > 0) {
-            queue.addParcel(player, task.id, sendTime, recipientName, amount, teamData.teamId)
+            queue.addParcel(player, task.id, sendTime, recipientName, amount, teamData.teamId, stackToSubmit.descriptionId)
             return amount
         }
 
@@ -208,6 +218,13 @@ internal object TaskMailAllocator {
             // 上游已完成包含动态玩家/团队占位符上下文在内的物品匹配，此处跳过重复测试以避免二次求值。
             task.insert(teamData, submission, false, needTest = false)
         }
-        return (teamData.getProgress(task) - before).coerceIn(0L, amount)
+        val credited = (teamData.getProgress(task) - before).coerceIn(0L, amount)
+        if (credited > 0) {
+            val level = player.server.overworld()
+            MailHistorySavedData.get(level).record(player.uuid, teamData.teamId,
+                MailRecord(MailKind.TASK, MailState.DELIVERED, recipientName, credited, time = level.gameTime,
+                    item = stackToSubmit.descriptionId))
+        }
+        return credited
     }
 }

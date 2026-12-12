@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.client.util
 
+import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.mixin.RedPacketEnvelopeScreenAccessor
 import com.creeperyang.contactquests.quest.task.RedPacketTask
@@ -236,7 +237,8 @@ object RedPacketAutoFiller : BaseAutoFiller<RedPacketTask>() {
 
         val resolvedBlessing = task.getResolvedText(teamData, player)
 
-        val needed = task.count - teamData.getProgress(task)
+        val needed = ClientMailStatus.remaining(task, teamData)
+        if (needed == 0L) return null
 
         return RedPacketRequirement(task.itemStack, resolvedBlessing, needed)
     }

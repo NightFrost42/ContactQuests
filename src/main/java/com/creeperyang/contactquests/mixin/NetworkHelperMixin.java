@@ -86,19 +86,14 @@ public class NetworkHelperMixin {
     @SuppressWarnings("AddedMixinMembersNamePattern")
     @Unique
     private static String findKeyIgnoreCase(String inputName, ServerPlayer player) {
-        Set<String> allKeys = new HashSet<>();
-        allKeys.addAll(DataManager.parcelReceiver.keySet());
-        allKeys.addAll(DataManager.redPacketReceiver.keySet());
-        allKeys.addAll(DataManager.postcardReceiver.keySet());
-        allKeys.addAll(DataManager.rewardSenders);
-
-        allKeys.addAll(DataManager.INSTANCE.getAvailableTargets(player).keySet());
-        allKeys.addAll(DataManager.INSTANCE.getHiddenTargets(player).keySet());
-
-        for (String key : allKeys) {
-            if (key.equalsIgnoreCase(inputName)) {
-                return key;
-            }
+        // Exact typed recipients need no visibility scan. Case correction is a fallback.
+        if (DataManager.INSTANCE.acceptsNpcMail(player, inputName)) return inputName;
+        var targets = DataManager.INSTANCE.resolveTargets(player);
+        var groups = List.of(DataManager.parcelReceiver.keySet(), DataManager.redPacketReceiver.keySet(),
+                DataManager.postcardReceiver.keySet(), DataManager.rewardSenders,
+                targets.getVisible().keySet(), targets.getHidden().keySet());
+        for (Set<String> names : groups) {
+            for (String key : names) if (key.equalsIgnoreCase(inputName)) return key;
         }
         return null;
     }
@@ -125,17 +120,16 @@ public class NetworkHelperMixin {
             List<Integer> ticks
     ) {
         // 前两次列表读取处于玩家名遍历循环内部；必须等循环结束后再插入 NPC 目标，避免并发修改异常。
-        DataManager.INSTANCE.ensureTargetsFresh();
-        List<Map.Entry<String, Integer>> matches = getSortedMatches(player, lowerIn, names);
+        var targets = DataManager.INSTANCE.resolveTargets(player);
+        List<Map.Entry<String, Integer>> matches = getSortedMatches(targets.getVisible(), lowerIn, names);
 
         insertAndTrim(names, ticks, matches);
 
-        ensureHiddenTarget(player, lowerIn, names, ticks);
+        ensureHiddenTarget(targets.getHidden(), lowerIn, names, ticks);
     }
 
     @Unique
-    private static List<Map.Entry<String, Integer>> getSortedMatches(ServerPlayer player, String lowerIn, List<String> currentNames) {
-        Map<String, Integer> customTargets = DataManager.INSTANCE.getAvailableTargets(player);
+    private static List<Map.Entry<String, Integer>> getSortedMatches(Map<String, Integer> customTargets, String lowerIn, List<String> currentNames) {
         List<Map.Entry<String, Integer>> matches = new ArrayList<>();
 
         for (Map.Entry<String, Integer> entry : customTargets.entrySet()) {
@@ -179,12 +173,11 @@ public class NetworkHelperMixin {
     }
 
     @Unique
-    private static void ensureHiddenTarget(ServerPlayer player, String lowerIn, List<String> names, List<Integer> ticks) {
+    private static void ensureHiddenTarget(Map<String, Integer> hiddenTargets, String lowerIn, List<String> names, List<Integer> ticks) {
         if (!names.isEmpty() && names.get(0).toLowerCase(Locale.ROOT).equals(lowerIn)) {
             return;
         }
 
-        Map<String, Integer> hiddenTargets = DataManager.INSTANCE.getHiddenTargets(player);
         for (Map.Entry<String, Integer> entry : hiddenTargets.entrySet()) {
             if (entry.getKey().toLowerCase(Locale.ROOT).equals(lowerIn)) {
                 names.add(0, entry.getKey());

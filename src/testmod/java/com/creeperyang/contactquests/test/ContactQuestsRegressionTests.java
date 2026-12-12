@@ -5,6 +5,11 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData;
 import com.creeperyang.contactquests.compat.kubejs.KubeJSMailQueueSavedData;
 import com.creeperyang.contactquests.config.NpcConfigManager;
 import com.creeperyang.contactquests.data.CollectionSavedData;
+import com.creeperyang.contactquests.data.MailHistorySavedData;
+import com.creeperyang.contactquests.data.MailRecord;
+import com.creeperyang.contactquests.data.MailState;
+import com.creeperyang.contactquests.data.MailKind;
+import com.creeperyang.contactquests.network.RequestMailPage;
 import com.creeperyang.contactquests.data.DataManager;
 import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.data.RewardDistributionManager;
@@ -381,7 +386,8 @@ public final class ContactQuestsRegressionTests {
         }
         helper.assertTrue(apples == 2 && diamonds == 8 && emeralds == 3 && cards == 1,
                 "Claim twice changed delivered quantities: apples=" + apples + ", diamonds=" + diamonds
-                        + ", emeralds=" + emeralds + ", postcards=" + cards);
+                        + ", emeralds=" + emeralds + ", postcards=" + cards
+                        + ", queued=" + new RequestMailPage(false, 0).snapshot(fixture.player).getRecords());
         helper.succeed();
     }
 
@@ -552,6 +558,153 @@ public final class ContactQuestsRegressionTests {
             team.contactQuests$unlockTag("CQTruthB");
             helper.assertTrue(!quest.contactQuests$areTagsMet(fixture.data), mode + " blocked both tags");
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void indexedTransitSurvivesReloadAndDrainsInOrder(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        var task = parcelTask(f, 150, "CQIndexed" + f.quest.id, 2);
+        var queue = new TaskDeliverySavedData();
+        var team = f.team.getId();
+        long id = task.id;
+        UUID other = UUID.randomUUID();
+        for (int i = 0; i < 130; i++) queue.addParcel(f.player, id, 3, "order" + i, 1, team);
+        for (int i = 0; i < 10000; i++) queue.addParcel(f.player, i, 10000, "bulk", 4, other);
+        queue.addParcel(f.player, id, 2, "first", 3, team);
+        queue.tick(f.level);
+        var saved = queue.save(new CompoundTag());
+        queue = TaskDeliverySavedData.Companion.load(saved);
+        helper.assertTrue(queue.getPendingAmount(team, id) == 133 && queue.getPendingAmount(other, 15) == 4
+                && queue.nextDelivery(team, id) == 1 && queue.nextDelivery(other, 15) == 9999,
+                "Index or nearest deadline changed after loading 10,131 entries");
+        queue.tick(f.level);
+        progress(helper, f, task, 3);
+        helper.assertTrue(queue.getPendingAmount(team, id) == 130 && queue.nextDelivery(team, id) == 1,
+                "Earlier deadline was not removed from the team index");
+        queue.tick(f.level);
+        progress(helper, f, task, 131);
+        helper.assertTrue(queue.getPendingAmount(team, id) == 2, "Per-tick budget was not enforced");
+        var history = MailHistorySavedData.Companion.get(f.level);
+        helper.assertTrue(history.recent(f.player.getUUID(), team).get(0).getPeer().equals("order127"),
+                "Same-tick FIFO changed");
+        queue.tick(f.level);
+        queue.tick(f.level);
+        progress(helper, f, task, 133);
+        helper.assertTrue(queue.getPendingAmount(team, id) == 0 && queue.nextDelivery(team, id) == 0
+                && queue.getPendingAmount(other, 15) == 4, "Drained task retained a reservation or touched another team");
+        queue.addParcel(f.player, id, 1, "overflow", Long.MAX_VALUE, team);
+        queue.addParcel(f.player, id, 20, "residual", 17, team);
+        helper.assertTrue(queue.getPendingAmount(team, id) == Long.MAX_VALUE, "Overflow before delivery");
+        queue.tick(f.level);
+        helper.assertTrue(queue.getPendingAmount(team, id) == 17, "Saturated amount did not recover after delivery");
+        helper.succeed();
+    }
+
+    private static CompoundTag rewardEntry(RewardDeliverySavedData queue, Fixture f) {
+        var entries = queue.save(new CompoundTag()).getList("PendingRewards", Tag.TAG_COMPOUND);
+        if (entries.size() != 1 || !entries.getCompound(0).getUUID("uuid").equals(f.player.getUUID())) {
+            throw new AssertionError("Expected a single pending delivery for the original player");
+        }
+        return entries.getCompound(0);
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void rewardStatusRetriesWithoutDuplicates(GameTestHelper helper) {
+        var f = fixture(helper);
+        var team = f.team.getId();
+        UUID player = f.player.getUUID();
+        var queue = new RewardDeliverySavedData();
+        queue.addPendingReward(player, new ItemStack(Items.DIAMOND, 3), 2, "Courier", team);
+        queue.tick(f.level);
+        helper.assertTrue(rewardEntry(queue, f).getString("state").equals("TRANSIT")
+                && rewardEntry(queue, f).getInt("ticks") == 1, "Missing original reward ETA");
+        queue.tick(f.level);
+        queue = ContactQuestsTestUtil.roundTrip(queue);
+        int retry = ContactConfig.INSTANCE.getRetryInterval().get();
+        helper.assertTrue(rewardEntry(queue, f).getString("state").equals("UNBOUND")
+                && rewardEntry(queue, f).getInt("ticks") == retry, "Missing unbound mailbox after reload");
+        PlatformHelper.setMailboxData(team, f.level.dimension(), helper.absolutePos(new BlockPos(0, 1, 0)));
+        SimpleContainer box = PlatformHelper.getMailboxContents(team);
+        for (int i = 0; i < box.getContainerSize(); i++) box.setItem(i, new ItemStack(Items.STONE, 64));
+        PlatformHelper.setMailboxContents(team, box);
+        for (int i = 0; i < retry; i++) queue.tick(f.level);
+        queue = ContactQuestsTestUtil.roundTrip(queue);
+        helper.assertTrue(rewardEntry(queue, f).getString("state").equals("FULL")
+                && MailHistorySavedData.Companion.get(f.level).recent(player, team).isEmpty(),
+                "A full mailbox counted as delivery or lost the failure reason");
+        PlatformHelper.resetMailboxContents(team);
+        for (int i = 0; i < retry * 2; i++) queue.tick(f.level);
+        var rows = MailHistorySavedData.Companion.get(f.level).recent(player, team);
+        helper.assertTrue(queue.save(new CompoundTag()).getList("PendingRewards", 10).isEmpty() && rows.size() == 1
+                && rows.get(0).getState() == MailState.DELIVERED
+                && PlatformHelper.getMailboxContents(team).countItem(Items.DIAMOND) == 3,
+                "Retry did not deliver the exact stack once");
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void mailHistoryIsPrivateBoundedAndOptional(GameTestHelper helper) {
+        var f = fixture(helper);
+        var store = new MailHistorySavedData();
+        var owner = f.player.getUUID();
+        var team = f.team.getId();
+        var cap = ContactConfig.INSTANCE.getMailHistoryLimit();
+        var spec = ContactConfig.INSTANCE.getSPEC();
+        var registered = net.minecraftforge.fml.config.ConfigTracker.INSTANCE.fileMap()
+                .get("contactquests/contactquests-common.toml");
+        helper.assertTrue(registered != null && registered.getConfigData() != null, "Missing common config");
+        var original = registered.getConfigData();
+        // Forge watches the real TOML asynchronously. Exercise retention changes in memory.
+        var isolated = com.electronwill.nightconfig.core.CommentedConfig.inMemory();
+        spec.correct(isolated);
+        try {
+            spec.setConfig(isolated);
+            spec.afterReload();
+            helper.assertTrue(cap.get() == 100, "Unexpected default history limit");
+            for (int i = 0; i < 125; i++) store.record(owner, team,
+                    new MailRecord(MailKind.TASK, MailState.DELIVERED, "NPC" + i, i + 1, 0, i, "item.minecraft.diamond"));
+            var loaded = MailHistorySavedData.Companion.load(store.save(new CompoundTag()));
+            var rows = loaded.recent(owner, team);
+            helper.assertTrue(rows.size() == 100 && rows.get(0).getPeer().equals("NPC124")
+                    && rows.get(rows.size() - 1).getPeer().equals("NPC25") && loaded.recent(UUID.randomUUID(), team).isEmpty()
+                    && loaded.recent(owner, UUID.randomUUID()).isEmpty(), "History cap, order, owner or team isolation failed");
+            cap.set(2);
+            helper.assertTrue(loaded.recent(owner, team).size() == 2, "Shrinking retention failed");
+            cap.set(0);
+            loaded.record(owner, team, rows.get(0));
+            helper.assertTrue(loaded.save(new CompoundTag()).getList("History", 10).isEmpty(),
+                    "Disabled history retained records on disk");
+            cap.set(100);
+            helper.assertTrue(loaded.recent(owner, team).isEmpty(), "Purged history came back");
+        } finally {
+            spec.setConfig(original);
+            spec.afterReload();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void mailPagesFollowRealSubmissionAndTeam(GameTestHelper helper) {
+        var f = fixture(helper);
+        String name = "CQJourney" + f.quest.id;
+        var task = parcelTask(f, 20, name, 2);
+        for (int i = 0; i < 7; i++) helper.assertTrue(sendParcel(f, name, 2), "Submission rejected");
+        var queue = TaskDeliverySavedData.Companion.get(f.level);
+        var first = new RequestMailPage(false, -1).snapshot(f.player);
+        var last = new RequestMailPage(false, Integer.MAX_VALUE).snapshot(f.player);
+        helper.assertTrue(first.getRecords().size() == 5 && last.getRecords().size() == 2 && last.getPage() == 1
+                && first.getRecords().stream().allMatch(row -> row.getAmount() == 2 && row.getTicks() == 2
+                    && row.getState() == MailState.TRANSIT && row.getItem().equals("item.minecraft.diamond"))
+                && queue.getPendingAmount(f.team.getId(), task.id) == 14, "Real mail did not reach indexed, bounded pages");
+        var second = fixture(helper);
+        helper.assertTrue(new RequestMailPage(false, 0).snapshot(second.player).getTotal() == 0, "Cross-player page leak");
+        tick(f);
+        progress(helper, f, task, 14);
+        helper.assertTrue(new RequestMailPage(false, 0).snapshot(f.player).getTotal() == 0
+                && new RequestMailPage(true, 0).snapshot(f.player).getTotal() == 7
+                && new RequestMailPage(true, 0).snapshot(second.player).getTotal() == 0,
+                "History retained pending rows, replayed delivery or leaked a different player's mail");
         helper.succeed();
     }
 }

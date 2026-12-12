@@ -22,10 +22,17 @@ class RewardDeliverySavedData : SavedData() {
         var ticksLeft: Int,
         val sender: String,
         val teamId: UUID?,
-        val preserveSender: Boolean = false
+        val preserveSender: Boolean = false,
+        var state: MailState = MailState.TRANSIT
     )
 
-    private val pendingRewards = Collections.synchronizedList(ArrayList<PendingReward>())
+    private val queue = DeliveryQueue<PendingReward>({ it.teamId }) { it.playerUUID }
+
+    internal fun active(player: UUID, team: UUID?) = queue.records(player, team) {
+        MailRecord(MailKind.REWARD, it.mail.state, it.mail.sender, ticks = queue.remaining(it))
+    }
+
+    private fun enqueue(p: PendingReward) = queue.add(p, p.ticksLeft)
     private val migratedDimensions = HashSet<String>()
 
     @JvmOverloads
@@ -33,47 +40,46 @@ class RewardDeliverySavedData : SavedData() {
                          teamId: UUID? = FTBTeamsAPI.api().manager.getTeamForPlayerID(playerUUID).orElse(null)?.id,
                          preserveSender: Boolean = false) {
         if (parcel.isEmpty) return
-        pendingRewards.add(PendingReward(playerUUID, parcel.copy(), delay.coerceAtLeast(0), sender, teamId, preserveSender))
+        enqueue(PendingReward(playerUUID, parcel.copy(), delay.coerceAtLeast(0), sender, teamId, preserveSender))
         setDirty()
     }
 
     fun tick(level: ServerLevel) {
         if (level !== level.server.overworld()) return
-        if (pendingRewards.isEmpty()) return
-
-        val iterator = pendingRewards.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            entry.ticksLeft--
-            setDirty()
-
-            if (entry.ticksLeft <= 0) {
-                val result = tryDeliver(level, entry)
-
-                if (result == DeliveryResult.SUCCESS) {
-                    iterator.remove()
-                    setDirty()
-                } else {
-                    entry.ticksLeft = ContactConfig.retryInterval.get()
-                    setDirty()
+        val notified = mutableSetOf<Pair<UUID, MailState>>()
+        if (queue.tick { ticket ->
+            val entry = ticket.mail
+            val result = tryDeliver(level, entry)
+            if (result == MailState.DELIVERED) {
+                MailHistorySavedData.get(level).record(entry.playerUUID, entry.teamId,
+                    MailRecord(MailKind.REWARD, result, entry.sender, time = level.gameTime))
+                null
+            } else {
+                if (result != entry.state && notified.add(entry.playerUUID to result)) {
+                    val player = level.server.playerList.getPlayer(entry.playerUUID)
+                    if (player != null && (entry.teamId == null ||
+                            FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)?.id == entry.teamId)) {
+                        player.sendSystemMessage(Component.translatable("contactquests.mail.notice." + result.name.lowercase())
+                            .withStyle(ChatFormatting.GOLD))
+                    }
                 }
+                entry.state = result
+                ContactConfig.retryInterval.get()
             }
-        }
+        }) setDirty()
     }
 
-    enum class DeliveryResult { SUCCESS, FAIL }
-
-    private fun tryDeliver(level: ServerLevel, entry: PendingReward): DeliveryResult {
+    private fun tryDeliver(level: ServerLevel, entry: PendingReward): MailState {
         val teamManager = FTBTeamsAPI.api().manager
         val team = if (entry.teamId != null) teamManager.getTeamByID(entry.teamId).orElse(null)
             else teamManager.getTeamForPlayerID(entry.playerUUID).orElse(null)
-        if (team == null || !team.isValid) return DeliveryResult.FAIL
+        if (team == null || !team.isValid) return MailState.WAITING_TEAM
 
-        val pos = PlatformHelper.getMailboxPos(team.id) ?: return DeliveryResult.FAIL
-        if (PlatformHelper.isMailboxFull(team.id)) return DeliveryResult.FAIL
+        val pos = PlatformHelper.getMailboxPos(team.id) ?: return MailState.UNBOUND
+        if (PlatformHelper.isMailboxFull(team.id)) return MailState.FULL
         val toSend = entry.parcelStack.copy()
         if (!entry.preserveSender) toSend.orCreateTag.putString("Sender", entry.sender)
-        if (!PlatformHelper.addMailboxContents(team.id, toSend)) return DeliveryResult.FAIL
+        if (!PlatformHelper.addMailboxContents(team.id, toSend)) return MailState.FULL
 
         val mailboxLevel = level.server.getLevel(pos.dimension())
         if (mailboxLevel != null && mailboxLevel.hasChunkAt(pos.pos())) {
@@ -84,22 +90,22 @@ class RewardDeliverySavedData : SavedData() {
         level.server.playerList.players.filter { it.uuid in team.members }.forEach {
             it.sendSystemMessage(message)
         }
-        return DeliveryResult.SUCCESS
+        return MailState.DELIVERED
     }
 
     override fun save(tag: CompoundTag): CompoundTag {
         val list = ListTag()
-        synchronized(pendingRewards) {
-            for (p in pendingRewards) {
-                val pTag = CompoundTag()
-                pTag.putUUID("uuid", p.playerUUID)
-                pTag.put("parcel", p.parcelStack.save(CompoundTag()))
-                pTag.putInt("ticks", p.ticksLeft)
-                pTag.putString("sender", p.sender)
-                if (p.preserveSender) pTag.putBoolean("preserve_sender", true)
-                if (p.teamId != null) pTag.putUUID("team", p.teamId)
-                list.add(pTag)
-            }
+        for (ticket in queue.all()) {
+            val p = ticket.mail
+            val pTag = CompoundTag()
+            pTag.putUUID("uuid", p.playerUUID)
+            pTag.put("parcel", p.parcelStack.save(CompoundTag()))
+            pTag.putInt("ticks", queue.remaining(ticket))
+            pTag.putString("state", p.state.name)
+            pTag.putString("sender", p.sender)
+            if (p.preserveSender) pTag.putBoolean("preserve_sender", true)
+            if (p.teamId != null) pTag.putUUID("team", p.teamId)
+            list.add(pTag)
         }
         tag.put("PendingRewards", list)
         tag.put("MigratedDimensions", ListTag().apply {
@@ -121,10 +127,9 @@ class RewardDeliverySavedData : SavedData() {
                 if (dimension !in global.migratedDimensions) {
                     val legacy = level.dataStorage.get(::load, "contactquests_pending_rewards")
                     if (legacy != null && legacy !== global) {
-                        synchronized(legacy.pendingRewards) {
-                            legacy.pendingRewards.forEach { old ->
-                                global.pendingRewards.add(old.copy(parcelStack = old.parcelStack.copy()))
-                            }
+                        legacy.queue.all().forEach { ticket ->
+                            val old = ticket.mail
+                            global.enqueue(old.copy(parcelStack = old.parcelStack.copy(), ticksLeft = legacy.queue.remaining(ticket)))
                         }
                     }
                     // 保留旧分维度数据文件以便异常恢复；已迁移维度标记可防止重启后重复导入。
@@ -145,14 +150,15 @@ class RewardDeliverySavedData : SavedData() {
                 val pTag = list.getCompound(i)
                 val stack = ItemStack.of(pTag.getCompound("parcel"))
                 if (!stack.isEmpty && pTag.hasUUID("uuid")) {
-                    data.pendingRewards.add(
+                    data.enqueue(
                         PendingReward(
                             pTag.getUUID("uuid"),
                             stack,
                             pTag.getInt("ticks"),
                             pTag.getString("sender"),
                             if (pTag.hasUUID("team")) pTag.getUUID("team") else null,
-                            pTag.getBoolean("preserve_sender")
+                            pTag.getBoolean("preserve_sender"),
+                            MailState.entries.find { it.name == pTag.getString("state") } ?: MailState.TRANSIT
                         )
                     )
                 }

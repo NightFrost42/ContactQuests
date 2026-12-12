@@ -2,6 +2,26 @@
 
 All notable changes to **ContactQuests** are documented in this file.
 
+## [2.2.0-1.20.1] - 2026-12-12
+
+### 🇨🇳 中文更新日志
+
+- **邮件记录**　在 FTB 任务界面顶部点击书本图标，可查看自己在当前队伍的待投递邮件和历史记录。任务提交显示物品和数量，奖励与回信只显示寄件人和配送状态，保留隐藏奖励的惊喜。已送达表示任务或收件方已接收，队伍邮箱里的附件仍需自行取出。
+- **在途进度**　邮件任务的提示和提交界面分别列出已送达、在途和还需提交的数量。进度条中绿色代表已送达，金色代表在途。预计到达时间按每秒 20 个游戏刻计算，停服期间暂停。
+- **自动填充**　包裹和红包会扣除整个队伍已在途的数量。例如任务要求 10 个钻石，已送达 3 个、在途 2 个时，只再准备 5 个。若在途邮件已满足需求，提交按钮会提示无需重复寄出。
+- **奖励配送**　记录会区分运输中、队伍邮箱未绑定、邮箱已满和等待原队伍。未绑定时可直接在邮件记录中领取团队绑定卡。清理邮箱或绑定后，服务器会自动重试。自选奖励明信片另有等待确认、已确认和取消状态。
+- **记录保留**　服务器通用配置中的 `general.mail_history_limit` 默认为 100，表示每名玩家跨队伍合计保留的最近记录数。调小会淘汰较早记录，设为 0 会清空并停用历史记录，不影响在途邮件。仅记录摘要，不保存信件正文、AI 对话或领奖凭证。旧存档中的未结邮件可继续投递，升级前完成的邮件不会补录。
+- **性能与兼容性**　任务、奖励和延迟 NPC 邮件按到期顺序调度，每类每刻最多处理 128 条，积压时会分批送达。新增队伍在途数量索引，并减少收件人搜索时重复扫描的任务。适用于 Minecraft 1.20.1 和 Forge（Java 17），沿用 2.1.7 的依赖版本。网络协议有更新，客户端与服务端请一起升级。
+
+### 🇺🇸 English
+
+- **Mail log** Open the book in the quest sidebar to see your pending mail and delivery history for your current team. Task entries show items and quantities. Rewards and replies show their sender and delivery status without revealing hidden contents. Delivered rewards still need to be collected from the team mailbox.
+- **Task progress** Mail task tooltips and submission screens show delivered, in transit and still needed amounts. Green marks delivered progress and gold marks items in transit. Estimates assume 20 game ticks per second. Timers pause when the server stops.
+- **Autofill** Parcels and red packets deduct outstanding team submissions. For a ten-diamond task with three delivered and two in transit, autofill prepares five. The submit button warns when mail already on its way covers the task.
+- **Delivery updates** See when a team mailbox is missing or full, get a team binding card from the log, and follow automatic retries. Choice postcards show pending confirmation, confirmed or cancelled states.
+- **Retention** The server common setting `general.mail_history_limit` keeps up to 100 completed records per player across teams by default. Lowering it drops older entries. Zero clears and disables history while leaving deliveries intact. Summaries exclude letter text, AI dialogue and claim tokens. Existing pending deliveries carry over. Older completed mail is not backfilled.
+- **Performance and compatibility** Task, reward and delayed NPC queues process up to 128 due entries per queue per tick. Large batches may arrive over several ticks. Team reservations are indexed and recipient searches reuse quest data within each request. For Minecraft 1.20.1 and Forge (Java 17) with the same dependencies as 2.1.7. Update both clients and servers for the new network protocol.
+
 ## [2.1.7-1.20.1] - 2026-12-12
 
 ### 🇨🇳 中文更新日志

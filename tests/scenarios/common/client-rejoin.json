@@ -76,6 +76,64 @@
       "action": "close_screen"
     },
     {
+      "action": "check_mail_log",
+      "phase": "progress"
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 16
+    },
+    {
+      "action": "screenshot",
+      "name": "mail-progress"
+    },
+    {
+      "action": "close_screen"
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 4
+    },
+    {
+      "action": "check_mail_log",
+      "phase": "open"
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 16
+    },
+    {
+      "action": "check_mail_log",
+      "phase": "active"
+    },
+    {
+      "action": "screenshot",
+      "name": "mail-active"
+    },
+    {
+      "action": "check_mail_log",
+      "phase": "recent"
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 16
+    },
+    {
+      "action": "check_mail_log",
+      "phase": "history"
+    },
+    {
+      "action": "screenshot",
+      "name": "mail-history"
+    },
+    {
+      "action": "close_screen"
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 4
+    },
+    {
       "action": "prepare_native_reload"
     },
     {

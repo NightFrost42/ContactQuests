@@ -43,7 +43,7 @@ abstract class BaseGridTaskScreen<T : Task>(
                     setHeight(min(160, contentHeight))
                 }
 
-                parent.setHeight(height + 53)
+                parent.setHeight(height + 75)
 
                 val off = (width - contentWidth) / 2
                 for (widget in widgets) {
@@ -52,8 +52,8 @@ abstract class BaseGridTaskScreen<T : Task>(
 
                 x = (parent.width - width) / 2
 
-                backButton.setPosAndSize(posX - 1, height + 28, 70, 20)
-                submitButton.setPosAndSize(posX + 75, height + 28, 70, 20)
+                backButton.setPosAndSize(posX - 1, height + 50, 70, 20)
+                submitButton.setPosAndSize(posX + 75, height + 50, 70, 20)
             }
 
             override fun drawBackground(graphics: GuiGraphics?, theme: Theme, x: Int, y: Int, w: Int, h: Int) {

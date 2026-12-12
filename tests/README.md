@@ -2,6 +2,19 @@
 
 适用组合为 Minecraft 1.20.1、Forge 47.4.29、Java 17、FTB Quests 2001.4.22、FTB Library 2001.2.13、FTB Teams 2001.3.2、KotlinForForge 4.13.0、KubeJS 2001.6.5-build.26。依赖版本见 `gradle.properties`。
 
+## 2.2.0 邮件投递回归
+
+服务端新增 4 个必跑 GameTest。单机和独立服务端两条链路都在首进世界完成一次实际投递并保留两件在途物品，重启后用真实网络消息和界面控件核验结果。截图见同次运行的 `client-rejoin/screenshots/mail-*.png` 和 `client-multiplayer-rejoin/screenshots/mail-*.png`。
+
+| 用例 | 固定断言 |
+| --- | --- |
+| `indexedTransitSurvivesReloadAndDrainsInOrder` | 10,131 条记录经存读后数量与到期顺序不变。每刻最多处理 128 条，保留同刻入队顺序。饱和计数在投递后恢复准确剩余量。 |
+| `rewardStatusRetriesWithoutDuplicates` | 原队伍先未绑定，再满箱，最后清空。每次失败状态经存读保留，重试后仅收到 3 个钻石和一条完成记录。 |
+| `mailHistoryIsPrivateBoundedAndOptional` | 每名玩家默认保留最新 100 条，按当前队伍过滤。覆盖缩减上限、关闭清空和重新启用。 |
+| `mailPagesFollowRealSubmissionAndTeam` | 七次包裹分配验证分页边界、物品和数量、玩家隔离、到期移除及历史条数。 |
+| `client.mail.progress` | 新进程从服务器取得 2 件在途。任务进度为 3/10，提交屏幕及包裹填充器计算出还需 5 件。 |
+| `client.mail.active`、`client.mail.history` | 打开 FTB 侧栏邮件记录，核对 2 件在途、1 件已投递以及原队伍和物品。若目标不在历史首页，通过实际的下一页按钮逐页查找。 |
+
 ## 2.1.7 回归用例
 
 以下六项均纳入 `tests/scenarios/common/coverage.json` 的必跑服务端 GameTest。测试使用独立世界，配置损坏用例会在结束时恢复配置文件和备份。

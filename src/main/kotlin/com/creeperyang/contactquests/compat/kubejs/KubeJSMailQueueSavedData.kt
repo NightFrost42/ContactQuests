@@ -1,6 +1,11 @@
 package com.creeperyang.contactquests.compat.kubejs
 
 import com.creeperyang.contactquests.data.DataManager
+import com.creeperyang.contactquests.data.DeliveryQueue
+import com.creeperyang.contactquests.data.MailHistorySavedData
+import com.creeperyang.contactquests.data.MailKind
+import com.creeperyang.contactquests.data.MailRecord
+import com.creeperyang.contactquests.data.MailState
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
@@ -12,7 +17,13 @@ import net.minecraft.world.level.saveddata.SavedData
 import java.util.*
 
 class KubeJSMailQueueSavedData : SavedData() {
-    private val pendingMails = mutableListOf<PendingMail>()
+    private val queue = DeliveryQueue<PendingMail>({ it.teamId }) { it.playerUUID }
+
+    private fun enqueue(mail: PendingMail) = queue.add(mail, mail.ticksLeft)
+
+    internal fun active(player: UUID, team: UUID?) = queue.records(player, team) {
+        MailRecord(MailKind.NPC, MailState.TRANSIT, it.mail.recipient, ticks = queue.remaining(it))
+    }
 
     data class PendingMail(
         val playerUUID: UUID,
@@ -54,7 +65,7 @@ class KubeJSMailQueueSavedData : SavedData() {
                     null
                 }
 
-                data.pendingMails.add(
+                data.enqueue(
                     PendingMail(
                         playerUUID = mailTag.getUUID("PlayerUUID"),
                         recipient = mailTag.getString("Recipient"),
@@ -73,12 +84,13 @@ class KubeJSMailQueueSavedData : SavedData() {
 
     override fun save(tag: CompoundTag): CompoundTag {
         val list = ListTag()
-        pendingMails.forEach { mail ->
+        queue.all().forEach { ticket ->
+            val mail = ticket.mail
             val mailTag = CompoundTag()
             mailTag.putUUID("PlayerUUID", mail.playerUUID)
             mail.teamId?.let { mailTag.putUUID("TeamUUID", it) }
             mailTag.putString("Recipient", mail.recipient)
-            mailTag.putInt("TicksLeft", mail.ticksLeft)
+            mailTag.putInt("TicksLeft", queue.remaining(ticket))
             mailTag.putBoolean("IsPostcard", mail.isPostcard)
             mailTag.putBoolean("IsRedPacket", mail.isRedPacket)
 
@@ -110,7 +122,7 @@ class KubeJSMailQueueSavedData : SavedData() {
         isRedPacket: Boolean,
         originalItems: List<ItemStack>? = null
     ) {
-        pendingMails.add(
+        enqueue(
             PendingMail(
                 player.uuid,
                 recipient,
@@ -126,49 +138,43 @@ class KubeJSMailQueueSavedData : SavedData() {
     }
 
     fun tick(level: ServerLevel) {
-        if (pendingMails.isEmpty()) return
-
-        val iterator = pendingMails.iterator()
-        while (iterator.hasNext()) {
-            val mail = iterator.next()
-            if (mail.ticksLeft > 0) {
-                mail.ticksLeft--
-                setDirty()
-            }
-
-            if (mail.ticksLeft <= 0) {
-                val player = level.server.playerList.getPlayer(mail.playerUUID)
-                if (player != null) {
-                    // Script callbacks and AI tools derive permissions from the live player.
-                    // Retain the entire envelope until the sender belongs to the original team again.
-                    val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null) ?: continue
-                    if (!team.isValid || (mail.teamId != null && team.id != mail.teamId)) continue
-                    if (mail.originalItems != null && com.creeperyang.contactquests.llm.NpcLlmConfig.npc(mail.recipient) != null) {
-                        com.creeperyang.contactquests.llm.NpcLlmService.receiveAfterTasks(
-                            player,
-                            mail.recipient,
-                            mail.originalItems,
-                            mail.items
-                        )
-                    } else if (mail.isPostcard) {
-                        DataManager.processPostcardDelivery(
-                            player,
-                            mail.items.firstOrNull() ?: ItemStack.EMPTY,
-                            mail.recipient
-                        )
-                    } else if (mail.isRedPacket) {
-                        DataManager.processRedPacketDelivery(
-                            player,
-                            mail.items.firstOrNull() ?: ItemStack.EMPTY,
-                            mail.recipient
-                        )
-                    } else {
-                        DataManager.processParcelDelivery(player, mail.items, mail.recipient)
-                    }
-                    iterator.remove()
-                    setDirty()
-                }
-            }
+        val players = level.server.playerList
+        queue.wake { id, original ->
+            val player = players.getPlayer(id) ?: return@wake false
+            val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)
+            team != null && team.isValid && (original == null || team.id == original)
         }
+        if (queue.tick deliver@{ ticket ->
+            val mail = ticket.mail
+            val player = players.getPlayer(mail.playerUUID) ?: return@deliver 0
+            val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)
+            // Callbacks and AI tools must use the original team. Never dispatch on a new team.
+            if (team == null || !team.isValid || (mail.teamId != null && team.id != mail.teamId)) return@deliver 0
+            if (mail.originalItems != null && com.creeperyang.contactquests.llm.NpcLlmConfig.npc(mail.recipient) != null) {
+                com.creeperyang.contactquests.llm.NpcLlmService.receiveAfterTasks(
+                    player,
+                    mail.recipient,
+                    mail.originalItems,
+                    mail.items
+                )
+            } else if (mail.isPostcard) {
+                DataManager.processPostcardDelivery(
+                    player,
+                    mail.items.firstOrNull() ?: ItemStack.EMPTY,
+                    mail.recipient
+                )
+            } else if (mail.isRedPacket) {
+                DataManager.processRedPacketDelivery(
+                    player,
+                    mail.items.firstOrNull() ?: ItemStack.EMPTY,
+                    mail.recipient
+                )
+            } else {
+                DataManager.processParcelDelivery(player, mail.items, mail.recipient)
+            }
+            MailHistorySavedData.get(level).record(mail.playerUUID, team.id,
+                MailRecord(MailKind.NPC, MailState.DELIVERED, mail.recipient, time = level.gameTime))
+            null
+        }) setDirty()
     }
 }
