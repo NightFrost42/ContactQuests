@@ -73,10 +73,26 @@ public final class ContactQuestsRejoinFixtures {
             require(PlatformHelper.getMailboxPos(team.getId()) == null && owner(level, removedLower) == null,
                     "Party replacement inherited a position binding");
             place(level, teamLower);
-            require(bind(player, teamLower).consumesAction(), "Fresh party binding failed");
+            BlockPos teamUpper = teamLower.above();
+            player.setShiftKeyDown(true);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            require(level.getBlockState(teamUpper).use(level, player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(teamUpper), Direction.UP, teamUpper, false)).consumesAction()
+                    && player.getUUID().equals(owner(level, teamLower))
+                    && GlobalPos.of(level.dimension(), teamUpper).equals(PlatformHelper.getMailboxPos(player.getUUID())),
+                    "Native personal claim failed before conversion");
+            PlatformHelper.resetMailboxContents(player.getUUID());
+            PlatformHelper.addMailboxContents(player.getUUID(), ParcelItem.getParcel(
+                    new SimpleContainer(new ItemStack(Items.AMETHYST_SHARD, 11)), false, "CQRejoinPrivate"));
             PlatformHelper.resetMailboxContents(team.getId());
             PlatformHelper.addMailboxContents(team.getId(), ParcelItem.getParcel(
                     new SimpleContainer(new ItemStack(Items.DIAMOND, 7)), false, "CQRejoinParty"));
+
+            require(bind(player, teamLower).consumesAction() && player.getMainHandItem().isEmpty()
+                    && PlatformHelper.getMailboxPos(player.getUUID()) == null
+                    && team.getId().equals(owner(level, teamLower))
+                    && GlobalPos.of(level.dimension(), teamUpper).equals(PlatformHelper.getMailboxPos(team.getId())),
+                    "Conversion did not establish exclusive party ownership before shutdown");
 
             UUID personalId = UUID.randomUUID();
             manager.playerLoggedIn(null, personalId, "CQRejoinPersonal");
@@ -196,6 +212,11 @@ public final class ContactQuestsRejoinFixtures {
                     && teamId.equals(((IMailboxTeamAccessor) level.getBlockEntity(pos(saved, "teamPos"))).contactQuests$getTeamId()),
                     "Party owner/position/marker did not survive restart");
             require(PlatformHelper.getMailboxPos(player.getUUID()) == null, "Party mailbox is also a player mailbox");
+            require(mailItems(player.getUUID(), Items.AMETHYST_SHARD) == 11 && mailItems(teamId, Items.AMETHYST_SHARD) == 0
+                    && mailItems(player.getUUID(), Items.DIAMOND) == 0 && mailItems(teamId, Items.DIAMOND) == 7,
+                    "Private and party mail mixed or lost across conversion and restart");
+            ContactQuestsTestServerController.recordCase("server.persistence.personal_mailbox_conversion", true,
+                    "Converted mailbox restored only the party mapping, with private and party parcels still separate");
             require(GlobalPos.of(level.dimension(), pos(saved, "personalPos")).equals(PlatformHelper.getMailboxPos(personal))
                     && personal.equals(PlatformHelper.getMailboxOwner(level.dimension(), pos(saved, "personalPos")))
                     && personal.equals(((IMailboxTeamAccessor) level.getBlockEntity(pos(saved, "personalPos"))).contactQuests$getTeamId()),

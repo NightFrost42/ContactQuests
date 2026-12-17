@@ -127,6 +127,117 @@ public final class ContactQuestsBoundaryTests {
         return total;
     }
 
+    private static void claimPersonal(GameTestHelper helper, ServerPlayer player, BlockPos upper) {
+        ServerLevel level = helper.getLevel();
+        player.setShiftKeyDown(true);
+        helper.assertTrue(use(level, upper, player).consumesAction()
+                && player.getUUID().equals(PlatformHelper.getMailboxOwner(level.dimension(), upper))
+                && GlobalPos.of(level.dimension(), upper).equals(PlatformHelper.getMailboxPos(player.getUUID()))
+                && ((IMailboxTeamAccessor) level.getBlockEntity(upper)).contactQuests$getTeamId() == null,
+                "Empty-hand sneak-use did not create a native personal mailbox");
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void personalMailboxConvertsWithoutAliases(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        for (boolean clickUpper : new boolean[]{true, false}) {
+            ServerPlayer leader = player(level), member = player(level);
+            PartyTeam team = party(leader);
+            join(team, leader, member);
+            ServerPlayer owner = clickUpper ? leader : member;
+            BlockPos upper = mailbox(helper, clickUpper ? 1 : 4);
+            claimPersonal(helper, owner, upper);
+            PlatformHelper.addMailboxContents(owner.getUUID(), ParcelItem.getParcel(
+                    new SimpleContainer(new ItemStack(Items.DIAMOND, 3)), false, "Private"));
+            PlatformHelper.addMailboxContents(team.getId(), ParcelItem.getParcel(
+                    new SimpleContainer(new ItemStack(Items.EMERALD, 5)), false, "Party"));
+            BlockPos hit = clickUpper ? upper : upper.below();
+            helper.assertTrue(bind(owner, hit).consumesAction() && owner.getMainHandItem().isEmpty(),
+                    "The personal owner could not promote their own mailbox with one card");
+            helper.assertTrue(PlatformHelper.getMailboxPos(owner.getUUID()) == null
+                    && GlobalPos.of(level.dimension(), upper).equals(PlatformHelper.getMailboxPos(team.getId()))
+                    && team.getId().equals(PlatformHelper.getMailboxOwner(level.dimension(), upper))
+                    && team.getId().equals(((IMailboxTeamAccessor) level.getBlockEntity(upper)).contactQuests$getTeamId()),
+                    "Conversion left an alias, wrong position or stale marker");
+            helper.assertTrue(items(owner.getUUID(), Items.DIAMOND) == 3 && items(team.getId(), Items.DIAMOND) == 0
+                    && items(team.getId(), Items.EMERALD) == 5 && items(owner.getUUID(), Items.EMERALD) == 0,
+                    "Conversion mixed private and party mail");
+            level.destroyBlock(hit, false);
+            helper.assertTrue(PlatformHelper.getMailboxPos(team.getId()) == null
+                    && PlatformHelper.getMailboxPos(owner.getUUID()) == null
+                    && PlatformHelper.getMailboxOwner(level.dimension(), upper) == null,
+                    "Breaking a converted mailbox once did not clear ownership");
+            mailbox(helper, clickUpper ? 1 : 4);
+            claimPersonal(helper, owner, upper);
+            helper.assertTrue(items(owner.getUUID(), Items.DIAMOND) == 3 && items(team.getId(), Items.EMERALD) == 5,
+                    "Reclaiming a personal mailbox lost mail");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void personalMailboxRejectsUnauthorizedConversion(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer leader = player(level), owner = player(level), outsider = player(level);
+        PartyTeam team = party(leader), other = party(outsider);
+        join(team, leader, owner);
+        BlockPos upper = mailbox(helper, 1);
+        claimPersonal(helper, owner, upper);
+        for (ServerPlayer intruder : List.of(leader, outsider)) {
+            helper.assertTrue(bind(intruder, upper) == InteractionResult.FAIL && intruder.getMainHandItem().getCount() == 1,
+                    "A party leader or outsider could convert someone else's personal mailbox");
+        }
+        PlatformHelper.setMailboxData(team.getId(), level.dimension(), upper);
+        helper.assertTrue(PlatformHelper.getMailboxPos(team.getId()) == null
+                && PlatformHelper.getMailboxPos(other.getId()) == null, "Direct API overwrite bypassed the owner check");
+        BlockPos second = mailbox(helper, 4);
+        helper.assertTrue(bind(leader, second).consumesAction(), "Failed to prepare existing party mailbox");
+        helper.assertTrue(bind(owner, upper.below()) == InteractionResult.FAIL && owner.getMainHandItem().getCount() == 1
+                && GlobalPos.of(level.dimension(), second).equals(PlatformHelper.getMailboxPos(team.getId()))
+                && team.getId().equals(PlatformHelper.getMailboxOwner(level.dimension(), second))
+                && GlobalPos.of(level.dimension(), upper).equals(PlatformHelper.getMailboxPos(owner.getUUID()))
+                && owner.getUUID().equals(PlatformHelper.getMailboxOwner(level.dimension(), upper))
+                && ((IMailboxTeamAccessor) level.getBlockEntity(upper)).contactQuests$getTeamId() == null,
+                "Conflict moved the existing party mailbox, changed personal ownership or consumed a card");
+        helper.succeed();
+    }
+
+    // Test-only mixin cancels one synchronous Contact write after the personal mapping is gone.
+    private static UUID cancelNextMailboxWrite;
+
+    public static boolean cancelMailboxWrite(UUID id) {
+        if (cancelNextMailboxWrite == null || !cancelNextMailboxWrite.equals(id)) return false;
+        cancelNextMailboxWrite = null;
+        return true;
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void personalMailboxRollsBackCancelledWrite(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer owner = player(level);
+        PartyTeam team = party(owner);
+        BlockPos upper = mailbox(helper, 1);
+        claimPersonal(helper, owner, upper);
+        PlatformHelper.addMailboxContents(owner.getUUID(), new ItemStack(Items.DIAMOND, 2));
+        cancelNextMailboxWrite = team.getId();
+        try {
+            helper.assertTrue(bind(owner, upper) == InteractionResult.FAIL && cancelNextMailboxWrite == null
+                    && owner.getMainHandItem().getCount() == 1, "Cancelled write was skipped or charged a card");
+        } finally {
+            cancelNextMailboxWrite = null;
+        }
+        helper.assertTrue(GlobalPos.of(level.dimension(), upper).equals(PlatformHelper.getMailboxPos(owner.getUUID()))
+                && owner.getUUID().equals(PlatformHelper.getMailboxOwner(level.dimension(), upper))
+                && ((IMailboxTeamAccessor) level.getBlockEntity(upper)).contactQuests$getTeamId() == null
+                && PlatformHelper.getMailboxPos(team.getId()) == null && items(owner.getUUID(), Items.DIAMOND) == 2,
+                "A cancelled party write did not restore the personal binding and mail");
+        helper.assertTrue(bind(owner, upper).consumesAction() && owner.getMainHandItem().isEmpty()
+                && PlatformHelper.getMailboxPos(owner.getUUID()) == null
+                && team.getId().equals(PlatformHelper.getMailboxOwner(level.dimension(), upper)),
+                "Clean retry failed after rollback");
+        helper.succeed();
+    }
+
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void mailboxRejectsPersonalAndOtherTeamRebinding(GameTestHelper helper) throws Exception {
         ServerLevel level = helper.getLevel();

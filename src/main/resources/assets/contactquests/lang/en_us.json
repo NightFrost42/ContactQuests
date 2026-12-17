@@ -105,6 +105,8 @@
   "contactquests.command.set_count.success_target": "Set %s's trigger count for NPC [%s] to %s.",
   "contactquests.command.get_count.success": "NPC [%s] has a trigger count of %s.",
   "contactquests.command.get_count.success_target": "%s's trigger count for NPC [%s] is %s.",
+  "message.contactquests.binding.converted": "Mailbox bound to team %s. Your personal mail stays private. Claim a personal mailbox to collect it.",
+  "message.contactquests.binding.failed": "Could not bind this mailbox. Your card was not used. Please try again.",
   "message.contactquests.binding.occupied": "This mailbox belongs to another player or team and cannot be rebound.",
   "message.contactquests.binding.team_owner": "This mailbox belongs to team %s. Only team members can collect its mail.",
   "message.contactquests.binding.teleport": "[Teleport to mailbox]",

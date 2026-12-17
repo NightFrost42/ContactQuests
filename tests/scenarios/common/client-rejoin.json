@@ -29,6 +29,10 @@
     },
     {
       "action": "assert_server_case",
+      "id": "server.persistence.personal_mailbox_conversion"
+    },
+    {
+      "action": "assert_server_case",
       "id": "server.persistence.break_replaced_unbound"
     },
     {
