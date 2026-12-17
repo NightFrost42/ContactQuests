@@ -2,6 +2,15 @@
 
 适用组合：Minecraft 1.21.1、NeoForge 21.1.267、FTB Quests 2101.1.39、FTB Library 2101.1.40、FTB Teams 2101.1.12、KotlinForForge 5.13.0、KubeJS 2101.7.2-build.382。具体依赖固定在 `gradle.properties`；FTB 旧版的 void claim 接口不在本次新构件支持范围。
 
+## 2.2.1 个人邮箱转绑回归（#9）
+
+| 必跑用例 | 固定断言 |
+| --- | --- |
+| `personalMailboxConvertsWithoutAliases` | 队长与普通成员各自空手潜行认领，分别在上、下半格刷卡。成功只扣一张卡，坐标和标记仅指向队伍。个人及团队包裹独立，拆除一次即可重新认领。 |
+| `personalMailboxRejectsUnauthorizedConversion` | 拒绝队长代绑、外队抢绑、直接 API 覆写和已有异地团队邮箱时的转绑。原有归属和卡片保留。 |
+| `personalMailboxRollsBackCancelledWrite` | 仅测试模组拦截一次团队写入，检查个人归属、标记、邮件和卡片，随后重试成功。 |
+| `server.persistence.personal_mailbox_conversion` | 在单机世界中以实际玩家完成转绑，重启后核验唯一归属、团队标记、个人的 11 个紫水晶碎片和团队的 7 个钻石。 |
+
 ## 2.2.0 邮件投递回归
 
 服务端新增 4 个必跑 GameTest。单机和独立服务端两条链路都在首进世界完成一次实际投递并保留两件在途物品，重启后用真实网络消息和界面控件核验结果。截图见同次运行的 `client-rejoin/screenshots/mail-*.png` 和 `client-multiplayer-rejoin/screenshots/mail-*.png`。

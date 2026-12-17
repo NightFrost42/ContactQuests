@@ -2,6 +2,18 @@
 
 All notable changes to **ContactQuests** are documented in this file.
 
+## [2.2.1-1.21.1] - 2026-12-18
+
+### 🇨🇳 中文更新日志
+
+- **个人邮箱转为团队邮箱（#9）**　空手潜行右键认领的个人邮箱，现在可由本人手持团队绑定卡潜行右键，直接转给当前队伍。若队伍已有其他邮箱，会提示原位置。队友和其他玩家无法代为转绑。
+- **个人邮件保留**　转绑后，个人邮件仍归原玩家，重新认领个人邮箱即可收取。团队邮件单独保留。转绑失败不扣卡。
+
+### 🇺🇸 English
+
+- **Convert a personal mailbox to a party mailbox (#9)** After claiming a mailbox by shift-right-clicking with an empty hand, its owner can shift-right-click it with a team binding card to bind it to their current party. If the party already has a mailbox elsewhere, the message shows its location. Other players cannot convert your mailbox.
+- **Private mail stays private** Claim another personal mailbox to collect your original mail. Party mail stays separate. A failed conversion keeps your card.
+
 ## [2.2.0-1.21.1] - 2026-12-12
 
 ### 🇨🇳 中文更新日志

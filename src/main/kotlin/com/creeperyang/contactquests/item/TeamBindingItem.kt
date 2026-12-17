@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.item
 
+import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.bridge.IMailboxTeamAccessor
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
 import com.flechazo.contact.common.block.MailboxBlock
@@ -12,14 +13,14 @@ import net.minecraft.core.GlobalPos
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.HoverEvent
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.UseOnContext
-import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
-import java.util.*
+import java.util.UUID
 
 class TeamBindingItem(properties: Properties) : Item(properties) {
 
@@ -38,7 +39,7 @@ class TeamBindingItem(properties: Properties) : Item(properties) {
         }
 
         val team = FTBTeamsAPI.api().manager.getTeamForPlayerID(player.uuid).orElse(null)
-        if (team == null) {
+        if (team == null || !team.isValid) {
             player.sendSystemMessage(
                 Component.translatable("message.contactquests.binding.no_team")
                     .withStyle(ChatFormatting.RED)
@@ -48,20 +49,26 @@ class TeamBindingItem(properties: Properties) : Item(properties) {
 
         val teamId = team.id
 
-        if (!checkAndHandleExistingMailbox(teamId, level, pos, player)) {
+        val targetPos = if (state.getValue(MailboxBlock.HALF) == DoubleBlockHalf.UPPER) pos else pos.above()
+        val location = GlobalPos.of(level.dimension(), targetPos)
+        val teamMailbox = PlatformHelper.getMailboxPos(teamId)
+        if (teamMailbox != null && teamMailbox != location) {
+            sendExistingMailboxError(player, teamMailbox)
             return InteractionResult.FAIL
         }
 
-        val targetPos = if (state.getValue(MailboxBlock.HALF) == DoubleBlockHalf.UPPER) {
-            pos
-        } else {
-            pos.above()
-        }
+        val upper = level.getBlockState(targetPos)
+        if (level !is ServerLevel || upper.block !is MailboxBlock ||
+            upper.getValue(MailboxBlock.HALF) != DoubleBlockHalf.UPPER ||
+            level.getBlockEntity(targetPos) !is IMailboxTeamAccessor
+        ) return bindingFailed(player)
 
-        // Contact 将真实拥有者与方块视觉标记分开存储；更改任意一侧前（包含个人拥有邮箱）都要先校验双端状态。
-        TeamMailboxBinding.refresh(level as net.minecraft.server.level.ServerLevel, targetPos)
-        val existingOwner = PlatformHelper.getMailboxOwner(level.dimension(), targetPos)
-        if (existingOwner != null && existingOwner != teamId) {
+        val marker = TeamMailboxBinding.refresh(level, targetPos)
+        val owner = PlatformHelper.getMailboxOwner(level.dimension(), targetPos)
+        // 只有本人刷卡时才能把自己的个人邮箱转给当前队伍。队长也不能替其他成员转绑。
+        val converting = owner == player.uuid && owner != teamId && team.isPartyTeam &&
+            teamMailbox == null && PlatformHelper.getMailboxPos(player.uuid) == location
+        if (owner != null && owner != teamId && !converting) {
             player.sendSystemMessage(
                 Component.translatable("message.contactquests.binding.occupied")
                     .withStyle(ChatFormatting.RED)
@@ -69,41 +76,73 @@ class TeamBindingItem(properties: Properties) : Item(properties) {
             return InteractionResult.FAIL
         }
 
-        PlatformHelper.setMailboxData(teamId, level.dimension(), targetPos)
-        PlatformHelper.setMailboxContents(teamId, PlatformHelper.getMailboxContents(teamId))
-        MailboxManager.updateState(level, targetPos)
+        if (!bindMailbox(level, location, teamId, owner, marker)) return bindingFailed(player)
 
-        updateMailboxVisuals(level, targetPos, teamId)
-
-        player.sendSystemMessage(
-            Component.translatable("message.contactquests.binding.success", team.name)
-                .withStyle(ChatFormatting.GREEN)
-        )
-
+        val message = if (converting) "message.contactquests.binding.converted" else "message.contactquests.binding.success"
+        player.sendSystemMessage(Component.translatable(message, team.name).withStyle(ChatFormatting.GREEN))
         consumeItem(context, player)
-
         return InteractionResult.SUCCESS
     }
 
-    private fun checkAndHandleExistingMailbox(
-        teamId: UUID,
-        level: Level,
-        currentPos: BlockPos,
-        player: Player
+    private fun bindingFailed(player: Player): InteractionResult {
+        player.sendSystemMessage(Component.translatable("message.contactquests.binding.failed").withStyle(ChatFormatting.RED))
+        return InteractionResult.FAIL
+    }
+
+    private fun bindMailbox(
+        level: ServerLevel, location: GlobalPos, teamId: UUID, owner: UUID?, marker: UUID?
     ): Boolean {
-        val existingPos: GlobalPos = PlatformHelper.getMailboxPos(teamId) ?: return true
+        val pos = location.pos()
+        var committed = false
+        try {
+            if (owner != null && owner != teamId) {
+                // Contact 的位置和邮件按 UUID 分开保存。只移除位置，不清空或转交个人邮件。
+                PlatformHelper.removeMailboxData(location)
+                if (PlatformHelper.getMailboxPos(owner) != null ||
+                    PlatformHelper.getMailboxOwner(level.dimension(), pos) != null
+                ) return false
+            }
+            PlatformHelper.setMailboxData(teamId, level.dimension(), pos)
+            // Contact 或其他模组可能静默取消写入，必须核对两个方向后才能扣卡。
+            if (PlatformHelper.getMailboxOwner(level.dimension(), pos) != teamId ||
+                PlatformHelper.getMailboxPos(teamId) != location
+            ) return false
 
-        val isSameDimension = existingPos.dimension() == level.dimension()
-        val isSamePos = existingPos.pos() == currentPos ||
-                existingPos.pos() == currentPos.above() ||
-                existingPos.pos() == currentPos.below()
-
-        if (isSameDimension && isSamePos) {
+            // 即使队伍收件箱为空，也要让 Contact 在保存时写出它的位置。
+            PlatformHelper.setMailboxContents(teamId, PlatformHelper.getMailboxContents(teamId))
+            MailboxManager.updateState(level, pos)
+            TeamMailboxBinding.updateMarker(level, pos, teamId)
+            committed = true
             return true
+        } catch (e: Exception) {
+            ContactQuests.LOGGER.error("Failed to bind mailbox at $location to $teamId", e)
+            return false
+        } finally {
+            if (!committed) restoreBinding(level, location, teamId, owner, marker)
         }
+    }
 
-        sendExistingMailboxError(player, existingPos)
-        return false
+    private fun restoreBinding(
+        level: ServerLevel, location: GlobalPos, teamId: UUID, owner: UUID?, marker: UUID?
+    ) {
+        val pos = location.pos()
+        try {
+            if (owner != teamId && PlatformHelper.getMailboxOwner(level.dimension(), pos) == teamId) {
+                PlatformHelper.removeMailboxData(location)
+            }
+            if (owner != null && PlatformHelper.getMailboxOwner(level.dimension(), pos) == null &&
+                PlatformHelper.getMailboxPos(owner) == null
+            ) {
+                PlatformHelper.setMailboxData(owner, level.dimension(), pos)
+            }
+            check(PlatformHelper.getMailboxOwner(level.dimension(), pos) == owner &&
+                (owner == null || PlatformHelper.getMailboxPos(owner) == location) &&
+                (owner == teamId || PlatformHelper.getMailboxPos(teamId) != location))
+            MailboxManager.updateState(level, pos)
+            TeamMailboxBinding.updateMarker(level, pos, marker)
+        } catch (e: Exception) {
+            ContactQuests.LOGGER.error("Failed to restore mailbox at $location for $owner", e)
+        }
     }
 
     private fun sendExistingMailboxError(player: Player, existingPos: GlobalPos) {
@@ -134,15 +173,6 @@ class TeamBindingItem(properties: Properties) : Item(properties) {
                             )
                     }
             )
-        }
-    }
-
-    private fun updateMailboxVisuals(level: Level, targetPos: BlockPos, teamId: UUID?) {
-        val newBe = level.getBlockEntity(targetPos)
-        if (newBe is IMailboxTeamAccessor) {
-            newBe.`contactQuests$setTeamId`(teamId)
-            newBe.setChanged()
-            level.sendBlockUpdated(targetPos, newBe.blockState, newBe.blockState, 3)
         }
     }
 

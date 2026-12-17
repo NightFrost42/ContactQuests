@@ -97,6 +97,8 @@
   "contactquests.command.set_count.success_target": "已将 %s 的 NPC [%s] 的触发计数设置为 %s。",
   "contactquests.command.get_count.success": "NPC [%s] 的触发计数为 %s。",
   "contactquests.command.get_count.success_target": "%s 的 NPC [%s] 的触发计数为 %s。",
+  "message.contactquests.binding.converted": "已将邮箱绑定到队伍 %s。个人邮件仍归你所有，重新认领个人邮箱后即可收取。",
+  "message.contactquests.binding.failed": "邮箱绑定失败，绑定卡未消耗。请稍后重试。",
   "message.contactquests.binding.occupied": "此邮箱已经绑定其他玩家或队伍，无法重新绑定。",
   "message.contactquests.binding.team_owner": "此邮箱属于队伍 %s，仅队伍成员可以领取邮件。",
   "message.contactquests.binding.teleport": "[传送到邮箱]",

@@ -3198,6 +3198,36 @@
       ]
     },
     {
+      "id": "gametest.personalMailboxConvertsWithoutAliases",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "personalMailboxConvertsWithoutAliases",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.personalMailboxRejectsUnauthorizedConversion",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "personalMailboxRejectsUnauthorizedConversion",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.personalMailboxRollsBackCancelledWrite",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "personalMailboxRollsBackCancelledWrite",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.mailboxRejectsPersonalAndOtherTeamRebinding",
       "scope": "server",
       "required": true,
@@ -3395,6 +3425,16 @@
       "description": "Seed disk persistence fixture once in first native process",
       "phases": [
         "client-smoke"
+      ]
+    },
+    {
+      "id": "server.persistence.personal_mailbox_conversion",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Converted party mailbox retains exclusive ownership and separate private mail after restart",
+      "phases": [
+        "client-rejoin"
       ]
     },
     {
