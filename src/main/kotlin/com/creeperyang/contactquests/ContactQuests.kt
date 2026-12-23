@@ -2,6 +2,7 @@ package com.creeperyang.contactquests
 
 import com.creeperyang.contactquests.client.ContactQuestsClient
 import com.creeperyang.contactquests.command.ModCommands
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.data.CollectionSavedData
@@ -130,6 +131,7 @@ object ContactQuests {
     }
 
     fun onCommonSetup(event: FMLCommonSetupEvent) {
+        ContactCompat.check()
         NpcConfigManager.initFile()
         com.creeperyang.contactquests.config.ChoiceTemplateConfig.reload()
         com.creeperyang.contactquests.llm.NpcLlmConfig.reload()
@@ -200,8 +202,10 @@ object ContactQuests {
         val overworld = server.overworld()
 
         TaskDeliverySavedData[overworld].tick(overworld)
-        com.creeperyang.contactquests.data.ChoiceRewardSavedData.get(overworld).tick(overworld)
-        com.creeperyang.contactquests.llm.NpcLlmService.tick(overworld)
+        ContactCompat.call(ContactCompat.Feature.CHOICE, Unit) {
+            com.creeperyang.contactquests.data.ChoiceRewardSavedData.get(overworld).tick(overworld)
+        }
+        ContactCompat.call(ContactCompat.Feature.REPLIES, Unit) { com.creeperyang.contactquests.llm.NpcLlmService.tick(overworld) }
         RewardDistributionManager.onServerTick(overworld)
         TaskDeliverySavedData[overworld].sync(overworld)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(overworld).applyLimit()

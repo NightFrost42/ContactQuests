@@ -3,6 +3,7 @@ package com.creeperyang.contactquests
 import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin
 import com.creeperyang.contactquests.bridge.IQuestExtension
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
@@ -69,6 +70,7 @@ object EventHandler {
     @SubscribeEvent
     fun onPlayerLoggedIn(event: PlayerEvent.PlayerLoggedInEvent) {
         val player = event.entity
+        if (player is ServerPlayer) ContactCompat.notifyAdmin(player)
         if (player is ServerPlayer && ServerQuestFile.INSTANCE != null && ModList.get().isLoaded("kubejs")) {
             ContactKubeJSPlugin.updatePlayerTaskCache(player)
             ContactKubeJSPlugin.syncAllOverridesToPlayer(player)

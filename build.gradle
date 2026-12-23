@@ -232,6 +232,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
                              mod_authors            : mod_authors,
                              mod_description        : mod_description]
     replaceProperties.ftbquests_version_range = ftbquests_version_range
+    replaceProperties.ftbteams_version_range = ftbteams_version_range
     replaceProperties.ftblibrary_version_range = ftblibrary_version_range
     inputs.properties replaceProperties
     expand replaceProperties

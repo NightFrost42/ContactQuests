@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.client.util
 
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -52,7 +53,8 @@ abstract class BaseAutoFiller<T> {
 
     fun onScreenClosed(screen: Screen) {
         // 玩家可能在相邻两个客户端 tick 之间快速关闭并重开同类信件界面。
-        if (isTaskScheduled && (screen === boundScreen || isValidScreen(screen))) {
+        if (isTaskScheduled && (screen === boundScreen ||
+                    ContactCompat.call(ContactCompat.Feature.AUTO_FILL, true) { isValidScreen(screen) })) {
             finishTask("原寄件界面已关闭")
         }
     }
@@ -65,7 +67,11 @@ abstract class BaseAutoFiller<T> {
 
     open fun onClientTick(event: ClientTickEvent.Post) {
         if (!isTaskScheduled) return
-
+        if (ContactCompat.call(ContactCompat.Feature.AUTO_FILL, false) { advance(); true }) return
+        Minecraft.getInstance().player?.sendSystemMessage(ContactCompat.unavailable(listOf(ContactCompat.Feature.AUTO_FILL)))
+        finishTask("Contact 界面已改变")
+    }
+    private fun advance() {
         val mc = Minecraft.getInstance()
         val player = mc.player ?: run {
             finishTask("玩家已离开世界")

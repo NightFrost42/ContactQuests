@@ -5771,6 +5771,46 @@
       ]
     },
     {
+      "id": "gametest.contactHooksAreInstalled",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Every optional Contact hook is really wired into the current Contact version and no feature is disabled",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.postboxSendsNpcMailAndSuggestsNpcs",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Contact's own send button delivers NPC mail, unknown names stay out of its queue, and suggestions keep order, limit and hidden names",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.rejectedClaimPostcardsExplainThemselves",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Claim postcards name the right recipient, stale ones become ordinary postcards, and claim addresses explain what they accept",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.contactChangesOnlyDisableTheAffectedFeature",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A changed Contact method disables only its feature, keeps undelivered mail and never stores recipients without an account",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

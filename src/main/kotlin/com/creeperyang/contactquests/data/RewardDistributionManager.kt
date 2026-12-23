@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.data
 
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.compat.kubejs.KubeJSMailQueueSavedData
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.NpcConfigManager
@@ -43,7 +44,7 @@ object RewardDistributionManager {
     fun onServerTick(level: ServerLevel) {
         processBuffer(level)
         RewardDeliverySavedData.get(level).tick(level)
-        KubeJSMailQueueSavedData.get(level).tick(level)
+        ContactCompat.call(ContactCompat.Feature.REPLIES, Unit) { KubeJSMailQueueSavedData.get(level).tick(level) }
     }
 
     /** 在完成发奖或清空待处理请求前，先将已受理的邮件刷入持久化投递队列。 */
@@ -58,7 +59,13 @@ object RewardDistributionManager {
             val batches = keyMap.entries.iterator()
             while (batches.hasNext()) {
                 val (key, items) = batches.next()
-                val parcels = packItems(items, key.isEnder, key.sender)
+                val parcels = try {
+                    packItems(items, key.isEnder, key.sender)
+                } catch (error: LinkageError) {
+                    // 无法打包时按原物品入队保存，等更新后再送达；留在内存里会随停服丢失。
+                    ContactCompat.disable(ContactCompat.Feature.DELIVERY, error)
+                    items
+                }
 
                 val delayTicks =
                     if (key.isEnder || !ContactConfig.enableDeliveryTime.get()) 0

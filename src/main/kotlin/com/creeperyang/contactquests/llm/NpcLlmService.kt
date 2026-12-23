@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.llm
 
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.data.DisbandedTeams
 import com.creeperyang.contactquests.data.RewardDistributionManager
 import com.flechazo.contact.common.item.PostcardItem
@@ -475,6 +476,10 @@ object NpcLlmService {
             // 寄存仓库暂时满载时原封保留已受理信件与模型决策：后续玩家领取对应奖励会释放配额，绝不擅自把 withReward 改判为立即退回。
             return
         }
+        // 先写好回信再处置物品；写不出来时保留模型的决定，不重复请求也不提前消耗来信。
+        val cards = if (c.replyText.isBlank()) emptyList() else {
+            ContactCompat.call(ContactCompat.Feature.REPLIES, null) { NpcPostcardLetters.create(c.npc, c.replyText) } ?: return
+        }
         val keptPlan = if (c.mailPolicy == "keep") planKeptItems(c.keptItems, mail?.items.orEmpty()) else null
         if (c.mailPolicy == "keep" && keptPlan == null &&
             (c.retryAfterTick == Long.MIN_VALUE || c.inbox.size <= 1)
@@ -511,11 +516,7 @@ object NpcLlmService {
                 }
             }
         }
-        if (c.replyText.isNotBlank()) {
-            NpcPostcardLetters.create(c.npc, c.replyText).forEach { card ->
-                RewardDistributionManager.distributeTo(playerId, c.teamId, card, c.npc, false)
-            }
-        }
+        cards.forEach { card -> RewardDistributionManager.distributeTo(playerId, c.teamId, card, c.npc, false) }
         RewardDistributionManager.flush(level)
         c.inbox.removeIf { it.id == c.pendingId }
         clearPending(c)

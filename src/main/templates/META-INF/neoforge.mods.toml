@@ -37,6 +37,9 @@ description = '''${mod_description}'''
 # The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.
 [[mixins]]
 config = "${mod_id}.mixins.json"
+# Contact 相关的注入单独成组并允许失败，Contact 更新后游戏仍能启动。
+[[mixins]]
+config = "${mod_id}.contact.mixins.json"
 
 # The [[accessTransformers]] block allows you to declare where your AT file is.
 # If this block is omitted, a fallback attempt will be made to load an AT from META-INF/accesstransformer.cfg
@@ -93,6 +96,12 @@ type = "required"
 versionRange = "[1.2.3,)"
 ordering="AFTER"
 side="BOTH"
+[[dependencies."${mod_id}"]]
+modId = "ftbteams"
+type = "required"
+versionRange = "${ftbteams_version_range}"
+ordering = "AFTER"
+side = "BOTH"
 
 [[dependencies."${mod_id}"]]
 modId = "ftblibrary"

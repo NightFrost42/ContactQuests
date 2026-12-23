@@ -1,0 +1,30 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.creeperyang.contactquests.mixin",
+  "plugin": "com.creeperyang.contactquests.compat.contact.ContactMixinPlugin",
+  "refmap": "contactquests.refmap.json",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MailboxAliasCleanupMixin",
+    "MailboxBlockEntityLoadMixin",
+    "MailboxBlockEntityMixin",
+    "MailboxBlockEntityPacketMixin",
+    "MailboxBlockMixin",
+    "MailboxBlockRemovalMixin",
+    "PlayerMailboxDataMixin",
+    "PostboxEnquiryMixin",
+    "PostboxRecipientsMixin",
+    "PostboxSendMixin"
+  ],
+  "client": [
+    "PostcardEditScreenAccessor",
+    "RedPacketEnvelopeScreenAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}
