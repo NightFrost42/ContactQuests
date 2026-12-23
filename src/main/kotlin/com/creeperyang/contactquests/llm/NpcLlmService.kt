@@ -34,6 +34,8 @@ object NpcLlmService {
     )
     private val running = ConcurrentHashMap<String, UUID>()
     private const val DISBANDED_CHECK_INTERVAL = 200L
+    private const val BUSY_RETRY_TICKS = 20L
+    private const val ABSENT_RETRY_TICKS = 100L
 
     /** 将整封来信（含真实明信片正文与剩余附件）加入待处理收件箱。 */
     fun receive(player: ServerPlayer, recipient: String, stacks: List<ItemStack>): List<ItemStack> {
@@ -66,8 +68,10 @@ object NpcLlmService {
         }
         c.lastPlayer = player.uuid
         c.inbox.add(NpcLlmSavedData.Mail(UUID.randomUUID(), player.uuid, input, valid))
+        // 次数用尽后重试间隔很长；玩家再寄一封信时立即试一次，无需干等。
+        if (c.failures > NpcLlmConfig.retry(npc).maxRetries) c.retryAfterTick = player.serverLevel().gameTime
         store.setDirty()
-        pump(player.serverLevel(), c, npc, store)
+        pump(player.serverLevel(), c, npc, store, player.uuid)
     }
 
     fun submit(player: ServerPlayer, npcName: String, text: String): Boolean {
@@ -183,30 +187,65 @@ object NpcLlmService {
         level: ServerLevel,
         c: NpcLlmSavedData.Conversation,
         npc: NpcLlmConfig.Npc,
-        store: NpcLlmSavedData
+        store: NpcLlmSavedData,
+        sender: UUID? = null
     ) {
+        val pauseWhenOffline = NpcLlmConfig.retry(npc).pauseWhenOffline
+        fun ready(player: UUID?) = !pauseWhenOffline || player == null || player == sender ||
+            level.server.playerList.getPlayer(player) != null
         if (c.pendingId != null) {
             if (c.resolved) {
                 if (level.gameTime >= c.retryAfterTick) deliver(level, c, store)
-            } else if (level.gameTime >= c.retryAfterTick && !running.containsKey(runtimeKey(level, c))) {
-                start(level, c, npc)
+                return
             }
-            return
+            if (level.gameTime < c.retryAfterTick || running.containsKey(runtimeKey(level, c))) return
+            if (ready(c.pendingPlayer)) {
+                start(level, c, npc)
+                return
+            }
+            // 寄信人离线：先让出位置处理队友的信，这封仍留在收件箱。已执行过工具的必须接着完成。
+            if (c.pendingTools.isNotEmpty() || c.inbox.none { it.id != c.pendingId && ready(it.playerId) }) return
+            clearPending(c)
+            c.lastTick = Long.MIN_VALUE
+            store.setDirty()
         }
-        val mail = c.inbox.firstOrNull() ?: return
+        val mail = c.inbox.firstOrNull { ready(it.playerId) } ?: return
         if (c.lastTick != Long.MIN_VALUE && level.gameTime - c.lastTick in 0 until npc.cooldownTicks.toLong()) return
+        clearPending(c)
+        c.mailPolicy = ""
         c.pendingId = mail.id
         c.pendingPlayer = mail.playerId
         c.pendingText = mail.text
+        c.lastTick = level.gameTime
+        store.setDirty()
+        start(level, c, npc)
+    }
+
+    /** 清除正在处理的信件状态；信件本身仍在收件箱里，由调用方决定是否移除。 */
+    private fun clearPending(c: NpcLlmSavedData.Conversation) {
+        c.pendingId = null
+        c.pendingPlayer = null
+        c.pendingText = ""
         c.replyText = ""
         c.resolved = false
-        c.mailPolicy = ""
-        c.lastTick = level.gameTime
+        c.retryAfterTick = Long.MIN_VALUE
+        c.failures = 0
         c.pendingTools.clear()
         c.toolReplyText = ""
         c.toolMailPolicy = ""
-        store.setDirty()
-        start(level, c, npc)
+    }
+
+    /** 线程数可以在配置里调整，重载后即时生效。扩容先调上限，缩容先调核心数。 */
+    private fun resizeExecutor() {
+        val threads = NpcLlmConfig.current().workerThreads
+        if (executor.maximumPoolSize == threads) return
+        if (threads > executor.maximumPoolSize) {
+            executor.maximumPoolSize = threads
+            executor.corePoolSize = threads
+        } else {
+            executor.corePoolSize = threads
+            executor.maximumPoolSize = threads
+        }
     }
 
     private fun start(level: ServerLevel, c: NpcLlmSavedData.Conversation, npc: NpcLlmConfig.Npc) {
@@ -214,6 +253,7 @@ object NpcLlmService {
         val id = c.pendingId ?: return
         val key = runtimeKey(level, c)
         if (running.putIfAbsent(key, id) != null) return
+        resizeExecutor()
         val kept = buildString {
             if (c.heldMail.isNotEmpty()) append("Storage full, additional letters held until return")
             val items = c.heldMail.asSequence().flatMap { it.items } + c.keptItems.asSequence()
@@ -230,7 +270,9 @@ object NpcLlmService {
             npc.reasoning.ifBlank { provider.reasoning },
             c.turns.toList(),
             c.pendingText + (if (kept.isBlank()) "" else "\n[Previously kept mail: $kept]"),
-            npc.tools.intersect(provider.tools.toSet())
+            npc.tools.intersect(provider.tools.toSet()),
+            NpcLlmConfig.rewardLimits(npc),
+            NpcLlmConfig.allowCheckmarkTasks(npc)
         )
         if (c.pendingTools.isNotEmpty()) {
             executeAndFollowUp(level, c, npc, provider, input, key, id)
@@ -268,7 +310,9 @@ object NpcLlmService {
                     }
                 }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            running.remove(key, id) // 队列已持久化，待工作线程池空闲时自动重试
+            // 队列已持久化，待工作线程池空闲时自动重试
+            running.remove(key, id)
+            c.retryAfterTick = level.gameTime + BUSY_RETRY_TICKS
         }
     }
 
@@ -288,7 +332,9 @@ object NpcLlmService {
         val player = c.pendingPlayer?.let { level.server.playerList.getPlayer(it) }
         val originalTeam = player?.let { FTBTeamsAPI.api().manager.getTeamForPlayer(it).orElse(null)?.id } == c.teamId
         if (player == null || !originalTeam) {
+            // 工具必须以寄信人和原队伍的身份执行，等其回来再继续；隔一段时间查一次即可。
             running.remove(key, id)
+            c.retryAfterTick = level.gameTime + ABSENT_RETRY_TICKS
             return
         }
         val tools = runCatching {
@@ -323,7 +369,9 @@ object NpcLlmService {
                     }
                 }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            running.remove(key, id) // 工具结果已持久化，仅需在空闲时重试最终回复轮次
+            // 工具结果已持久化，仅需在空闲时重试最终回复轮次
+            running.remove(key, id)
+            c.retryAfterTick = level.gameTime + BUSY_RETRY_TICKS
         }
     }
 
@@ -353,10 +401,36 @@ object NpcLlmService {
         // 未得到服务方决策时不生成伪回复也不处置物品，保留原始待处理信封等待重试。
         c.replyText = ""
         c.resolved = false
-        c.retryAfterTick = level.gameTime + maxOf(20, npc.cooldownTicks.toLong())
-        c.pendingPlayer?.let { level.server.playerList.getPlayer(it) }
-            ?.sendSystemMessage(Component.translatable("contactquests.llm.connection_failed"))
+        c.failures++
+        val retry = NpcLlmConfig.retry(npc)
+        c.retryAfterTick = level.gameTime + retry.delayAfter(c.failures)
+        // 只在第一次失败和次数用尽时提示，中间的重试不打扰玩家。
+        if (c.failures > retry.maxRetries && retry.onFailure == "return") {
+            returnPending(level, c)
+        } else if (c.failures == retry.maxRetries + 1) {
+            notifySender(level, c, "contactquests.llm.retry_exhausted")
+        } else if (c.failures == 1) {
+            notifySender(level, c, "contactquests.llm.connection_failed")
+        }
         NpcLlmSavedData.get(level).setDirty()
+    }
+
+    private fun notifySender(level: ServerLevel, c: NpcLlmSavedData.Conversation, message: String) {
+        c.pendingPlayer?.let { level.server.playerList.getPlayer(it) }
+            ?.sendSystemMessage(Component.translatable(message, c.npc))
+    }
+
+    /** 按配置放弃这封信：连同附件原样退回，此前由 NPC 保留的物品不受影响。 */
+    private fun returnPending(level: ServerLevel, c: NpcLlmSavedData.Conversation) {
+        val playerId = c.pendingPlayer
+        val mail = c.inbox.firstOrNull { it.id == c.pendingId }
+        if (playerId != null) mail?.items?.forEach {
+            RewardDistributionManager.distributeTo(playerId, c.teamId, it, c.npc, false, true)
+        }
+        RewardDistributionManager.flush(level)
+        notifySender(level, c, "contactquests.llm.returned")
+        c.inbox.remove(mail)
+        clearPending(c)
     }
 
     private fun complete(
@@ -377,6 +451,7 @@ object NpcLlmService {
         }
         c.resolved = true
         c.retryAfterTick = Long.MIN_VALUE
+        c.failures = 0
         c.turns.add(NpcLlmSavedData.Turn("user", c.pendingText))
         if (c.replyText.isNotBlank()) c.turns.add(NpcLlmSavedData.Turn("assistant", c.replyText))
         val store = NpcLlmSavedData.get(level)
@@ -443,15 +518,7 @@ object NpcLlmService {
         }
         RewardDistributionManager.flush(level)
         c.inbox.removeIf { it.id == c.pendingId }
-        c.pendingId = null
-        c.pendingPlayer = null
-        c.pendingText = ""
-        c.replyText = ""
-        c.resolved = false
-        c.retryAfterTick = Long.MIN_VALUE
-        c.pendingTools.clear()
-        c.toolReplyText = ""
-        c.toolMailPolicy = ""
+        clearPending(c)
         store.setDirty()
     }
 
@@ -463,21 +530,48 @@ object NpcLlmService {
         c.heldMail.clear()
     }
 
-    /** Manual recovery when even the bounded inbox has filled. Never claim withReward or unresolved mail. */
+    /**
+     * Manual recovery when even the bounded inbox has filled. Never claim withReward or unresolved mail.
+     * NPC 已停用或从配置中删除时不会再有回信和奖励，因此连同未处理的信件和随奖寄存物一并退回。
+     */
     fun releaseKept(player: ServerPlayer, npcName: String): Boolean {
         check(player.server.isSameThread)
         val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null) ?: return false
-        val npc = NpcLlmConfig.npc(npcName) ?: return false
+        val retired = NpcLlmConfig.npc(npcName) == null
         val store = NpcLlmSavedData.get(player.serverLevel())
-        val owner = player.uuid.takeUnless { npc.scope == "team" }
-        val c = store.all().firstOrNull { it.npc == npcName && it.teamId == team.id && it.owner == owner }
-            ?: return false
-        if (c.keptItems.isEmpty() && c.heldMail.isEmpty()) return false
-        returnKept(c, player.uuid)
+        var released = false
+        store.all().filter {
+            it.npc == npcName && it.teamId == team.id && (it.owner == null || it.owner == player.uuid)
+        }.forEach { c ->
+            if (c.keptItems.isNotEmpty() || c.heldMail.isNotEmpty()) {
+                returnKept(c, player.uuid)
+                released = true
+            }
+            if (retired) released = returnRetired(c, player.uuid) || released
+        }
+        if (!released) return false
         store.setDirty()
         RewardDistributionManager.flush(player.serverLevel())
         return true
     }
+
+    private fun returnRetired(c: NpcLlmSavedData.Conversation, playerId: UUID): Boolean {
+        val mails = c.inbox.filter { it.playerId == playerId }
+        val escrow = c.rewardItems.filter { it.playerId == playerId }
+        if (mails.isEmpty() && escrow.isEmpty()) return false
+        (mails.flatMap { it.items } + escrow.flatMap { it.items }).forEach {
+            RewardDistributionManager.distributeTo(playerId, c.teamId, it, c.npc, false, true)
+        }
+        if (mails.any { it.id == c.pendingId }) clearPending(c)
+        c.inbox.removeAll(mails)
+        c.rewardItems.removeAll(escrow)
+        return true
+    }
+
+    /** 当前仍存有物品或信件的 NPC，用于命令补全；包括已停用的。 */
+    fun namesHoldingItems(level: ServerLevel): Set<String> = NpcLlmSavedData.get(level).all()
+        .filter { it.queuedCount > 0 || it.keptItems.isNotEmpty() || it.rewardItems.isNotEmpty() }
+        .mapTo(sortedSetOf()) { it.npc }
 
     private fun planKeptItems(kept: List<ItemStack>, incoming: List<ItemStack>): List<ItemStack>? {
         val result = kept.map { it.copy() }.toMutableList()

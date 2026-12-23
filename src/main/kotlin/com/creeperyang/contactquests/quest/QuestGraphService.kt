@@ -136,6 +136,17 @@ object QuestGraphService {
         options: Map<String, Any?>,
         tasks: List<Map<String, Any?>>,
         rewards: List<Map<String, Any?>>
+    ): Quest = publishQuest(level, chapterId, key, options, tasks, rewards) {}
+
+    /** [checkRewards] 在修改任务图谱之前执行，抛出异常即放弃发布。 */
+    internal fun publishQuest(
+        level: ServerLevel,
+        chapterId: String,
+        key: String,
+        options: Map<String, Any?>,
+        tasks: List<Map<String, Any?>>,
+        rewards: List<Map<String, Any?>>,
+        checkRewards: (List<Reward>) -> Unit
     ): Quest {
         val file = file(level)
         val chapter = file.getChapter(resolve(chapterId)) ?: error("Chapter does not exist")
@@ -200,6 +211,7 @@ object QuestGraphService {
             }
         }
         if (existing != null) return existing as Quest
+        checkRewards(rewardData.map { it.first })
         quest.readData(prepared.data, level.registryAccess())
         taskData.forEach { quest.addTask(it.first) }
         rewardData.forEach { quest.addReward(it.first) }

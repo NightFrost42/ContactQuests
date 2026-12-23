@@ -1524,7 +1524,9 @@ public final class ContactQuestsFeatureGameTests {
         var name = "CQResume_" + f.quest.getCodeString();
         var provider = new NpcLlmConfig.Provider();
         var npc = new NpcLlmConfig.Npc(true, "mock", "Keep recovery", "player");
-        var config = new NpcLlmConfig.Config(true, Map.of("mock", provider), Map.of(name, npc));
+        // 假玩家不在在线列表里，关闭离线暂停才能由服务器 tick 接着处理第二封信。
+        var config = new NpcLlmConfig.Config(true, Map.of("mock", provider), Map.of(name, npc), 2,
+                new NpcLlmConfig.Retry(5, 200, 12000, "wait", false));
         var store = new NpcLlmSavedData();
         var c = store.conversation(name, f.data.getTeamId(), f.player.getUUID(), "player");
         for (int i = 0; i < 256; i++) c.getKeptItems().add(new ItemStack(Items.STONE, 64));

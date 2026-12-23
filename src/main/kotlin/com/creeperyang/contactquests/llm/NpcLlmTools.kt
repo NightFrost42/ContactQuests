@@ -11,11 +11,15 @@ import net.minecraft.server.level.ServerPlayer
 import java.security.MessageDigest
 
 object NpcLlmTools {
+    private const val CHECKMARK_TASK = "ftbquests:checkmark"
+
+    fun taskTypes(allowCheckmark: Boolean) = if (allowCheckmark) taskTypes else taskTypes - CHECKMARK_TASK
+
     internal val taskTypes = setOf(
         "contactquests:parcel_task",
         "contactquests:red_packet_task",
         "contactquests:postcard_task",
-        "ftbquests:checkmark"
+        CHECKMARK_TASK
     )
     internal val rewardTypes = setOf(
         "contactquests:parcel",
@@ -56,6 +60,8 @@ object NpcLlmTools {
         require(npc.scope == "team" || sourceTeam.members.size == 1) {
             "Personal quest publication requires a personal FTB team\u003b use team scope for a party"
         }
+        // 已被管理员删除的任务不再占用名额。
+        conversation.published.values.removeIf { QuestGraphService.getQuest(level, it) == null }
         require(conversation.published.containsKey(key) || conversation.published.size < npc.maxPublishedQuests) {
             "NPC quest quota reached"
         }
@@ -135,8 +141,10 @@ object NpcLlmTools {
                 }))
             }
         }
-        val tasks = children("tasks", taskTypes)
+        val tasks = children("tasks", taskTypes(NpcLlmConfig.allowCheckmarkTasks(npc)))
         val rewards = children("rewards", rewardTypes)
+        // 先确认队伍数据可用再改任务图谱，避免留下谁也看不到的任务。
+        val team = ServerQuestFile.INSTANCE.getOrCreateTeamData(sourceTeam)
         val identity = MessageDigest.getInstance("SHA-256").digest(conversation.key.toByteArray(Charsets.UTF_8))
             .take(12).joinToString("") { "%02x".format(it) }
         val tag = "cq_npc_$identity"
@@ -147,9 +155,7 @@ object NpcLlmTools {
             options + mapOf("requiredTags" to listOf(tag), "tagMode" to "ALL", "hideWithoutTags" to true),
             tasks,
             rewards
-        )
-        val team = ServerQuestFile.INSTANCE.getNullableTeamData(conversation.teamId)
-            ?: error("Original team was removed")
+        ) { NpcLlmRewardLimits.check(it, NpcLlmConfig.rewardLimits(npc)) }
         QuestStateEvents.withActor(player, "npc_tool") { (team as ITeamDataExtension).`contactQuests$unlockTag`(tag) }
         conversation.published[key] = quest.codeString
         NpcLlmSavedData.get(level).setDirty()

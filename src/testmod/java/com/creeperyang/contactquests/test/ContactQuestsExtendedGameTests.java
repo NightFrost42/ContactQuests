@@ -470,11 +470,14 @@ public final class ContactQuestsExtendedGameTests {
             helper.assertTrue(wrReward3.claim(player, false), "wrReward3 claim failed");
             flushAndDeliver(level, 3);
             List<ItemStack> claim3Cards = rawMail(player.getUUID()).stream().filter(s -> s.getItem() instanceof PostcardItem).toList();
+            // 随机范围包含 Contact 内置的默认卡面，它不在数据包样式列表里。
+            var randomStyles = new HashSet<>(PostcardDataManager.getPostcards().keySet());
+            randomStyles.add(ResourceLocation.parse("contact:default"));
             helper.assertTrue(mailItemCount(player.getUUID(), Items.APPLE) == 1
                             && mailItemCount(player.getUUID(), Items.IRON_INGOT) == 5
                             && claim3Cards.size() == 1
                             && PostcardItem.getText(claim3Cards.getFirst()).equals("tier2:5#2|npc_reply")
-                            && PostcardDataManager.getPostcards().containsKey(claim3Cards.getFirst().get(ContactDataComponents.POSTCARD_STYLE_ID.get())),
+                            && randomStyles.contains(claim3Cards.getFirst().get(ContactDataComponents.POSTCARD_STYLE_ID.get())),
                     "Second WITHREWARDS claim hit wrong count threshold (+1 off-by-one) or invalid RANDOM style");
 
             // Part C: StyleType.SAME fallback to npcData.style when incoming parcel has no postcard
