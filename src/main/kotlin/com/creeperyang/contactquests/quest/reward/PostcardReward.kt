@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.quest.reward
 
+import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.client.gui.PostcardStyleIcon
 import com.creeperyang.contactquests.utils.PostcardUtils
 import com.flechazo.contact.common.item.PostcardItem
@@ -120,7 +121,7 @@ class PostcardReward(id: Long, quest: Quest) : ParcelRewardBase(id, quest) {
                     postcardStack.set(senderComponentType, targetAddressee)
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                ContactQuests.error("Failed to write the sender name onto a postcard reward", e)
             }
         }
 

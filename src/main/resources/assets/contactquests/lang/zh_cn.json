@@ -174,5 +174,6 @@
   "contactquests.mail.covered": "在途邮件已足够完成本任务，无需重复提交。",
   "contactquests.mail.notice.unbound": "尚未绑定队伍邮箱。请在任务界面的邮件记录中领取绑定卡，绑定后会自动重试。",
   "contactquests.mail.notice.full": "队伍邮箱已满。请清理邮箱，邮件会自动重新投递。",
-  "contactquests.mail.notice.waiting_team": "暂时找不到原队伍，邮件已保留，将自动重试。"
+  "contactquests.mail.notice.waiting_team": "暂时找不到原队伍，邮件已保留，将自动重试。",
+  "contactquests.mail.notice.returned": "原队伍已解散，寄给 %s 的物品正在退回你的队伍邮箱。"
 }

@@ -81,9 +81,7 @@ class CollectionSavedData : SavedData() {
             }
 
             if (tag.contains("playerDataMap")) {
-                val playerList = tag.getList("playerDataMap", Tag.TAG_COMPOUND.toInt())
-                for (i in 0 until playerList.size) {
-                    val pTag = playerList.getCompound(i)
+                tag.getList("playerDataMap", Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_collection_data") { pTag ->
                     val uuid = pTag.getUUID("uuid")
                     val npcList = pTag.getList("npcData", Tag.TAG_COMPOUND.toInt())
 

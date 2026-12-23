@@ -19,6 +19,7 @@ import com.creeperyang.contactquests.quest.task.TaskRegistry
 import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
+import java.util.Locale
 import net.minecraft.client.Minecraft
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.fml.ModList
@@ -32,6 +33,8 @@ import net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent
 import net.neoforged.neoforge.common.NeoForge.EVENT_BUS
 import net.neoforged.neoforge.event.TagsUpdatedEvent
 import net.neoforged.neoforge.event.server.ServerStartedEvent
+import net.neoforged.neoforge.event.server.ServerStoppedEvent
+import net.neoforged.neoforge.event.server.ServerStoppingEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import net.neoforged.neoforge.server.ServerLifecycleHooks
 import org.apache.logging.log4j.Level
@@ -48,23 +51,26 @@ object ContactQuests {
     val LOGGER: Logger = LogManager.getLogger(ID)
 
     @JvmStatic
-    fun error(format: String, vararg data: Any?) {
-        LOGGER.log(Level.ERROR, String.format(format, *data))
-    }
+    fun error(format: String, vararg data: Any?) = log(Level.ERROR, format, data)
 
     @JvmStatic
-    fun warn(format: String, vararg data: Any?) {
-        LOGGER.log(Level.WARN, String.format(format, *data))
-    }
+    fun warn(format: String, vararg data: Any?) = log(Level.WARN, format, data)
 
     @JvmStatic
-    fun info(format: String, vararg data: Any?) {
-        LOGGER.log(Level.INFO, String.format(format, *data))
-    }
+    fun info(format: String, vararg data: Any?) = log(Level.INFO, format, data)
 
     @JvmStatic
-    fun debug(format: String, vararg data: Any?) {
-        LOGGER.log(Level.DEBUG, String.format(format, *data))
+    fun debug(format: String, vararg data: Any?) = log(Level.DEBUG, format, data)
+
+    /** 无参数时原样输出，因此玩家文本里的 `%` 不会被当成格式符；末位参数为异常时保留堆栈。日志绝不向业务代码抛出异常。 */
+    private fun log(level: Level, format: String, data: Array<out Any?>) {
+        if (!LOGGER.isEnabled(level)) return
+        val message = if (data.isEmpty()) format else try {
+            String.format(Locale.ROOT, format, *data)
+        } catch (_: RuntimeException) {
+            "$format ${data.joinToString(prefix = "[", postfix = "]") { runCatching { it.toString() }.getOrDefault("?") }}"
+        }
+        LOGGER.log(level, message as CharSequence, data.lastOrNull() as? Throwable)
     }
 
     init {
@@ -156,7 +162,7 @@ object ContactQuests {
             try {
                 DataManager.init()
             } catch (e: Exception) {
-                e.printStackTrace()
+                LOGGER.error("Failed to rebuild the mail task index after a data reload", e)
             }
         }
 
@@ -199,6 +205,18 @@ object ContactQuests {
         RewardDistributionManager.onServerTick(overworld)
         TaskDeliverySavedData[overworld].sync(overworld)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(overworld).applyLimit()
+    }
+
+    /** 停服前把尚未入队的奖励写进投递存档；此事件早于世界保存。 */
+    @SubscribeEvent
+    fun onServerStopping(event: ServerStoppingEvent) {
+        RewardDistributionManager.flush(event.server.overworld())
+    }
+
+    @SubscribeEvent
+    fun onServerStopped(event: ServerStoppedEvent) {
+        RewardDistributionManager.clear()
+        com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }
 
     private fun onConfigLoad(event: ModConfigEvent.Loading) {

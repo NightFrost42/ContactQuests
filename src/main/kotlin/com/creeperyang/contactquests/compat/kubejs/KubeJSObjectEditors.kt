@@ -34,14 +34,14 @@ internal object KubeJSObjectEditors {
                     ?: DataManager.postcardTasks[id]
 
                 if (task != null) {
-                    applyTaskOverride(task, tag, registryAccess)
+                    SavedOverrideBaselines.track(task) { applyTaskOverride(task, tag, registryAccess) }
                     count++
                     continue
                 }
 
                 val reward = getReward(id)
                 if (reward != null) {
-                    applyRewardOverride(reward, tag, registryAccess)
+                    SavedOverrideBaselines.track(reward) { applyRewardOverride(reward, tag, registryAccess) }
                     count++
                 }
 
@@ -228,7 +228,7 @@ internal object KubeJSObjectEditors {
         val obj = lookup(longId) ?: return false
         val tracker = EditTracker()
 
-        applier(obj, tracker)
+        if (saveToConfig) applier(obj, tracker) else SavedOverrideBaselines.track(obj) { applier(obj, tracker) }
 
         if (tracker.changed) {
             syncObject(obj, saveToConfig)

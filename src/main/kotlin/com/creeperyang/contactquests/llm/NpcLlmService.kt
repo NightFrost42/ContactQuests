@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.llm
 
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.data.DisbandedTeams
 import com.creeperyang.contactquests.data.RewardDistributionManager
 import com.flechazo.contact.common.item.PostcardItem
 import com.flechazo.contact.common.item.ParcelItem
@@ -18,6 +19,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import net.minecraft.ChatFormatting
 
 /** 已启用的 LLM NPC 全权接管自身交互反馈；即便模型调用失败也绝不回退到旧版 NPC 错信规则。 */
 object NpcLlmService {
@@ -31,6 +33,7 @@ object NpcLlmService {
         ThreadPoolExecutor.AbortPolicy()
     )
     private val running = ConcurrentHashMap<String, UUID>()
+    private const val DISBANDED_CHECK_INTERVAL = 200L
 
     /** 将整封来信（含真实明信片正文与剩余附件）加入待处理收件箱。 */
     fun receive(player: ServerPlayer, recipient: String, stacks: List<ItemStack>): List<ItemStack> {
@@ -61,6 +64,7 @@ object NpcLlmService {
             player.sendSystemMessage(Component.translatable("contactquests.llm.queue_full"))
             return
         }
+        c.lastPlayer = player.uuid
         c.inbox.add(NpcLlmSavedData.Mail(UUID.randomUUID(), player.uuid, input, valid))
         store.setDirty()
         pump(player.serverLevel(), c, npc, store)
@@ -103,7 +107,48 @@ object NpcLlmService {
 
     fun tick(level: ServerLevel) {
         val store = NpcLlmSavedData.get(level)
+        if (level.gameTime % DISBANDED_CHECK_INTERVAL == 0L) releaseDisbandedTeams(level, store)
         store.all().forEach { c -> NpcLlmConfig.npc(c.npc)?.let { pump(level, c, it, store) } }
+    }
+
+    /** 队伍解散后，个人对话随玩家转到新队伍；全队共用的对话无人可继承，其中的信件和寄存物退回各自的寄件人。 */
+    fun releaseDisbandedTeams(level: ServerLevel, store: NpcLlmSavedData) {
+        val manager = FTBTeamsAPI.api().manager
+        store.all().forEach { c ->
+            if (manager.getTeamByID(c.teamId).isPresent || running.containsKey(runtimeKey(level, c))) return@forEach
+            val owner = c.owner
+            if (owner != null) {
+                DisbandedTeams.replacement(c.teamId, owner)?.let { store.moveToTeam(c, it.id) }
+            } else {
+                returnToSenders(level, c, store)
+            }
+        }
+    }
+
+    private fun returnToSenders(level: ServerLevel, c: NpcLlmSavedData.Conversation, store: NpcLlmSavedData) {
+        val mails = c.inbox + c.heldMail
+        val items = mutableListOf<Pair<UUID, ItemStack>>()
+        mails.forEach { mail -> mail.items.forEach { items.add(mail.playerId to it) } }
+        c.rewardItems.forEach { escrow -> escrow.items.forEach { items.add(escrow.playerId to it) } }
+        if (c.keptItems.isNotEmpty()) {
+            // 旧存档没有记录最后寄件人时，从仍在处理的信件推断；完全无法确定归属就继续保留，不擅自丢弃。
+            val owner = c.lastPlayer ?: c.pendingPlayer ?: mails.firstOrNull()?.playerId
+                ?: c.rewardItems.firstOrNull()?.playerId ?: return
+            c.keptItems.forEach { items.add(owner to it) }
+        }
+        val teams = items.map { it.first }.distinct().associateWith {
+            DisbandedTeams.replacement(c.teamId, it)?.id ?: return
+        }
+        items.forEach { (player, stack) ->
+            RewardDistributionManager.distributeTo(player, teams.getValue(player), stack, c.npc, false, true)
+        }
+        store.remove(c)
+        RewardDistributionManager.flush(level)
+        teams.keys.forEach { id ->
+            level.server.playerList.getPlayer(id)?.sendSystemMessage(
+                Component.translatable("contactquests.mail.notice.returned", c.npc).withStyle(ChatFormatting.GOLD)
+            )
+        }
     }
 
     /** 仅当玩家真实领取了同一 NPC 的随奖附带物品时，才将 AI 标记为随奖返还的寄存物品一并寄出。 */

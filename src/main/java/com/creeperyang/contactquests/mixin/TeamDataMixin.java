@@ -275,6 +275,21 @@ public class TeamDataMixin implements ITeamDataExtension {
         return java.util.Collections.unmodifiableSet(contactQuests$unlockedTags);
     }
 
+    /** 建队或加入队伍时 FTB 只合并自己的进度；标签与脚本状态也要跟着走，否则已解锁的任务会重新锁上。 */
+    @Inject(method = {"copyData", "mergeData"}, at = @At("TAIL"), remap = false)
+    private void contactQuests$carryOverExtension(TeamData from, CallbackInfo ci) {
+        if (!(from instanceof ITeamDataExtension source) || (Object) from == this) return;
+        boolean changed = contactQuests$unlockedTags.addAll(source.contactQuests$getTags());
+        // 同一任务两边状态相反时，以目标队伍原有的状态为准。
+        for (long id : source.contactQuests$getForcedQuests()) {
+            if (!contactQuests$blockedQuests.contains(id)) changed |= contactQuests$forcedQuests.add(id);
+        }
+        for (long id : source.contactQuests$getBlockedQuests()) {
+            if (!contactQuests$forcedQuests.contains(id)) changed |= contactQuests$blockedQuests.add(id);
+        }
+        if (changed) contactQuests$operationSync();
+    }
+
     @Inject(method = "areDependenciesComplete", at = @At("RETURN"), cancellable = true, remap = false)
     private void injectAreDependenciesComplete(Quest quest, CallbackInfoReturnable<Boolean> cir) {
         long id = quest.id;

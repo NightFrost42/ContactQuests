@@ -2,10 +2,13 @@ package com.creeperyang.contactquests.compat.kubejs
 
 import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.data.DeliveryQueue
+import com.creeperyang.contactquests.data.DisbandedTeams
 import com.creeperyang.contactquests.data.MailHistorySavedData
 import com.creeperyang.contactquests.data.MailKind
 import com.creeperyang.contactquests.data.MailRecord
 import com.creeperyang.contactquests.data.MailState
+import com.creeperyang.contactquests.data.RewardDistributionManager
+import com.creeperyang.contactquests.data.forEachRecord
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
@@ -16,6 +19,8 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.saveddata.SavedData
 import java.util.*
+import net.minecraft.ChatFormatting
+import net.minecraft.network.chat.Component
 
 class KubeJSMailQueueSavedData : SavedData() {
     private val queue = DeliveryQueue<PendingMail>({ it.teamId }) { it.playerUUID }
@@ -51,13 +56,12 @@ class KubeJSMailQueueSavedData : SavedData() {
 
         private fun load(tag: CompoundTag, provider: HolderLookup.Provider): KubeJSMailQueueSavedData {
             val data = KubeJSMailQueueSavedData()
-            val list = tag.getList(TAG_MAILS, Tag.TAG_COMPOUND.toInt())
-            for (i in 0 until list.size) {
-                val mailTag = list.getCompound(i)
+            tag.getList(TAG_MAILS, Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_kubejs_mail_queue") { mailTag ->
                 val itemsList = mutableListOf<ItemStack>()
                 val itemsTag = mailTag.getList("Items", Tag.TAG_COMPOUND.toInt())
                 for (j in 0 until itemsTag.size) {
-                    itemsList.add(ItemStack.parseOptional(provider, itemsTag.getCompound(j)))
+                    // 物品所属模组被移除后会解析为空物品；留在列表里会让下次保存抛异常。
+                    ItemStack.parseOptional(provider, itemsTag.getCompound(j)).takeUnless { it.isEmpty }?.let(itemsList::add)
                 }
 
                 val originalItems = if (mailTag.contains("OriginalItems", Tag.TAG_LIST.toInt())) {
@@ -98,7 +102,7 @@ class KubeJSMailQueueSavedData : SavedData() {
             mailTag.putBoolean("IsRedPacket", mail.isRedPacket)
 
             val itemsTag = ListTag()
-            mail.items.forEach { item ->
+            mail.items.filter { !it.isEmpty }.forEach { item ->
                 itemsTag.add(item.save(provider, CompoundTag()))
             }
             mailTag.put("Items", itemsTag)
@@ -145,14 +149,28 @@ class KubeJSMailQueueSavedData : SavedData() {
         queue.wake { id, original ->
             val player = players.getPlayer(id) ?: return@wake false
             val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)
-            team != null && team.isValid && (original == null || team.id == original)
+            team != null && team.isValid &&
+                (original == null || team.id == original || DisbandedTeams.replacement(original, id) != null)
         }
         if (queue.tick deliver@{ ticket ->
             val mail = ticket.mail
             val player = players.getPlayer(mail.playerUUID) ?: return@deliver 0
             val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)
             // Callbacks and AI tools must use the original team. Never dispatch on a new team.
-            if (team == null || !team.isValid || (mail.teamId != null && team.id != mail.teamId)) return@deliver 0
+            if (team == null || !team.isValid) return@deliver 0
+            if (mail.teamId != null && team.id != mail.teamId) {
+                val replacement = DisbandedTeams.replacement(mail.teamId, mail.playerUUID) ?: return@deliver 0
+                // 原队伍已解散，收件回调无法再执行；只退回任务没有消耗掉的物品。
+                mail.items.forEach {
+                    RewardDistributionManager.distributeTo(mail.playerUUID, replacement.id, it, mail.recipient, false, true)
+                }
+                RewardDistributionManager.flush(level)
+                MailHistorySavedData.get(level).record(mail.playerUUID, replacement.id,
+                    MailRecord(MailKind.NPC, MailState.CANCELLED, mail.recipient, time = level.gameTime))
+                player.sendSystemMessage(Component.translatable("contactquests.mail.notice.returned", mail.recipient)
+                    .withStyle(ChatFormatting.GOLD))
+                return@deliver null
+            }
             if (mail.originalItems != null && com.creeperyang.contactquests.llm.NpcLlmConfig.npc(mail.recipient) != null) {
                 com.creeperyang.contactquests.llm.NpcLlmService.receiveAfterTasks(
                     player,

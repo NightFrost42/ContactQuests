@@ -5621,6 +5621,76 @@
       ]
     },
     {
+      "id": "gametest.dynamicLogTextNeverInterruptsCallers",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Percent signs and mismatched format arguments in dynamic text never throw out of the mod logger",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.damagedSavedRecordsDoNotDiscardOtherMail",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Removed-mod items and damaged records are skipped individually; the remaining mail still loads and saves",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.disbandedTeamReleasesEveryHeldDelivery",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "After a real FTB disband, rewards follow the player, unspent mail returns, task mail closes, and AI NPC storage goes back once",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.joiningTeamCarriesTagsAndScriptStates",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Real team creation and joining keep unlocked tags and script states, with the team's own state winning conflicts",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.teamMultiplierStaysPositiveAndBounded",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Team reward multiplication never overflows and never rounds a reward down to nothing",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.savedOverridesStayOutOfSharedQuestFile",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Per-world script overrides never reach the shared quest file, and a later global edit wins over the override",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.stoppingServerPersistsBufferedRewards",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Rewards granted in the final tick reach the persistent delivery queue exactly once",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

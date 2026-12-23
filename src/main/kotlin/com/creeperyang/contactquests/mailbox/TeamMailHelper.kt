@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.mailbox
 
+import com.creeperyang.contactquests.ContactQuests
 import com.flechazo.contact.common.handler.MailboxManager
 import com.flechazo.contact.platform.PlatformHelper
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
@@ -40,7 +41,7 @@ object TeamMailHelper {
                 val stringType = type as DataComponentType<String>
                 toSend[stringType] = senderName
             } catch (e: Exception) {
-                e.printStackTrace()
+                ContactQuests.error("Failed to write the sender name onto a returned parcel", e)
             }
         }
 

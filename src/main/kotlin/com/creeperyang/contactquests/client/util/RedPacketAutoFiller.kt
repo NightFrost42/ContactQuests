@@ -124,7 +124,7 @@ object RedPacketAutoFiller : BaseAutoFiller<RedPacketTask>() {
                 editBox.value = req.blessing
             }
             menu.blessings = req.blessing
-            ContactQuests.debug("RedPacketAutoFiller: 写入祝福语 '${req.blessing}'")
+            ContactQuests.debug("RedPacketAutoFiller: 写入祝福语")
         } else {
             ContactQuests.error("RedPacketAutoFiller: Mixin 转换失败!")
         }

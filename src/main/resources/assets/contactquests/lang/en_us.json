@@ -174,5 +174,6 @@
   "contactquests.mail.covered": "Mail in transit already covers this task.",
   "contactquests.mail.notice.unbound": "No team mailbox. Get a binding card from the quest mail log. Delivery will retry automatically.",
   "contactquests.mail.notice.full": "Team mailbox full. Free up space and delivery will retry automatically.",
-  "contactquests.mail.notice.waiting_team": "Original team unavailable. Delivery will retry automatically."
+  "contactquests.mail.notice.waiting_team": "Original team unavailable. Delivery will retry automatically.",
+  "contactquests.mail.notice.returned": "The original team was disbanded. Items sent to %s are on their way back to your team mailbox."
 }
