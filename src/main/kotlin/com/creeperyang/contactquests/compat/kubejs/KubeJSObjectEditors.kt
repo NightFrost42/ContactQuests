@@ -216,6 +216,13 @@ internal object KubeJSObjectEditors {
         }
     }
 
+    /** 数量至少为 1，随机加成不能为负。不符合时拒绝整次修改，避免留下无法完成的任务或发不出的奖励。 */
+    internal fun acceptCounts(id: Any, count: Number?, randomBonus: Number? = null): Boolean {
+        if ((count == null || count.toLong() >= 1) && (randomBonus == null || randomBonus.toLong() >= 0)) return true
+        LOGGER.warn("ContactQuests: 已拒绝修改 $id：count=$count, randomBonus=$randomBonus（数量至少为 1，随机加成不能为负）")
+        return false
+    }
+
     internal fun <T : QuestObjectBase> executeEdit(
         id: Any,
         saveToConfig: Boolean,

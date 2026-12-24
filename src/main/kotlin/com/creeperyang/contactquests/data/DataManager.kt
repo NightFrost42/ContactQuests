@@ -152,14 +152,6 @@ object DataManager {
     fun acceptsNpcMail(player: ServerPlayer, name: String): Boolean =
         NpcTargetResolver.acceptsNpcMail(player, name)
 
-    fun completeParcelTask(task: ParcelTask) =
-        completeTaskHelper(task, task.targetAddressee, parcelReceiver, parcelTasks, itemTestFunc)
-
-    fun completeRedPacketTask(task: RedPacketTask) =
-        completeTaskHelper(task, task.targetAddressee, redPacketReceiver, redPacketTasks, redPacketItemTestFunc)
-
-    fun completePostcardTask(task: PostcardTask) =
-        completeTaskHelper(task, task.targetAddressee, postcardReceiver, postcardTasks, postcardItemTestFunc)
 
     fun matchParcelTaskItem(
         player: ServerPlayer,
@@ -302,17 +294,4 @@ object DataManager {
         testMap[task.id] = testFunc
     }
 
-    private fun <T : Task> completeTaskHelper(
-        task: T,
-        target: String,
-        receiverMap: MutableMap<String, MutableSet<Long>>,
-        taskMap: MutableMap<Long, T>,
-        testMap: MutableMap<Long, (ItemStack) -> Boolean>
-    ) {
-        receiverMap[target]?.let {
-            if (it.size > 1) it.remove(task.id) else receiverMap.remove(target)
-        }
-        taskMap.remove(task.id)
-        testMap.remove(task.id)
-    }
 }

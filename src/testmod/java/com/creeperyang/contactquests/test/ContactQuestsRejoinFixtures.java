@@ -88,11 +88,13 @@ public final class ContactQuestsRejoinFixtures {
             PlatformHelper.addMailboxContents(team.getId(), ParcelItem.getParcel(
                     new SimpleContainer(new ItemStack(Items.DIAMOND, 7)), false, "CQRejoinParty"));
 
-            require(bind(player, teamLower).consumesAction() && player.getMainHandItem().isEmpty()
+            require(bind(player, teamLower).consumesAction()
+                            && (player.getMainHandItem().isEmpty() || player.getAbilities().instabuild)
                     && PlatformHelper.getMailboxPos(player.getUUID()) == null
                     && team.getId().equals(owner(level, teamLower))
                     && GlobalPos.of(level.dimension(), teamUpper).equals(PlatformHelper.getMailboxPos(team.getId())),
                     "Conversion did not establish exclusive party ownership before shutdown");
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
             UUID personalId = UUID.randomUUID();
             manager.playerLoggedIn(null, personalId, "CQRejoinPersonal");

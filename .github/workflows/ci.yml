@@ -1,0 +1,49 @@
+name: Build & Test
+
+on:
+  push:
+    branches:
+      - master
+      - '1.20.1'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Normalize gradlew line endings
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build production mod
+        run: bash gradlew --no-daemon --no-configuration-cache build
+      - name: Test release validation rules
+        run: python3 tests/release/test-release.py
+      - name: Run server GameTests
+        run: python3 tests/runner/run-tests.py server --run-id ci-server
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: server-test-results
+          path: |
+            test-results/ci-server/
+            run-test-ci-server/logs/
+          if-no-files-found: ignore
+          retention-days: 14

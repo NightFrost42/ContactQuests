@@ -2,13 +2,12 @@ package com.creeperyang.contactquests.compat.kubejs
 
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
-import dev.ftb.mods.ftbquests.net.SyncQuestsMessage
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.reward.Reward
 import net.minecraft.nbt.Tag
-import net.minecraft.server.TickTask
 import net.minecraft.server.level.ServerPlayer
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
@@ -22,16 +21,8 @@ internal object KubeJSQuestSync {
         obj.clearCachedData()
         file.clearCachedData()
         file.clearCachedProgress()
-        if (saveToConfig) {
-            file.markDirty()
-            file.saveNow()
-        }
-        val server = file.server ?: return
-        SyncQuestsMessage(file).sendToAll(server)
-        server.playerList.players.forEach { syncAllOverridesToPlayer(it) }
-        server.tell(TickTask(server.tickCount + 1) {
-            server.playerList.players.forEach { syncAllOverridesToPlayer(it) }
-        })
+        if (saveToConfig) file.markDirty()
+        QuestGraphSync.schedule(file, saveToConfig, sync = true)
     }
 
     fun syncAllOverridesToPlayer(player: ServerPlayer) {

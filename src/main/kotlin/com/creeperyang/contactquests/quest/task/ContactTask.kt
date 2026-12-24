@@ -84,7 +84,7 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
-        config.addString("target_addressee", targetAddressee, { targetAddressee = it }, "Quest NPC")
+        config.addString("target_addressee", targetAddressee, { targetAddressee = it }, ContactConfig.defaultTargetAddressee.get())
             .nameKey = "contactquest.task.parcel.recipient_setting"
         config.addLong("count", count, { v: Long? -> count = v!! }, 1, 1, Long.MAX_VALUE)
     }

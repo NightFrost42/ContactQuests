@@ -19,6 +19,9 @@ class QuestStateEventJS(private val change: QuestStateEvents.Change) : EventJS()
 }
 
 object QuestStateEventBridge {
+    fun hasListeners(): Boolean = ContactKubeJSPlugin.TAG_UNLOCKED.hasListeners() ||
+        ContactKubeJSPlugin.MUTEX_CHANGED.hasListeners() || ContactKubeJSPlugin.SCRIPT_BLOCK_CHANGED.hasListeners()
+
     fun post(change: QuestStateEvents.Change) {
         val event = when (change.kind) {
             "tagUnlocked" -> ContactKubeJSPlugin.TAG_UNLOCKED

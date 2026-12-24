@@ -5,6 +5,9 @@ import com.creeperyang.contactquests.data.CollectionSavedData;
 import com.creeperyang.contactquests.data.DataManager;
 import com.creeperyang.contactquests.registry.ModItems;
 import com.creeperyang.contactquests.bridge.ITeamDataExtension;
+import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData;
+import com.creeperyang.contactquests.llm.NpcLlmConfig;
+import com.creeperyang.contactquests.llm.NpcLlmSavedData;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -457,9 +460,24 @@ public final class ContactQuestsCommandAssertions {
         var field = NpcConfigManager.class.getDeclaredField("npcMap"); field.setAccessible(true);
         Map map = (Map) field.get(NpcConfigManager.INSTANCE);
         Map snapshot = new HashMap(map);
-        List<String> names = List.of("CQCommandActiveParcel", "CQCommandActiveRed", "CQCommandActiveCard", "CQCommandActiveReward");
+        // 前四个由任务或奖励引用，后四个只被 AI 配置、脚本配置、玩家暂存物或 AI 寄存物引用。
+        List<String> names = List.of("CQCommandActiveParcel", "CQCommandActiveRed", "CQCommandActiveCard", "CQCommandActiveReward",
+                "CQCommandAi", "CQCommandScripted", "CQCommandStash", "CQCommandAiStorage");
         String unused = "CQ Command Config Only";
+        var level = player.serverLevel();
+        var llm = NpcLlmConfig.INSTANCE.current();
+        var scripted = KubeJSNpcSavedData.Companion.get(level);
+        var stash = CollectionSavedData.Companion.get(level);
+        var storage = NpcLlmSavedData.Companion.get(level).conversation(names.get(7), player.getUUID(), player.getUUID(), "player");
+        DataManager.INSTANCE.ensureTargetsFresh();
         try {
+            var npcs = new HashMap<>(llm.getNpcs());
+            npcs.put(names.get(4), new NpcLlmConfig.Npc());
+            NpcLlmConfig.INSTANCE.configure(new NpcLlmConfig.Config(false, llm.getProviders(), npcs));
+            scripted.setNpcData(names.get(5), 20, null);
+            stash.setStacks(player.getUUID(), names.get(6), List.of(new ItemStack(Items.APPLE)));
+            stash.setTriggerCount(player.getUUID(), unused, 3);
+            storage.getKeptItems().add(new ItemStack(Items.EMERALD));
             DataManager.parcelReceiver.put(names.get(0), new HashSet<>());
             DataManager.redPacketReceiver.put(names.get(1), new HashSet<>());
             DataManager.postcardReceiver.put(names.get(2), new HashSet<>());
@@ -475,8 +493,13 @@ public final class ContactQuestsCommandAssertions {
             NpcConfigManager.INSTANCE.reload();
             require(kept.equals(NpcConfigManager.INSTANCE.getAllNpcNames()), "Prune changes were not saved to disk");
             ContactQuestsTestServerController.recordCase("server.commands.prune_npcs", true,
-                    "Prune retains all three task receiver types plus reward sender, removes unused config, and persists across disk reload");
+                    "Prune retains NPCs used by tasks, rewards, the AI and script configuration or holding player items, removes unused config, and persists across disk reload");
         } finally {
+            NpcLlmConfig.INSTANCE.configure(llm);
+            scripted.removeNpcData(names.get(5));
+            stash.removeData(player.getUUID(), names.get(6));
+            stash.removeData(player.getUUID(), unused);
+            NpcLlmSavedData.Companion.get(level).remove(storage);
             DataManager.parcelReceiver.remove(names.get(0));
             DataManager.redPacketReceiver.remove(names.get(1));
             DataManager.postcardReceiver.remove(names.get(2));

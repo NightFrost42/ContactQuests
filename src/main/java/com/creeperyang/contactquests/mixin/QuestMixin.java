@@ -1,6 +1,5 @@
 package com.creeperyang.contactquests.mixin;
 
-import com.creeperyang.contactquests.ContactQuests;
 import com.creeperyang.contactquests.config.TagConfig;
 import com.creeperyang.contactquests.bridge.IInlineQuestTextOwner;
 import com.creeperyang.contactquests.bridge.IQuestExtension;
@@ -148,25 +147,23 @@ public abstract class QuestMixin extends QuestObject implements IQuestExtension,
     private boolean contactQuests$internal$checkMutexLocked(TeamData data) {
         if (contactQuests$mutexGuids.isEmpty()) return false;
 
-        long completedCount = contactQuests$mutexGuids.stream()
-                .map(id -> {
-                    try {
-                        long qId = getQuestFile().getID(id);
-                        return getQuestFile().get(qId);
-                    } catch (Exception e) {
-                        ContactQuests.debug("Error parsing Mutex ID: " + id);
-                        return null;
-                    }
-                })
-                .filter(QuestObject.class::isInstance)
-                .map(QuestObject.class::cast)
-                .filter(data::isCompleted)
-                .count();
-
-        ContactQuests.debug(String.valueOf(completedCount));
+        int existing = 0;
+        int completedCount = 0;
+        for (String id : contactQuests$mutexGuids) {
+            QuestObject object;
+            try {
+                object = getQuestFile().get(getQuestFile().getID(id));
+            } catch (Exception ignored) {
+                continue;
+            }
+            // 被编辑器删除的任务不参与判断，否则“全部完成”永远不会成立。
+            if (object == null) continue;
+            existing++;
+            if (data.isCompleted(object)) completedCount++;
+        }
 
         return switch (contactQuests$mutexMode) {
-            case ALL -> completedCount >= contactQuests$mutexGuids.size();
+            case ALL -> existing > 0 && completedCount == existing;
             case ANY -> completedCount > 0;
             case NUMBER -> completedCount >= contactQuests$mutexNum;
         };

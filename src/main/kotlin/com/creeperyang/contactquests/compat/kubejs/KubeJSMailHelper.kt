@@ -7,6 +7,7 @@ import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.data.RewardDistributionManager
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.network.OpenQuestMessage
+import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
 import com.creeperyang.contactquests.utils.RedPacketUtils
@@ -46,11 +47,7 @@ internal object KubeJSMailHelper {
         style: String?,
         isEnder: Boolean
     ): ItemStack {
-        val styleId = if (!style.isNullOrEmpty()) {
-            ResourceLocation.tryParse(style) ?: ResourceLocation("contact", "default")
-        } else {
-            ResourceLocation("contact", "default")
-        }
+        val styleId = style?.takeIf { it.isNotEmpty() }?.let(ResourceLocation::tryParse) ?: ResourceLocation("contact", "default")
 
         var postcardStack = PostcardItem.getPostcard(styleId, isEnder)
 
@@ -103,28 +100,30 @@ internal object KubeJSMailHelper {
         try {
             val team = FTBTeamsAPI.api().manager.getTeamForPlayerID(player.uuid).orElse(null) ?: return
             val teamData = ServerQuestFile.INSTANCE.getOrCreateTeamData(team)
-            val ext = teamData as ITeamDataExtension
-
-            for (task in DataManager.postcardTasks.values) {
-                val resolvedText = PostcardTask.PostcardPlaceholderSupport.replaceForTeamCache(task.postcardText, player, teamData)
-                val cached = ext.`contactQuests$getPostcardText`(task.id)
-                if (cached != resolvedText) {
-                    ext.`contactQuests$setPostcardText`(task.id, resolvedText)
-                    ContactQuests.LOGGER.debug("已更新玩家 ${player.name.string} 的明信片缓存（任务 ${task.id}）")
+            // 全部算完再一起写入，只同步一次。
+            (teamData as ITeamDataExtension).`contactQuests$updateTexts`(
+                DataManager.postcardTasks.values.associate { task ->
+                    task.id to resolve(task, task.postcardText) {
+                        PostcardTask.PostcardPlaceholderSupport.replaceForTeamCache(it, player, teamData)
+                    }
+                },
+                DataManager.redPacketTasks.values.associate { task ->
+                    task.id to resolve(task, task.blessing) {
+                        RedPacketTask.RedPacketPlaceholderSupport.replaceForTeamCache(it, player, teamData)
+                    }
                 }
-            }
-
-            for (task in DataManager.redPacketTasks.values) {
-                val resolvedText = RedPacketTask.RedPacketPlaceholderSupport.replaceForTeamCache(task.blessing, player, teamData)
-                val cached = ext.`contactQuests$getRedPacketBlessing`(task.id)
-                if (cached != resolvedText) {
-                    ext.`contactQuests$setRedPacketBlessing`(task.id, resolvedText)
-                    ContactQuests.LOGGER.debug("已更新玩家 ${player.name.string} 的红包祝福语缓存（任务 ${task.id}）")
-                }
-            }
+            )
         } catch (e: Exception) {
             ContactQuests.LOGGER.error("刷新玩家 ${player.name.string} 任务文案缓存失败", e)
         }
+    }
+
+    /** 某个脚本占位符出错时只影响用到它的任务。 */
+    private fun resolve(task: ContactTask, text: String, replace: (String) -> String): String = try {
+        replace(text)
+    } catch (e: Exception) {
+        ContactQuests.LOGGER.error("任务 ${task.codeString} 的文案占位符处理失败，使用原文", e)
+        text
     }
 
     private fun updateAllTeamsTaskCache(server: MinecraftServer): Int {

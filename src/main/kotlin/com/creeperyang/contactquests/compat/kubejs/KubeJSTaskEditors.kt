@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.compat.kubejs
 
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.EditTracker
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.OverrideHelper
+import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.acceptCounts
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.executeEdit
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.saveToNbt
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.syncObject
@@ -36,7 +37,7 @@ internal object KubeJSTaskEditors {
     }
 
     private fun editParcelTaskInternal(id: Any, item: ItemStack?, count: Number?, target: String?, save: Boolean) =
-        executeEdit(id, save, { DataManager.parcelTasks[it] }) { task, tracker ->
+        acceptCounts(id, count) && executeEdit(id, save, { DataManager.parcelTasks[it] }) { task, tracker ->
             tracker.updateItem(task.itemStack, item) { task.itemStack = it }
             tracker.update(task.count, count?.toLong()) { task.count = it }
             tracker.setTarget(task, target)
@@ -72,7 +73,7 @@ internal object KubeJSTaskEditors {
         target: String?,
         save: Boolean
     ) =
-        executeEdit(id, save, { DataManager.redPacketTasks[it] }) { task, tracker ->
+        acceptCounts(id, count) && executeEdit(id, save, { DataManager.redPacketTasks[it] }) { task, tracker ->
             tracker.updateItem(task.itemStack, item) { task.itemStack = it }
             tracker.update(task.count, count?.toLong()) { task.count = it }
             tracker.update(task.blessing, blessing) { task.blessing = it }

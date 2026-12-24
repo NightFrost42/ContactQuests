@@ -2,7 +2,6 @@ package com.creeperyang.contactquests.quest.task
 
 import com.creeperyang.contactquests.client.gui.PostcardStyleIcon
 import com.creeperyang.contactquests.client.gui.ValidPostcardItemsScreen
-import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.utils.ContactMailNbt
 import com.flechazo.contact.common.item.PostcardItem
@@ -12,7 +11,6 @@ import dev.ftb.mods.ftblibrary.config.ConfigGroup
 import dev.ftb.mods.ftblibrary.config.ConfigValue
 import dev.ftb.mods.ftblibrary.icon.Icon
 import dev.ftb.mods.ftblibrary.icon.ItemIcon
-import dev.ftb.mods.ftblibrary.icon.Color4I
 import dev.ftb.mods.ftblibrary.ui.Panel
 import dev.ftb.mods.ftblibrary.ui.SimpleTextButton
 import dev.ftb.mods.ftblibrary.ui.Widget
@@ -30,7 +28,6 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.FriendlyByteBuf
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraftforge.api.distmarker.Dist
@@ -251,18 +248,6 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
         super.addMouseOverText(list, teamData)
     }
 
-    fun submitPostcardTask(teamData: TeamData, player: ServerPlayer, submitItemStack: ItemStack): ItemStack {
-        if (teamData.isCompleted(this)){
-            DataManager.completePostcardTask(this)
-            return submitItemStack
-        }
-        tempContext = player to teamData
-        try {
-            return insert(teamData, submitItemStack, false)
-        } finally {
-            tempContext = null
-        }
-    }
 
     fun setContext(player: Player, teamData: TeamData) {
         tempContext = player to teamData
@@ -282,7 +267,7 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
             registerDefault("<team_size>") { p, t ->
                 val teamId = t.teamId
                 if (p.level().isClientSide) {
-                    val team = FTBTeamsAPI.api().clientManager.getTeamByID(teamId).orElse(null)
+                    val team = FTBTeamsAPI.api().takeIf { it.isClientManagerLoaded }?.clientManager?.getTeamByID(teamId)?.orElse(null)
                     team?.members?.size?.toString() ?: "1"
                 } else {
                     val team = FTBTeamsAPI.api().manager.getTeamByID(teamId).orElse(null)

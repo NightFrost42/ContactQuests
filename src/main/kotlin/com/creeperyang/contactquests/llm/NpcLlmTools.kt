@@ -3,6 +3,7 @@ package com.creeperyang.contactquests.llm
 import com.creeperyang.contactquests.quest.QuestGraphService
 import com.creeperyang.contactquests.quest.QuestStateEvents
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
@@ -168,6 +169,8 @@ object NpcLlmTools {
         ) { NpcLlmRewardLimits.check(it, NpcLlmConfig.rewardLimits(npc)) }
         QuestStateEvents.withActor(player, "npc_tool") { (team as ITeamDataExtension).`contactQuests$unlockTag`(tag) }
         conversation.published[key] = quest.codeString
+        // 对话存档会在工具执行后立即写盘，任务文件也要同时落盘，否则崩溃后会指向不存在的任务。
+        QuestGraphSync.saveNow()
         NpcLlmSavedData.get(level).setDirty()
         return quest.codeString
     }

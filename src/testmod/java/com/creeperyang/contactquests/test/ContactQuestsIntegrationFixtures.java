@@ -53,6 +53,12 @@ public final class ContactQuestsIntegrationFixtures {
         try {
             var dispatcher = player.server.getCommands().getDispatcher();
             var source = player.createCommandSourceStack();
+            // 前面的界面测试已经领过卡：先清掉卡和冷却，再检查权限。
+            var card = ModItems.INSTANCE.getTEAM_BINDING_CARD().get();
+            player.getInventory().clearOrCountMatchingItems(stack -> stack.is(card), -1, player.inventoryMenu.getCraftSlots());
+            var cooldown = com.creeperyang.contactquests.item.TeamBinderRequests.class.getDeclaredField("nextAllowed");
+            cooldown.setAccessible(true);
+            ((java.util.Map<?, ?>) cooldown.get(null)).remove(player);
             int binderResult = dispatcher.execute("contactquests get_binder_internal", source.withPermission(0));
             int openResult = dispatcher.execute("contactquests open 999999999999", source.withPermission(0));
             int setSelf = dispatcher.execute("contactquests admin setcount CQCommandSelf 7", source.withPermission(2));
@@ -440,6 +446,9 @@ public final class ContactQuestsIntegrationFixtures {
     }
 
     public static void runTeamBindingAndRewardRetry(ServerPlayer player) {
+        // 创造模式不消耗绑定卡；这里检查生存模式下的消耗规则。
+        boolean creative = player.getAbilities().instabuild;
+        player.getAbilities().instabuild = false;
         try {
             ServerLevel level = player.serverLevel();
             Team team = ensurePartyTeam(player);
@@ -482,6 +491,8 @@ public final class ContactQuestsIntegrationFixtures {
                     false,
                     exception.toString()
             );
+        } finally {
+            player.getAbilities().instabuild = creative;
         }
     }
 

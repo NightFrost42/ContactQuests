@@ -361,6 +361,12 @@ class CollectionSavedData : SavedData() {
         }
     }
 
+    fun namesHoldingItems(): Set<String> {
+        synchronized(dataMap) {
+            return dataMap.values.flatMap { it.values }.filter { data -> data.itemStacks.any { !it.isEmpty } }.map { it.name }.toSet()
+        }
+    }
+
     override fun save(tag: CompoundTag): CompoundTag {
         val playerList = ListTag()
         synchronized(dataMap) {

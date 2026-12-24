@@ -1,15 +1,12 @@
 package com.creeperyang.contactquests.quest.task
 
 import com.creeperyang.contactquests.client.gui.ValidParcelItemsScreen
-import com.creeperyang.contactquests.data.DataManager
 import dev.ftb.mods.ftblibrary.util.TooltipList
-import dev.ftb.mods.ftbquests.item.MissingItem
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.TeamData
 import dev.ftb.mods.ftbquests.quest.task.TaskType
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
-import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
 import net.minecraftforge.api.distmarker.Dist
 import net.minecraftforge.api.distmarker.OnlyIn
@@ -33,14 +30,6 @@ class ParcelTask(id: Long, quest: Quest) : ItemMatchingTask(id, quest) {
         ValidParcelItemsScreen(this, validItems).openGui()
     }
 
-    fun submitParcelTask(teamData: TeamData, player: ServerPlayer, submitItemStack: ItemStack): ItemStack {
-        if (teamData.isCompleted(this)){
-            DataManager.completeParcelTask(this)
-            return itemStack
-        }
-        if (itemStack.item is MissingItem || submitItemStack.item is MissingItem) return itemStack
-        return insert(teamData, submitItemStack, false)
-    }
 
     @OnlyIn(Dist.CLIENT)
     override fun addMouseOverText(list: TooltipList, teamData: TeamData) {

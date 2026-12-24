@@ -6,6 +6,7 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.resolveId
 import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestSync.LOGGER
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import net.minecraft.nbt.CompoundTag
@@ -55,7 +56,7 @@ internal object KubeJSQuestTextEditors {
         } else data.putString(field, content?.toString().orEmpty())
         quest.readData(data)
         ServerQuestFile.INSTANCE.markDirty()
-        ServerQuestFile.INSTANCE.saveNow()
+        QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToDisk = true, sync = false)
         quest.clearCachedData()
         return true
     }

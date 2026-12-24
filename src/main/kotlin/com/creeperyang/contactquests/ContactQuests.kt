@@ -17,6 +17,7 @@ import com.creeperyang.contactquests.quest.task.RedPacketTask
 import com.creeperyang.contactquests.quest.task.TaskRegistry
 import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import java.util.Locale
 import net.minecraftforge.eventbus.api.SubscribeEvent
@@ -188,11 +189,13 @@ object ContactQuests {
     @SubscribeEvent
     fun onServerStopping(event: ServerStoppingEvent) {
         RewardDistributionManager.flush(event.server.overworld())
+        QuestGraphSync.saveNow()
     }
 
     @SubscribeEvent
     fun onServerStopped(event: ServerStoppedEvent) {
         RewardDistributionManager.clear()
+        QuestGraphSync.clear()
         com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }
     private fun onConfigLoad(event: ModConfigEvent.Loading) {

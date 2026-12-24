@@ -1,6 +1,5 @@
 package com.creeperyang.contactquests.test;
 
-import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.llm.NpcLlmConfig;
 import com.creeperyang.contactquests.llm.NpcLlmSavedData;
 import com.creeperyang.contactquests.llm.NpcLlmService;
@@ -272,7 +271,7 @@ public final class ContactQuestsLlmSettingsGameTests {
     }
 
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
-    public static void llmPublishedRewardsStayWithinConfiguredLimits(GameTestHelper helper) {
+    public static void llmPublishedRewardsStayWithinConfiguredLimits(GameTestHelper helper) throws Exception {
         var level = helper.getLevel();
         var player = listener(level);
         var chapter = QuestGraphService.INSTANCE.createChapter(level, "cqtest:llm-limits-" + player.getUUID(), "Limits");
@@ -319,6 +318,8 @@ public final class ContactQuestsLlmSettingsGameTests {
         publish(helper, player, c, npc, "third", contact, item("minecraft:apple", 1, 0));
         helper.assertTrue(chapter.getQuests().size() == 2 && c.getPublished().keySet().equals(Set.of("plain", "third")),
                 "A deleted quest still used up a publication slot");
+        // 对话记录会立即写盘，任务也必须已经写盘；找不到时 chapterFile 会抛出异常。
+        for (var quest : chapter.getQuests()) ContactQuestsGraphSyncGameTests.chapterFile(quest);
         helper.succeed();
     }
 

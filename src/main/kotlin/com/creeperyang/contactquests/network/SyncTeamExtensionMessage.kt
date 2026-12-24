@@ -110,9 +110,9 @@ class SyncTeamExtensionMessage {
     private object ClientHandler {
         fun apply(message: SyncTeamExtensionMessage) = with(message) {
             val file = ClientQuestFile.INSTANCE ?: return@with
+            val teamData = file.selfTeamData ?: return@with
 
-            if (file != null && file.selfTeamData.teamId == teamId) {
-                val teamData = file.selfTeamData
+            if (teamData.teamId == teamId) {
 
                 if (teamData is ITeamDataExtension) {
                     val ext = teamData as ITeamDataExtension

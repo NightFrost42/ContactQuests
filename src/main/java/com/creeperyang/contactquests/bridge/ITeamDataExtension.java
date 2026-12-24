@@ -72,4 +72,7 @@ public interface ITeamDataExtension {
 
     /** 批量替换全部红包任务缓存祝福语（用于客户端同步）。 */
     void contactQuests$setAllRedPacketBlessings(Map<Long, String> texts);
+
+    /** 一次替换全部明信片与红包文案，内容有变化时只同步一次。 */
+    void contactQuests$updateTexts(Map<Long, String> postcards, Map<Long, String> redPackets);
 }

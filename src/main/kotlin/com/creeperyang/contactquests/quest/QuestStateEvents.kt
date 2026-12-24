@@ -86,6 +86,10 @@ object QuestStateEvents {
         listeners.remove(listener)
     }
 
+    /** 没有任何监听者时不必为每次进度变化对比全部任务。 */
+    private fun observed(): Boolean = listeners.isNotEmpty() || ModList.get().isLoaded("kubejs") &&
+        com.creeperyang.contactquests.compat.kubejs.QuestStateEventBridge.hasListeners()
+
     /** 与 [endMutation] 成对使用；结束时要恢复开始时的操作者身份。 */
     @JvmStatic
     fun beginMutation(team: TeamData, playerId: UUID?, player: ServerPlayer?, cause: String) {
@@ -128,6 +132,7 @@ object QuestStateEvents {
             previous.depth++
             return
         }
+        if (!observed()) return
         val file = team.file as ServerQuestFile
         transactions[team] = Transaction(
             1,
@@ -211,12 +216,12 @@ object QuestStateEvents {
                 }
                 listeners.toList().forEach { listener ->
                     runCatching { listener.accept(change) }
-                        .onFailure { ContactQuests.warn("Quest state listener failed: %s", it.message) }
+                        .onFailure { ContactQuests.warn("Quest state listener failed: %s", it.message, it) }
                 }
                 if (ModList.get().isLoaded("kubejs")) {
                     // 仅在加载 KubeJS 的运行环境下反射解析可选桥接类发送事件。
                     runCatching { com.creeperyang.contactquests.compat.kubejs.QuestStateEventBridge.post(change) }
-                        .onFailure { ContactQuests.warn("Quest script event failed: %s", it.message) }
+                        .onFailure { ContactQuests.warn("Quest script event failed: %s", it.message, it) }
                 }
             }
         } finally {
