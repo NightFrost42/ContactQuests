@@ -66,5 +66,12 @@
     check(ContactQuests.updateTask(level, 'cqtest:script/quest/task/0', { npc: 'CQ' + 'Later', count: 6, item: null })
       && Number(tasks.get(0).count) === 6 && String(tasks.get(0).targetAddressee) === 'CQLater', 'updateTask does not accept keys or shorthand')
     check(ContactQuests.updateQuest(level, 'cqtest:script/quest', { title: 'Again ' + 1 }) && String(quest.rawTitle) === 'Again 1', 'updateQuest lost a concatenated title')
+
+    const made = []
+    ContactQuests.batch(server, b => {
+      b.template('send_item', { chapter: 'cqtest:script/main', key: 'cqtest:script/' + 'template', npc: npc, item: Item.of('minecraft:coal'), count: 3 + 2 }).forEach(key => made.push(String(key)))
+    })
+    check(made.join() === 'cqtest:script/template' && Number(ContactQuests.listTasks(level, made[0]).get(0).count) === 5
+      && String(ContactQuests.getQuest(level, made[0]).rawTitle) === 'A parcel for CQScript', 'The template was not filled in: ' + made)
   })
 })()

@@ -104,6 +104,36 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
         return key
     }
 
+    /** 套用一个样板，返回建好的任务的键名。[parameters] 里要有 `chapter` 和 `key`。 */
+    fun template(name: String, parameters: Map<String, Any?>): List<String> {
+        var keys = emptyList<String>()
+        guard("template '$name'") {
+            val chapter = parameters["chapter"] as? String ?: error("please also write chapter")
+            val quests = QuestTemplates.fill(QuestTemplates.load(name), parameters - "chapter")
+            keys = quests.map { quest(chapter, it["key"] as? String ?: error("a quest in this template has no key"), it - "key") }
+        }
+        return keys
+    }
+
+    /** 读入一份定义文件。章节只写了 `key` 和 `quests` 时不动它的设置，文件里没写的任务也不动。 */
+    internal fun load(document: Map<String, Any?>) {
+        guard("file") {
+            QuestKeys.requireKnown("part", document.keys, setOf("chapters"))
+            QuestFiles.maps(document["chapters"], "chapters").forEachIndexed { index, entry -> guard("chapter ${index + 1}") {
+                val key = entry["key"] as? String ?: error("key is missing")
+                val settings = entry - setOf("key", "quests")
+                if (settings.isNotEmpty() || QuestKeys.find(file, key, Kind.CHAPTER) == null) chapter(key, settings)
+                if (entry["quests"] != null) QuestFiles.maps(entry["quests"], "quests").forEachIndexed { number, quest ->
+                    guard("chapter '$key' > quest ${number + 1}") {
+                        val template = quest["template"]
+                        if (template != null) template(template as? String ?: error("template must be a name"), quest - "template" + ("chapter" to key))
+                        else quest(key, quest["key"] as? String ?: error("key is missing"), quest - "key")
+                    }
+                }
+            } }
+        }
+    }
+
     /** 删除任务、章节、子任务或奖励。已经不存在时返回 false，所以脚本里可以一直留着这一行。 */
     fun remove(key: String): Boolean {
         var found = false
@@ -172,8 +202,11 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
             val draft = QuestObjectSettings.create(kind, id, quest, type)
             draft to QuestObjectSettings.build(level, draft, draft, QuestGraphSettings.creationData(fields), true).input
         } ?: return null
-        if (draft is ItemMatchingTask && errors.size == problems) require(!draft.itemStack.isEmpty) { "item is missing" }
         val current = old?.takeIf { QuestObjectSettings.type(it) === QuestObjectSettings.type(draft) }
+        // 编辑器里还没填完的任务可以原样留着。
+        if (draft is ItemMatchingTask && errors.size == problems && (current as ItemMatchingTask?)?.itemStack?.isEmpty != true) {
+            require(!draft.itemStack.isEmpty) { "item is missing" }
+        }
         if (current == null) {
             if (old is Task) replaced += old
             QuestGraphSync.index(file, draft)
@@ -258,13 +291,11 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
             it.quest.clearDependencies()
         }
         links.forEach { link ->
-            val curves = "dependencyControlPoints" in link.fields
+            val styled = QuestGraphSettings.lineStyles.filterKeys { it in link.fields }.values
             val base = link.before.copy()
-            QuestGraphSettings.referenceData.forEach { field ->
-                if (!link.same || field !in dependencyData || field == "dep_control_pts" && curves) base.remove(field)
-            }
+            QuestGraphSettings.referenceData.forEach { field -> if (!link.same || field !in dependencyData || field in styled) base.remove(field) }
             val build = { fields: Map<String, Any?> ->
-                QuestGraphSettings.quest(level, link.quest, if ("dependencies" in fields || link.same) fields else fields - "dependencyControlPoints",
+                QuestGraphSettings.quest(level, link.quest, if ("dependencies" in fields || link.same) fields else fields - QuestGraphSettings.lineStyles.keys,
                     true, base.copy())
             }
             val fields = if (link.same) link.fields - "dependencies" else link.fields

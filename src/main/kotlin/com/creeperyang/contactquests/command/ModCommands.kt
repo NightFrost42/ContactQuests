@@ -75,6 +75,9 @@ object ModCommands {
                 .then(
                     Commands.literal("admin")
                         .requires { source -> source.hasPermission(2) }
+                        .then(QuestFileCommands.export())
+                        .then(QuestFileCommands.import())
+                        .then(QuestFileCommands.setup())
                         .then(
                             Commands.literal("returnkept")
                                 .then(

@@ -1,0 +1,38 @@
+{
+  "about": {
+    "zh_cn": "NPC 的回信带来一条线索，拿到线索后才会出现下一个任务。必填：npc 收件人，item 要寄的物品，letter 回信内容，clue 线索名。",
+    "en_us": "A reply brings a clue, and the next quest only appears once the clue is found. Required: npc, item, letter, clue."
+  },
+  "parameters": {
+    "npc": null,
+    "item": null,
+    "letter": null,
+    "clue": null,
+    "count": 1,
+    "title": { "zh_cn": "打听消息", "en_us": "Asking around" },
+    "description": { "zh_cn": "{npc}也许知道些什么，先寄点东西表示诚意。", "en_us": "{npc} may know something. Send a small gift first." },
+    "foundTitle": { "zh_cn": "新的线索", "en_us": "A new clue" },
+    "foundDescription": { "zh_cn": "{npc}的回信里提到了一件事。", "en_us": "{npc} mentioned something in the letter." }
+  },
+  "quests": [
+    {
+      "key": "{key}",
+      "title": "{title}",
+      "description": "{description}",
+      "x": 0,
+      "y": 0,
+      "tasks": [{ "type": "parcel", "npc": "{npc}", "item": "{item}", "count": "{count}" }],
+      "rewards": [{ "type": "postcard", "npc": "{npc}", "text": "{letter}", "unlockTags": ["{clue}"] }]
+    },
+    {
+      "key": "{key}/found",
+      "title": "{foundTitle}",
+      "description": "{foundDescription}",
+      "x": 1.5,
+      "y": 0,
+      "requiredTags": ["{clue}"],
+      "hideWithoutTags": true,
+      "tasks": [{ "type": "checkmark" }]
+    }
+  ]
+}

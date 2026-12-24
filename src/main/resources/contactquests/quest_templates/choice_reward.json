@@ -1,0 +1,27 @@
+{
+  "about": {
+    "zh_cn": "玩家完成后写信告诉 NPC 想要哪一样。必填：npc 收件人，item 要寄的物品；options 是可选的奖励。",
+    "en_us": "The player writes to the NPC to choose one reward. Required: npc, item; options lists the rewards to choose from."
+  },
+  "parameters": {
+    "npc": null,
+    "item": null,
+    "count": 8,
+    "options": [
+      { "item": "minecraft:diamond", "count": 1 },
+      { "item": "minecraft:golden_apple", "count": 2 },
+      { "item": "minecraft:experience_bottle", "count": 16 }
+    ],
+    "title": { "zh_cn": "{npc}的谢礼", "en_us": "A gift from {npc}" },
+    "description": { "zh_cn": "帮{npc}一个忙，再写信告诉对方你想要哪样谢礼。", "en_us": "Help {npc}, then write back to choose your gift." }
+  },
+  "quests": [
+    {
+      "key": "{key}",
+      "title": "{title}",
+      "description": "{description}",
+      "tasks": [{ "type": "parcel", "npc": "{npc}", "item": "{item}", "count": "{count}" }],
+      "rewards": [{ "type": "parcel_choice", "npc": "{npc}", "tableData": { "rewards": "{options}" } }]
+    }
+  ]
+}

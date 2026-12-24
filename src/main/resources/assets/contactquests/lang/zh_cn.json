@@ -213,5 +213,19 @@
   "contactquests.compat.feature.team_tags": "换队时保留标签",
   "contactquests.compat.feature.inline_tables": "内嵌奖励表的标题",
   "contactquests.compat.feature.quest_numbers": "较大的依赖数量与重复冷却",
-  "contactquests.compat.feature.local_sync": "单机同步保护"
+  "contactquests.compat.feature.local_sync": "单机同步保护",
+  "contactquests.command.export.success": "已把 %s 个任务导出到 config/contactquests/quests/%s",
+  "contactquests.command.export.no_chapter": "找不到章节 [%s]。可以填键名、章节文件名或 16 位 ID。",
+  "contactquests.command.export.outside": "有任务引用了没有一起导出的内容，导入到别处前请先备好：%s",
+  "contactquests.command.export.tables": "用到了公共奖励表。它们不在导出文件里，导入到别处前请先复制：%s",
+  "contactquests.command.export.pictures": "没有导出 %s 张章节图片和 %s 个任务链接。导回原来的整合包时，它们保持不变。",
+  "contactquests.command.export.skipped": "这些设置无法写进文件：%s",
+  "contactquests.command.import.success": "导入完成：新建 %s 个，修改 %s 个，删除 %s 个。",
+  "contactquests.command.import.check": "文件没有问题。导入后会新建 %s 个，修改 %s 个，删除 %s 个；现在什么都没有改动。",
+  "contactquests.command.import.problems": "文件里有 %s 处问题，什么都没有改动：",
+  "contactquests.command.import.more": "还有 %s 处，完整内容见服务器日志。",
+  "contactquests.command.import.missing": "找不到文件 config/contactquests/quests/%s.json",
+  "contactquests.command.file_error": "无法处理文件 [%s]：%s",
+  "contactquests.command.setup.success": "已写出或更新 %s 个样板文件。",
+  "contactquests.command.setup.kept": "这些文件你已经改过，没有覆盖：%s"
 }

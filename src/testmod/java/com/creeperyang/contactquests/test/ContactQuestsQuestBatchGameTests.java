@@ -38,34 +38,34 @@ import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.*;
 public final class ContactQuestsQuestBatchGameTests {
     private ContactQuestsQuestBatchGameTests() {}
 
-    private static QuestGraphBatch.Result run(ServerLevel level, boolean checkOnly, Consumer<QuestGraphBatch> define) {
+    static QuestGraphBatch.Result run(ServerLevel level, boolean checkOnly, Consumer<QuestGraphBatch> define) {
         return QuestGraphBatch.Companion.run(level, checkOnly, batch -> {
             define.accept(batch);
             return kotlin.Unit.INSTANCE;
         });
     }
 
-    private static QuestGraphBatch.Result apply(GameTestHelper helper, Consumer<QuestGraphBatch> define) {
+    static QuestGraphBatch.Result apply(GameTestHelper helper, Consumer<QuestGraphBatch> define) {
         var result = run(helper.getLevel(), false, define);
         helper.assertTrue(result.getOk(), result.toString());
         return result;
     }
 
-    private static void expect(GameTestHelper helper, QuestGraphBatch.Result result, int created, int updated, int removed) {
+    static void expect(GameTestHelper helper, QuestGraphBatch.Result result, int created, int updated, int removed) {
         helper.assertTrue(result.getOk() && result.getCreated() == created && result.getUpdated() == updated && result.getRemoved() == removed,
                 "Expected " + created + "/" + updated + "/" + removed + " but got: " + result);
     }
 
-    private static Quest quest(String key) { return QuestGraphService.INSTANCE.getQuest(ServerQuestFile.INSTANCE.server.overworld(), key); }
+    static Quest quest(String key) { return QuestGraphService.INSTANCE.getQuest(ServerQuestFile.INSTANCE.server.overworld(), key); }
 
-    private static Task task(String key, int index) { return List.copyOf(quest(key).getTasks()).get(index); }
+    static Task task(String key, int index) { return List.copyOf(quest(key).getTasks()).get(index); }
 
     private static Map<String, Object> parcel(String npc, Object item, Object count) {
         return Map.of("type", "parcel", "npc", npc, "item", item, "count", count);
     }
 
     /** 快照之外再记下对象的先后顺序、反向前置、其他语言的文字和玩家进度。 */
-    private static Map<String, String> state(ServerLevel level, TeamData... teams) throws Exception {
+    static Map<String, String> state(ServerLevel level, TeamData... teams) throws Exception {
         var file = ServerQuestFile.INSTANCE;
         var result = new TreeMap<>(ContactQuestsRhinoBoundaryAssertions.snapshot(level));
         for (var chapter : file.getAllChapters()) {
@@ -92,7 +92,7 @@ public final class ContactQuestsQuestBatchGameTests {
                 dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE).left().orElse("");
     }
 
-    private static void same(GameTestHelper helper, Map<String, String> before, Map<String, String> after, String message) {
+    static void same(GameTestHelper helper, Map<String, String> before, Map<String, String> after, String message) {
         if (before.equals(after)) return;
         var keys = new java.util.TreeSet<>(before.keySet());
         keys.addAll(after.keySet());

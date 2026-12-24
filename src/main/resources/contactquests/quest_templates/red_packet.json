@@ -1,0 +1,25 @@
+{
+  "about": {
+    "zh_cn": "委托完成后，NPC 用红包付报酬。必填：npc 收件人，item 要寄的物品，blessing 红包上的祝福语。",
+    "en_us": "A job paid with a red packet. Required: npc, item, blessing (the words on the red packet)."
+  },
+  "parameters": {
+    "npc": null,
+    "item": null,
+    "blessing": null,
+    "count": 16,
+    "title": { "zh_cn": "{npc}的委托", "en_us": "A job for {npc}" },
+    "description": { "zh_cn": "{npc}急需一批材料，报酬装在红包里。", "en_us": "{npc} needs supplies and will pay with a red packet." },
+    "rewardItem": "minecraft:emerald",
+    "rewardCount": 5
+  },
+  "quests": [
+    {
+      "key": "{key}",
+      "title": "{title}",
+      "description": "{description}",
+      "tasks": [{ "type": "parcel", "npc": "{npc}", "item": "{item}", "count": "{count}" }],
+      "rewards": [{ "type": "red_packet", "npc": "{npc}", "item": "{rewardItem}", "count": "{rewardCount}", "text": "{blessing}" }]
+    }
+  ]
+}

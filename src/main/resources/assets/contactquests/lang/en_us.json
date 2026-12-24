@@ -213,5 +213,19 @@
   "contactquests.compat.feature.team_tags": "keeping tags when changing teams",
   "contactquests.compat.feature.inline_tables": "titles of embedded reward tables",
   "contactquests.compat.feature.quest_numbers": "large dependency counts and repeat cooldowns",
-  "contactquests.compat.feature.local_sync": "singleplayer sync protection"
+  "contactquests.compat.feature.local_sync": "singleplayer sync protection",
+  "contactquests.command.export.success": "Exported %s quest(s) to config/contactquests/quests/%s",
+  "contactquests.command.export.no_chapter": "There is no chapter called [%s]. Use its key, file name or 16-digit ID.",
+  "contactquests.command.export.outside": "Some quests refer to things outside this export. Make sure they exist before importing elsewhere: %s",
+  "contactquests.command.export.tables": "Shared reward tables are used but not included in the file. Copy them before importing elsewhere: %s",
+  "contactquests.command.export.pictures": "%s chapter image(s) and %s quest link(s) were not exported. They stay as they are when you import into the same pack.",
+  "contactquests.command.export.skipped": "These settings cannot be written to the file: %s",
+  "contactquests.command.import.success": "Imported: %s created, %s updated, %s removed.",
+  "contactquests.command.import.check": "The file is fine. Importing it would create %s, update %s and remove %s. Nothing has been changed yet.",
+  "contactquests.command.import.problems": "The file has %s problem(s). Nothing was changed:",
+  "contactquests.command.import.more": "%s more. See the server log for all of them.",
+  "contactquests.command.import.missing": "There is no file config/contactquests/quests/%s.json",
+  "contactquests.command.file_error": "Could not process the file [%s]: %s",
+  "contactquests.command.setup.success": "Wrote or updated %s starter file(s).",
+  "contactquests.command.setup.kept": "You have edited these files, so they were left alone: %s"
 }

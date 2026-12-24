@@ -6,6 +6,8 @@ import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.translation.TranslationKey
+import java.nio.file.Files
+import kotlin.io.path.nameWithoutExtension
 
 /** 读写 FTB 按语言存放的标题、副标题与描述，并能在撤回时恢复。 */
 internal object QuestTexts {
@@ -22,6 +24,18 @@ internal object QuestTexts {
     val child = listOf(Key.TITLE)
 
     data class Entry(val locale: String, val key: Key)
+
+    /** 直接写在对象存盘数据里的文字字段。这个版本的 FTB 把文字全部存在语言文件里。 */
+    val data = emptySet<String>()
+
+    /** 任务文件里出现过的全部语言，默认语言在最前面。 */
+    fun locales(file: ServerQuestFile): Set<String> {
+        // 还没写盘的文字也要算上。
+        file.saveNow()
+        val folder = file.folder.resolve("lang")
+        val written = if (!Files.isDirectory(folder)) emptyList() else Files.list(folder).use { files -> files.map { it.nameWithoutExtension }.sorted().toList() }
+        return linkedSetOf(file.locale) + written
+    }
 
     /** 没有写过时返回 null。 */
     fun get(obj: QuestObjectBase, entry: Entry): Any? =

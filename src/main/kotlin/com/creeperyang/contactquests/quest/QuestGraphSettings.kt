@@ -15,10 +15,14 @@ object QuestGraphSettings {
     internal class Prepared(val data: CompoundTag, val texts: Map<QuestTexts.Entry, Any>, val locales: Set<String>)
 
     /** 引用其他任务的设置，以及它们存盘时的字段。 */
-    internal val references = setOf("dependencies", "dependencyControlPoints", "mutex", "mutexMode", "mutexCount")
+    internal val references = setOf("dependencies", "dependencyControlPoints", "dependencyLineVisibility", "mutex", "mutexMode", "mutexCount")
+    /** 各前置单独的连线样式，要先知道有哪些前置。 */
+    internal val lineStyles = mapOf("dependencyControlPoints" to "dep_control_pts", "dependencyLineVisibility" to "dep_line_visibility")
     internal val referenceData = setOf("dependencies", "dep_control_pts", "dep_line_visibility", "cq_mutex_ids", "cq_mutex_mode", "cq_mutex_count")
 
     internal fun filename(chapterId: Long) = "cq_" + java.lang.Long.toHexString(chapterId)
+
+    internal fun filename(chapter: Chapter, level: ServerLevel): String = write(chapter, level).getString("filename")
 
     internal fun write(obj: QuestObjectBase, level: ServerLevel) = CompoundTag().also { obj.writeData(it, level.registryAccess()) }
 
@@ -103,17 +107,31 @@ object QuestGraphSettings {
     val questFields = questBooleans.keys + questTristates.keys + questIntegers.keys + setOf(
         "title", "subtitle", "description", "locale", "icon", "tags", "customId", "x", "y", "shape", "size",
         "iconScale", "preset", "guidePage", "progressionMode", "requiredTags", "tagMode", "mutex", "mutexMode",
-        "mutexCount", "dependencies", "dependencyRequirement", "dependencyControlPoints")
+        "mutexCount", "dependencies", "dependencyRequirement") + lineStyles.keys
     val chapterFields = chapterBooleans.keys + setOf("title", "subtitle", "locale", "icon", "tags", "customId",
         "defaultQuestShape", "defaultQuestSize", "defaultMinWidth", "defaultPreset", "progressionMode", "consumeItems", "autofocusId")
+
+    /** 存盘字段和对应的设置名，按导出时的书写顺序排列。 */
+    internal val questNames: Map<String, String> = mapOf("x" to "x", "y" to "y", "icon" to "icon", "shape" to "shape", "size" to "size",
+        "icon_scale" to "iconScale", "preset" to "preset", "guide_page" to "guidePage", "tags" to "tags", "custom_id" to "customId",
+        "dependencies" to "dependencies", "dependency_requirement" to "dependencyRequirement") + reversed(lineStyles) +
+        mapOf("cq_req_tags" to "requiredTags", "cq_tag_mode" to "tagMode", "cq_mutex_ids" to "mutex", "cq_mutex_mode" to "mutexMode",
+            "cq_mutex_count" to "mutexCount", "progression_mode" to "progressionMode") +
+        reversed(questIntegers.mapValues { it.value.first }) + reversed(questTristates) + reversed(questBooleans)
+    internal val chapterNames: Map<String, String> = mapOf("icon" to "icon", "default_quest_shape" to "defaultQuestShape",
+        "default_quest_size" to "defaultQuestSize", "default_min_width" to "defaultMinWidth", "preset" to "defaultPreset", "tags" to "tags",
+        "custom_id" to "customId", "progression_mode" to "progressionMode", "consume_items" to "consumeItems", "autofocus_id" to "autofocusId") +
+        reversed(chapterBooleans)
+
+    private fun reversed(names: Map<String, String>) = names.entries.associate { (name, field) -> field to name }
 
     /** [tag] 是修改的起点，默认是 [quest] 现在的样子。 */
     internal fun quest(level: ServerLevel, quest: Quest, supplied: Map<String, Any?>, creating: Boolean = false,
         tag: CompoundTag = write(quest, level)): Prepared {
         val options = usable(supplied, questFields, creating)
         val file = quest.questFile
-        // 无论脚本传参属性顺序如何，必须先解析前置依赖任务 ID，再解析依赖折线控制点。
-        for ((key, nullable) in options.entries.sortedBy { if (it.key == "dependencies") 0 else if (it.key == "dependencyControlPoints") 2 else 1 }) {
+        // 无论脚本传参属性顺序如何，必须先解析前置依赖任务 ID，再解析各前置的连线样式。
+        for ((key, nullable) in options.entries.sortedBy { if (it.key == "dependencies") 0 else if (it.key in lineStyles) 2 else 1 }) {
             val value = nullable!!
             when (key) {
                 in questBooleans -> tag.putBoolean(questBooleans.getValue(key), boolean(key, value))
@@ -144,30 +162,36 @@ object QuestGraphSettings {
                     tag.put(if (key == "mutex") "cq_mutex_ids" else "dependencies", list(ids))
                 }
                 "dependencyRequirement" -> tag.putString("dependency_requirement", enum(key, value, DependencyRequirement.NAME_MAP.keys))
-                "dependencyControlPoints" -> {
-                    val points = value as? Map<*, *> ?: error("dependencyControlPoints must be an ID -> [[x,y], ...] map")
-                    val compound = CompoundTag()
-                    val dependencies = tag.getList("dependencies", Tag.TAG_STRING.toInt()).map { it.asString }
-                    points.forEach { (id, pointList) ->
-                        val obj = reference(file, string("dependency ID", id ?: error("Null dependency ID")))
-                        require(obj.codeString in dependencies) { "Control points need a configured dependency" }
-                        val coordinates = pointList as? Collection<*> ?: error("Control points must be a list")
-                        require(coordinates.size == 2) { "A native dependency curve requires two control points" }
-                        compound.put(obj.codeString, ListTag().apply {
-                            coordinates.forEach { point ->
-                                val pair = point as? Collection<*> ?: error("A control point must be [x,y]")
-                                require(pair.size == 2) { "A control point must have two coordinates" }
-                                pair.forEach { add(DoubleTag.valueOf(number("coordinate", it!!))) }
-                            }
-                        })
+                "dependencyControlPoints" -> lineStyle(file, tag, key, value) { pointList ->
+                    val coordinates = pointList as? Collection<*> ?: error("Control points must be a list")
+                    require(coordinates.size == 2) { "A native dependency curve requires two control points" }
+                    ListTag().apply {
+                        coordinates.forEach { point ->
+                            val pair = point as? Collection<*> ?: error("A control point must be [x,y]")
+                            require(pair.size == 2) { "A control point must have two coordinates" }
+                            pair.forEach { add(DoubleTag.valueOf(number("coordinate", it!!))) }
+                        }
                     }
-                    tag.put("dep_control_pts", compound)
                 }
+                "dependencyLineVisibility" -> lineStyle(file, tag, key, value) { ByteTag.valueOf(boolean(key, it ?: "")) }
                 else -> common(tag, key, value, level)
             }
         }
         // 绝不要在临时草稿 Quest 对象上调用 readData：原生 addDependency 会产生副作用去修改线上关联任务的 dependants 列表。
         return prepared(tag, options, QuestTexts.quest, file)
+    }
+
+    /** [value] 是“前置 -> 样式”的对象，只能写已经设为前置的任务。 */
+    private fun lineStyle(file: BaseQuestFile, tag: CompoundTag, key: String, value: Any, write: (Any?) -> Tag) {
+        val styles = value as? Map<*, *> ?: error("$key must be an object with one entry for each dependency")
+        val dependencies = tag.getList("dependencies", Tag.TAG_STRING.toInt()).map { it.asString }
+        tag.put(lineStyles.getValue(key), CompoundTag().apply {
+            styles.forEach { (id, style) ->
+                val obj = reference(file, string("dependency ID", id ?: error("Null dependency ID")))
+                require(obj.codeString in dependencies) { "'$id' is not one of the dependencies" }
+                put(obj.codeString, write(style))
+            }
+        })
     }
 
     internal fun chapter(level: ServerLevel, chapter: Chapter, supplied: Map<String, Any?>, creating: Boolean = false): Prepared {
@@ -251,6 +275,8 @@ object QuestGraphSettings {
     // 先保留全部字段交由目标 schema 逐一校验；null 转为空白创建占位值。
     private fun nullableCreationMap(value: Map<*, *>): Map<*, *> = value.mapValues { (_, v) -> when (v) {
         null -> ""
+        // 数组类数据本身也是集合，拆开后就变成另一种类型了。
+        is Tag -> v
         is Map<*, *> -> nullableCreationMap(v)
         is Collection<*> -> v.map { if (it is Map<*, *>) nullableCreationMap(it) else it }
         else -> v
