@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.client.util.TooltipUtils
 import com.creeperyang.contactquests.client.util.MailItemInteraction
+import com.creeperyang.contactquests.client.util.RecipientFiller
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import dev.ftb.mods.ftblibrary.icon.Color4I
 import dev.ftb.mods.ftblibrary.ui.*
@@ -14,7 +15,6 @@ import dev.ftb.mods.ftblibrary.util.TooltipList
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
 import dev.ftb.mods.ftbquests.client.gui.FTBQuestsTheme
 import dev.ftb.mods.ftbquests.quest.task.Task
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
@@ -98,10 +98,7 @@ abstract class BaseValidTaskScreen<T : Task>(
             return
         }
 
-        mc.keyboardHandler.clipboard = targetAddressee
-        player.sendSystemMessage(
-            Component.translatable("contactquest.msg.copied", targetAddressee).withStyle(ChatFormatting.GREEN)
-        )
+        (task as? ContactTask)?.let(RecipientFiller::remember)
 
         scheduleAutoFiller()
         MailItemInteraction.open(slot)

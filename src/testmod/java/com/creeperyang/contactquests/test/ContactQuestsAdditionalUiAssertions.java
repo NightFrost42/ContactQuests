@@ -23,6 +23,7 @@ import com.creeperyang.contactquests.quest.task.PostcardTask;
 import com.creeperyang.contactquests.quest.task.RedPacketTask;
 import com.creeperyang.contactquests.bridge.IMailboxTeamAccessor;
 import com.creeperyang.contactquests.bridge.IQuestExtension;
+import com.creeperyang.contactquests.config.ContactClientConfig;
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding;
 import com.creeperyang.contactquests.registry.ModItems;
 import com.creeperyang.contactquests.utils.TagUtils;
@@ -376,7 +377,8 @@ public final class ContactQuestsAdditionalUiAssertions {
                                 && s.viewerTeamId.equals(((IMailboxTeamAccessor) mbe).contactQuests$getTeamId())
                                 && MailboxGlobalRenderer.INSTANCE.shouldRenderMailbox(mbe, mc.player, s.viewerTeamId),
                         "Own-team mailbox did not become visible in MailboxGlobalRenderer");
-                result = "Own-team mailbox shows 3D floating card";
+                verifyIconOnDemand(mbe);
+                result = "Own-team mailbox shows its icon only while holding a binding card or looking at the mailbox";
             }
             case "set_solo_marker" -> {
                 server.submit(() -> {
@@ -453,6 +455,32 @@ public final class ContactQuestsAdditionalUiAssertions {
         }
         s.next++;
         return result;
+    }
+
+    /** 图标平时不出现：手里拿着绑定卡、或正看着这个邮箱的任意一格时才显示。 */
+    private static void verifyIconOnDemand(MailboxBlockEntity mailbox) {
+        var player = Minecraft.getInstance().player;
+        var renderer = MailboxGlobalRenderer.INSTANCE;
+        var inventory = player.getInventory();
+        var held = inventory.getItem(inventory.selected);
+        var option = ContactClientConfig.INSTANCE.getMailboxIcon();
+        BlockPos upper = mailbox.getBlockPos();
+        java.util.function.Function<BlockPos, net.minecraft.world.phys.BlockHitResult> look = pos -> new net.minecraft.world.phys.BlockHitResult(
+                net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false);
+        try {
+            inventory.setItem(inventory.selected, net.minecraft.world.item.ItemStack.EMPTY);
+            require(!renderer.wantsIcon(mailbox, player, null) && !renderer.wantsIcon(mailbox, player, look.apply(upper.east())),
+                    "The icon is shown although the player neither holds a card nor looks at the mailbox");
+            require(renderer.wantsIcon(mailbox, player, look.apply(upper)) && renderer.wantsIcon(mailbox, player, look.apply(upper.below())),
+                    "Looking at the mailbox does not show the icon");
+            inventory.setItem(inventory.selected, new net.minecraft.world.item.ItemStack(com.creeperyang.contactquests.registry.ModItems.INSTANCE.getTEAM_BINDING_CARD().get()));
+            require(renderer.wantsIcon(mailbox, player, null), "Holding a binding card does not show the icon");
+            option.set(false);
+            require(!renderer.wantsIcon(mailbox, player, look.apply(upper)), "The icon is shown although it is turned off");
+        } finally {
+            option.set(true);
+            inventory.setItem(inventory.selected, held);
+        }
     }
 
     private static void restoreRendererWorld(RendererSession s) {

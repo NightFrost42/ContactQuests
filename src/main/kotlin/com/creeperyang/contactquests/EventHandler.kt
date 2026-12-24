@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.bridge.IQuestExtension
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.compat.ftb.FtbCompat
+import com.creeperyang.contactquests.mailbox.MailArrivals
 import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
@@ -59,11 +60,13 @@ object EventHandler {
         }
         if (unlocked.isEmpty()) return
 
+        // 标签名由客户端换成给玩家看的文字，见 MailNotices。
         player.sendSystemMessage(
-            Component.translatable("contactquests.message.tags_unlocked", unlocked.joinToString(", "))
+            Component.translatable("contactquests.message.tags_unlocked", unlocked.joinToString(", "), *unlocked.toTypedArray())
                 .withStyle(ChatFormatting.GREEN)
         )
-        lockedQuests.filter { teamData.canStartTasks(it) && it.isVisible(teamData) }.forEach { notifyQuest(player, it) }
+        lockedQuests.filter { teamData.canStartTasks(it) && it.isVisible(teamData) }
+            .forEach { notifyQuest(player, it, teamData.getCanEdit(player)) }
     }
 
     @SubscribeEvent
@@ -73,6 +76,7 @@ object EventHandler {
             QuestGraphSync.joined(player)
             ContactCompat.guard.notifyAdmin(player)
             FtbCompat.guard.notifyAdmin(player)
+            ContactCompat.call(ContactCompat.Feature.DELIVERY, Unit) { MailArrivals.remind(player) }
         }
         if (player is ServerPlayer && ServerQuestFile.INSTANCE != null && ModList.get().isLoaded("kubejs")) {
             ContactKubeJSPlugin.updatePlayerTaskCache(player)
@@ -80,7 +84,7 @@ object EventHandler {
         }
     }
 
-    private fun notifyQuest(player: ServerPlayer, quest: Quest) {
+    private fun notifyQuest(player: ServerPlayer, quest: Quest, editing: Boolean) {
         val openComponent = Component.translatable("contactquests.message.click_to_open", quest.title)
             .withStyle { style ->
                 style.withColor(ChatFormatting.GOLD)
@@ -94,7 +98,8 @@ object EventHandler {
                     .withHoverEvent(
                         HoverEvent(
                             HoverEvent.Action.SHOW_TEXT,
-                            Component.translatable("contactquests.quest.id", quest.codeString)
+                            if (editing) Component.translatable("contactquests.quest.id", quest.codeString)
+                            else Component.translatable("contactquests.message.open_quest_hint")
                         )
                     )
             }

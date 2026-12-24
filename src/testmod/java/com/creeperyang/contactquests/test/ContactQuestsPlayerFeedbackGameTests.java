@@ -1,15 +1,24 @@
 package com.creeperyang.contactquests.test;
 
+import com.creeperyang.contactquests.bridge.ITeamDataExtension;
 import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.bind;
 import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.mailbox;
 import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.party;
 import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.quest;
+import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.task;
 import static com.creeperyang.contactquests.test.ContactQuestsLlmSettingsGameTests.listener;
 
 import com.creeperyang.contactquests.client.util.FillSlots;
 import com.creeperyang.contactquests.config.ChoiceTemplateConfig;
+import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.item.TeamBinderRequests;
+import com.creeperyang.contactquests.llm.NpcLlmConfig;
+import com.creeperyang.contactquests.llm.NpcLlmSavedData;
+import com.creeperyang.contactquests.llm.NpcLlmService;
+import com.creeperyang.contactquests.mailbox.MailArrivals;
 import com.creeperyang.contactquests.mailbox.TeamMailHelper;
+import com.creeperyang.contactquests.quest.QuestGraphService;
+import com.creeperyang.contactquests.quest.TagNames;
 import com.creeperyang.contactquests.quest.task.RedPacketTask;
 import com.creeperyang.contactquests.registry.ModItems;
 import com.creeperyang.contactquests.utils.RedPacketUtils;
@@ -28,9 +37,9 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 /** 玩家直接能感觉到的规则：填充数量、绑定卡限领、提示合并与祝福语。 */
 @GameTestHolder(ContactQuestsTestMod.MOD_ID)
@@ -95,7 +104,7 @@ public final class ContactQuestsPlayerFeedbackGameTests {
     }
 
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
-    public static void bulkDeliveriesAnnounceOncePerTick(GameTestHelper helper) throws Exception {
+    public static void bulkDeliveriesAnnounceOnce(GameTestHelper helper) throws Exception {
         var level = helper.getLevel();
         var player = listener(level);
         var team = party(player);
@@ -104,17 +113,153 @@ public final class ContactQuestsPlayerFeedbackGameTests {
         field.setAccessible(true);
         @SuppressWarnings("unchecked") var online = (List<net.minecraft.server.level.ServerPlayer>) field.get(level.getServer().getPlayerList());
         online.add(player);
+        var server = level.getServer();
+        int now = server.getTickCount();
         try {
             player.messages.clear();
-            for (int i = 0; i < 5; i++) {
-                helper.assertTrue(TeamMailHelper.INSTANCE.sendParcelToTeam(level, team.getId(), new ItemStack(Items.PAPER, i + 1)) == null,
-                        "Mailbox refused parcel " + i);
+            for (int i = 0; i < 6; i++) {
+                helper.assertTrue(TeamMailHelper.INSTANCE.sendParcelToTeam(level, team.getId(), new ItemStack(Items.PAPER, i + 1),
+                        i < 4 ? "会长" : i == 4 ? "老猎人" : " ") == null, "Mailbox refused parcel " + i);
             }
-            helper.assertTrue(Collections.frequency(player.messages, "contactquests.message.parcel_received") == 1,
-                    "Parcels delivered in the same tick were announced separately: " + player.messages);
+            MailArrivals.INSTANCE.tick(server, now + 1);
+            helper.assertTrue(player.messages.isEmpty(), "The first parcel was announced before the rest could arrive");
+            MailArrivals.INSTANCE.tick(server, now + 10);
+            String text = String.join("|", player.texts);
+            helper.assertTrue(player.messages.equals(List.of(MailArrivals.ARRIVED_MANY)) && text.contains("会长") && text.contains("老猎人")
+                    && text.contains("6"), "Six parcels should be announced once, with every sender: " + player.texts);
+
+            // 清理满箱时后续邮件会一封接一封补进来，不能每封都提示。
+            player.messages.clear();
+            player.texts.clear();
+            TeamMailHelper.INSTANCE.sendParcelToTeam(level, team.getId(), new ItemStack(Items.PAPER), "铁匠");
+            MailArrivals.INSTANCE.tick(server, now + 60);
+            helper.assertTrue(player.messages.isEmpty(), "Follow-up mail was announced again right away");
+            for (var sender : List.of("甲", "乙", "丙", "丁")) MailArrivals.INSTANCE.add(server, team.getId(), sender);
+            MailArrivals.INSTANCE.tick(server, now + 110);
+            text = String.join("|", player.texts);
+            helper.assertTrue(player.messages.equals(List.of(MailArrivals.ARRIVED_MANY)) && text.contains("5")
+                    && text.contains("乙") && !text.contains("丁"), "Follow-up mail was not summed up: " + player.texts);
+
+            player.messages.clear();
+            player.texts.clear();
+            MailArrivals.INSTANCE.clear();
+            MailArrivals.INSTANCE.add(server, team.getId(), "会长");
+            MailArrivals.INSTANCE.tick(server, now + 500);
+            helper.assertTrue(player.messages.equals(List.of(MailArrivals.ARRIVED)) && String.join("|", player.texts).contains("会长"),
+                    "A single parcel did not name its sender: " + player.texts);
         } finally {
             online.remove(player);
             ContactQuestsExtendedGameTests.cleanupMailbox(team.getId());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void loginRemindsAboutWaitingMail(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel();
+        var player = listener(level);
+        var team = party(player);
+        try {
+            MailArrivals.INSTANCE.remind(player);
+            helper.assertTrue(player.messages.isEmpty(), "A player without mail was reminded: " + player.texts);
+
+            var waiting = RewardDeliverySavedData.Companion.get(level);
+            waiting.addPendingReward(player.getUUID(), new ItemStack(Items.PAPER), 0, "会长", team.getId());
+            waiting.tick(level);
+            waiting.tick(level);
+            player.messages.clear();
+            MailArrivals.INSTANCE.remind(player);
+            helper.assertTrue(player.messages.equals(List.of("contactquests.mail.notice.unbound")),
+                    "Mail held back by a missing mailbox was not mentioned: " + player.messages);
+
+            helper.assertTrue(bind(player, mailbox(helper, 1)) == InteractionResult.SUCCESS, "Fixture mailbox was not bound");
+            for (int i = 0; i < 3; i++) TeamMailHelper.INSTANCE.sendParcelToTeam(level, team.getId(), new ItemStack(Items.PAPER), "会长");
+            player.messages.clear();
+            player.texts.clear();
+            MailArrivals.INSTANCE.remind(player);
+            helper.assertTrue(player.messages.equals(List.of(MailArrivals.WAITING)) && String.join("|", player.texts).contains("3"),
+                    "Mail in the mailbox was not mentioned once: " + player.texts);
+        } finally {
+            MailArrivals.INSTANCE.clear();
+            ContactQuestsExtendedGameTests.cleanupMailbox(team.getId());
+        }
+        helper.succeed();
+    }
+
+    /** 玩家看不到内部标签名；起过名的、本身是一句话的照常显示；编辑模式下附上原名。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void internalTagNamesStayHidden(GameTestHelper helper) {
+        for (String internal : List.of("CQUiUnlockB", "guild_member", "commission/6f1c2d3e-1111-2222-3333-444455556666", "线索/6f1c2d3e", "a b 6f1c2d3e4a")) {
+            helper.assertTrue(TagNames.of(internal) == null && !TagNames.INSTANCE.discovered(List.of(internal), false).getString().contains(internal)
+                            && !TagNames.missing(List.of(internal), false, false).getString().contains(internal)
+                            && TagNames.INSTANCE.discovered(List.of(internal), true).getString().contains(internal),
+                    "Internal tag was shown to players, or hidden from authors: " + internal);
+        }
+        for (String readable : List.of("协会正式成员", "Guild member", "旧地图 1")) {
+            helper.assertTrue(TagNames.of(readable).getString().equals(readable)
+                    && TagNames.INSTANCE.discovered(List.of("x_1", readable), false).getString().contains(readable), "Readable tag was hidden: " + readable);
+        }
+        // 测试模组的语言文件给这个标签起了名字。
+        var named = TagNames.of("cqtest_named");
+        helper.assertTrue(named != null && named.getString().equals("Old map")
+                        && TagNames.missing(List.of("cqtest_named", "协会正式成员"), true, false).getString().contains("Old map")
+                        && TagNames.INSTANCE.discovered(List.of("cqtest_named"), true).getString().contains("Old map [cqtest_named]"),
+                "A tag named by the language file was not used");
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void lockReasonsDoNotLeakNames(GameTestHelper helper) {
+        var level = helper.getLevel().getServer().overworld();
+        var player = listener(level);
+        String key = "reasons" + player.getUUID();
+        var quest = quest(level, key);
+        var chosen = quest(level, key + "a");
+        var untouched = quest(level, key + "b");
+        QuestGraphService.INSTANCE.updateQuest(level, chosen.getCodeString(), Map.of("title", "Chosen road"));
+        QuestGraphService.INSTANCE.updateQuest(level, untouched.getCodeString(), Map.of("title", "Secret road"));
+        var task = task(level, chosen, key, 1);
+        var data = ServerQuestFile.INSTANCE.getOrCreateTeamData(player);
+        QuestGraphService.INSTANCE.updateQuest(level, quest.getCodeString(), Map.of("requiredTags", List.of("cq_internal", "协会正式成员"),
+                "mutex", List.of(chosen.getCodeString(), untouched.getCodeString()), "mutexMode", "ANY"));
+        var reason = data.getCannotStartReason(quest);
+        helper.assertTrue(key(reason).equals("contactquests.quest.locked.missing_tags") && reason.getString().contains("协会正式成员")
+                && !reason.getString().contains("cq_internal"), "Missing tags were not explained in player words: " + reason.getString());
+        ((ITeamDataExtension) data).contactQuests$unlockTag("协会正式成员");
+        helper.assertTrue(key(data.getCannotStartReason(quest)).equals("contactquests.quest.locked.missing_clue"), "An unnamed tag was not described as a clue");
+        data.setProgress(task, 1);
+        reason = data.getCannotStartReason(quest);
+        helper.assertTrue(key(reason).equals("contactquests.quest.locked.mutex_tasks") && reason.getString().contains("Chosen road")
+                && !reason.getString().contains("Secret road"), "The other path was not explained by what the team did: " + reason.getString());
+        helper.succeed();
+    }
+
+    private static String key(Component message) {
+        return message.getContents() instanceof TranslatableContents contents ? contents.getKey() : "";
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void aiNpcConfirmsTheFirstLetter(GameTestHelper helper) {
+        var level = helper.getLevel().getServer().overworld();
+        var player = listener(level);
+        var original = NpcLlmConfig.INSTANCE.current();
+        String name = "CQAck_" + player.getUUID().toString().substring(0, 8);
+        var npc = new NpcLlmConfig.Npc(true, "mock", "persona", "player", 12, "", "", List.of(), "", "test", 0, 12000);
+        var team = dev.ftb.mods.ftbteams.api.FTBTeamsAPI.api().getManager().getTeamForPlayerID(player.getUUID()).orElseThrow().getId();
+        var talk = NpcLlmSavedData.Companion.get(level).conversation(name, team, player.getUUID(), "player");
+        talk.setLastTick(level.getGameTime());
+        try {
+            NpcLlmConfig.INSTANCE.configure(new NpcLlmConfig.Config(true, Map.of("mock", new NpcLlmConfig.Provider()), Map.of(name, npc)));
+            for (int i = 0; i < 3; i++) NpcLlmService.INSTANCE.receive(player, name, List.of(new ItemStack(Items.PAPER)));
+            helper.assertTrue(player.messages.equals(List.of("contactquests.llm.received")) && String.join("|", player.texts).contains(name),
+                    "Only the first unanswered letter should be confirmed: " + player.texts);
+            talk.getInbox().clear();
+            talk.setFailures(2);
+            NpcLlmService.INSTANCE.receive(player, name, List.of(new ItemStack(Items.PAPER)));
+            helper.assertTrue(player.messages.size() == 1, "A letter was confirmed although the NPC cannot be reached");
+        } finally {
+            talk.getInbox().clear();
+            NpcLlmConfig.INSTANCE.configure(original);
         }
         helper.succeed();
     }

@@ -34,6 +34,8 @@ class RewardDeliverySavedData : SavedData() {
         MailRecord(MailKind.REWARD, it.mail.state, it.mail.sender, ticks = queue.remaining(it))
     }
 
+    internal fun has(player: UUID, team: UUID?, state: MailState) = queue.forPlayer(player, team).any { it.mail.state == state }
+
     private fun enqueue(p: PendingReward) = queue.add(p, p.ticksLeft)
     private val migratedDimensions = HashSet<String>()
 

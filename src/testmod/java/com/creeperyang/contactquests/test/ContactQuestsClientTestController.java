@@ -65,6 +65,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.neoforged.bus.api.EventPriority;
 
 @EventBusSubscriber(modid = ContactQuestsTestMod.MOD_ID, value = Dist.CLIENT)
 public final class ContactQuestsClientTestController {
@@ -98,7 +99,7 @@ public final class ContactQuestsClientTestController {
     private static StyleSelectorDrawProbe styleDrawProbe;
     private static final java.util.List<Map<String, Object>> toasts = new java.util.ArrayList<>();
     private static final java.util.Set<String> sentMailTypes = new java.util.LinkedHashSet<>();
-    private static final java.util.List<Component> receivedSystemMessages = new java.util.ArrayList<>();
+    static final java.util.List<Component> receivedSystemMessages = new java.util.ArrayList<>();
     private static final java.util.List<Boolean> receivedMessageOverlays = new java.util.ArrayList<>();
     private static int interactionMessageStart;
     private static net.minecraft.network.chat.Style unlockLinkStyle;
@@ -180,6 +181,12 @@ public final class ContactQuestsClientTestController {
                 }
                 case "local_sync" -> {
                     if (!ContactQuestsLocalSyncClientAssertions.run()) {
+                        stepIndex--;
+                        waitTicks = 1;
+                    }
+                }
+                case "player_comfort" -> {
+                    if (!ContactQuestsPlayerComfortClientAssertions.run()) {
                         stepIndex--;
                         waitTicks = 1;
                     }
@@ -579,6 +586,9 @@ public final class ContactQuestsClientTestController {
                                 t.contains(token.toString()) || t.contains("ContactQuestsChoice") || t.contains("CQ-Choice-")),
                         "Actual written card's normal and advanced title/tooltips contain no request identity: " + visible);
             } else if (phase.equals("recipient")) {
+                var postbox = mc.screen instanceof PostboxScreen screen ? screen.getMenu() : null;
+                assertCase("client.features.choice_recipient_filled", postbox != null && featureRecipient.equals(postbox.playerName),
+                        "The prepared postcard brought its recipient into the postbox: " + (postbox == null ? null : postbox.playerName));
                 setRecipient(featureRecipient);
             } else if (phase.equals("sync")) {
                 assertCase("client.features.choice_claim_sync", file.selfTeamData.isRewardClaimed(mc.player.getUUID(), featureChoice), "Actual FTB claimed state arrived after real postcard submission");
@@ -645,7 +655,8 @@ public final class ContactQuestsClientTestController {
         } catch (Exception error) { assertCase("client.no_jei.recipe_noop", false, phase + ": " + error); }
     }
 
-    @SubscribeEvent
+    /** 最后才记录，得到的是玩家实际看到的文字。 */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onSystemMessage(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System event) {
         if (Boolean.getBoolean("contactquests.test.client")) {
             receivedSystemMessages.add(event.getMessage().copy());
@@ -715,13 +726,15 @@ public final class ContactQuestsClientTestController {
         try {
             var messages = newInteractionMessages();
             var notifications = messages.stream().filter(m -> translationKey(m).equals("contactquests.message.new_quest_found")).toList();
-            var tags = messages.stream().filter(m -> translationKey(m).equals("contactquests.message.tags_unlocked")).toList();
+            var tags = messages.stream().filter(m -> translationKey(m).startsWith("contactquests.message.clue")).toList();
             var server = editorServerResult();
             var quest = ClientQuestFile.INSTANCE.getQuest(Long.parseUnsignedLong(server.get("interactionUnlockQuest").getAsString(), 16));
             var dependency = ClientQuestFile.INSTANCE.getQuest(Long.parseUnsignedLong(server.get("interactionDependencyQuest").getAsString(), 16));
             var mutex = ClientQuestFile.INSTANCE.getQuest(Long.parseUnsignedLong(server.get("interactionMutexQuest").getAsString(), 16));
             boolean second = phase.equals("second"), first = phase.equals("first");
+            boolean editing = ClientQuestFile.canClientPlayerEdit();
             boolean valid = tags.size() == (phase.equals("repeated") ? 0 : 1) && notifications.size() == (second ? 1 : 0)
+                    && tags.stream().allMatch(m -> m.getString().contains("CQ") == editing)
                     && ClientQuestFile.INSTANCE.selfTeamData.canStartTasks(quest) == !first
                     && quest.isVisible(ClientQuestFile.INSTANCE.selfTeamData) == !first
                     && !ClientQuestFile.INSTANCE.selfTeamData.canStartTasks(dependency)
@@ -2282,7 +2295,7 @@ public final class ContactQuestsClientTestController {
         }
     }
 
-    private static void screenshot(String name) {
+    static void screenshot(String name) {
         try {
             if (!name.matches("[A-Za-z0-9_-]+")) throw new IllegalArgumentException("Invalid screenshot name");
             Path path = Path.of(System.getProperty("contactquests.test.clientResult")).getParent().resolve("screenshots/" + name + ".png");

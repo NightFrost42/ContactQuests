@@ -16,8 +16,6 @@ public interface IQuestExtension {
     /** 返回解锁本任务所需的全部 Tag 名称列表。 */
     default List<String> contactQuests$getRequiredTags() { return contactQuests$getRules().requiredTags; }
 
-    /** 返回配置为互斥关系的关联任务显示标题列表。 */
-    List<String> contactQuests$getMutexTasks();
 
     /** 判断指定队伍是否尚未满足所需 Tag 条件（返回 true 表示当前被 Tag 条件拦截）。 */
     default boolean contactQuests$areTagsMet(TeamData data) { return contactQuests$getRules().lacksTags(data); }

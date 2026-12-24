@@ -5886,7 +5886,7 @@
       ]
     },
     {
-      "id": "gametest.bulkDeliveriesAnnounceOncePerTick",
+      "id": "gametest.bulkDeliveriesAnnounceOnce",
       "scope": "server",
       "required": true,
       "implementation": "implemented",
@@ -6156,6 +6156,46 @@
       ]
     },
     {
+      "id": "gametest.loginRemindsAboutWaitingMail",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Logging in mentions mail waiting in the mailbox, or mail held back by a missing mailbox, exactly once",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.internalTagNamesStayHidden",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Internal tag names are never shown to players; named and readable tags are, and authors see both",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.lockReasonsDoNotLeakNames",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Lock reasons name readable clues and completed exclusive quests only",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aiNpcConfirmsTheFirstLetter",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "An AI NPC confirms the first unanswered letter once and stays quiet while it cannot be reached",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,
@@ -6361,6 +6401,96 @@
       "required": true,
       "implementation": "implemented",
       "description": "60 random rounds of script changes: every client quest object, order, text, rule and override equals the server, and a full sync changes nothing",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.recipient_filled",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The parcel in the real postbox decides which remembered recipient is filled in, and the clipboard stays untouched",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.recipient_choice",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Recipient names above the postbox can be clicked, hand packed parcels only get a suggestion, typed names are kept",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.recipient_switch",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The client option turns filling in recipients off and on",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.recipient_after_send",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Two parcels go to two recipients without typing and an unneeded third one stays unaddressed",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.mail_notice",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Mail arriving together shows one message with the senders, one bell and Contact's own popup",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.mail_sound_off",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The client option silences the bell but keeps the message",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.clue_names",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Clue messages use names from the language file and never show internal tag names to players",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.comfort.mail_log_key",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The mail log key is unbound by default and opens the mail log",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.features.choice_recipient_filled",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A prepared choice postcard fills in its recipient in the real postbox",
       "phases": [
         "client-smoke"
       ]

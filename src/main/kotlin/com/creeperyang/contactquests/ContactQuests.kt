@@ -12,6 +12,7 @@ import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.data.RewardDistributionManager
 import com.creeperyang.contactquests.data.RewardDeliverySavedData
 import com.creeperyang.contactquests.data.TaskDeliverySavedData
+import com.creeperyang.contactquests.mailbox.MailArrivals
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.quest.reward.PostcardReward
 import com.creeperyang.contactquests.quest.reward.RedPacketReward
@@ -214,6 +215,7 @@ object ContactQuests {
         }
         ContactCompat.call(ContactCompat.Feature.REPLIES, Unit) { com.creeperyang.contactquests.llm.NpcLlmService.tick(overworld) }
         RewardDistributionManager.onServerTick(overworld)
+        MailArrivals.tick(server)
         TaskDeliverySavedData[overworld].sync(overworld)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(overworld).applyLimit()
         QuestGraphSync.flush()
@@ -229,6 +231,7 @@ object ContactQuests {
     @SubscribeEvent
     fun onServerStopped(event: ServerStoppedEvent) {
         RewardDistributionManager.clear()
+        MailArrivals.clear()
         QuestGraphSync.clear()
         com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }

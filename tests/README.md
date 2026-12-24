@@ -30,7 +30,7 @@
 | `changedCardsStillDeliverTheirContents` | 模拟明信片和红包接口变化，奖励仍送达正文和物品。 |
 | `fillAmountsFollowRealStackLimits` | 按物品和格子的上限（1、16、64、99）计算数量，不混装无法合并的物品。 |
 | `bindingCardsAreLimitedAndKeptInCreative` | 已有卡或冷却中不再发放，创造模式不消耗。 |
-| `bulkDeliveriesAnnounceOncePerTick` | 同一刻投递给一队的多个包裹只提示一次。 |
+| `bulkDeliveriesAnnounceOnce` | 几乎同时投递给一队的多个包裹只提示一次，写明寄件人；随后补进来的邮件合并成下一条。 |
 | `typedLineBreaksAndLongLettersStillWork` | 手写换行标记可匹配红包任务，过长的自选奖励正文按明信片上限截断。 |
 | `scriptEditsAreSavedAndSyncedOncePerTick` | 同一刻的多次脚本修改只保存和同步一次，同步后保留编辑权限。 |
 | `teamTextsSyncOnceAndSurviveScriptErrors` | 动态文案每次刷新只发一个包，占位符出错只影响所在任务。 |

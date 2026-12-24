@@ -37,10 +37,6 @@ public abstract class QuestMixin implements IQuestExtension, IInlineQuestTextOwn
     @Unique
     private Quest contactQuests$self() { return (Quest) (Object) this; }
 
-    @Override
-    public List<String> contactQuests$getMutexTasks() {
-        return contactQuests$rules.mutexTargets(contactQuests$self().getQuestFile()).stream().map(it -> it.getTitle().getString()).toList();
-    }
 
     @Override
     public boolean contactQuests$isLockedByMutex(TeamData data) {
