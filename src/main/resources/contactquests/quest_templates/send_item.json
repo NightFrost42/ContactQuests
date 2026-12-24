@@ -1,0 +1,24 @@
+{
+  "about": {
+    "zh_cn": "玩家把物品寄给 NPC，送达后收到回礼。必填：npc 收件人，item 要寄的物品。",
+    "en_us": "The player mails items to an NPC and receives a gift in return. Required: npc, item."
+  },
+  "parameters": {
+    "npc": null,
+    "item": null,
+    "count": 8,
+    "title": { "zh_cn": "寄给{npc}的包裹", "en_us": "A parcel for {npc}" },
+    "description": { "zh_cn": "把东西装进包裹，寄给{npc}。", "en_us": "Pack the items into a parcel and mail it to {npc}." },
+    "rewardItem": "minecraft:emerald",
+    "rewardCount": 2
+  },
+  "quests": [
+    {
+      "key": "{key}",
+      "title": "{title}",
+      "description": "{description}",
+      "tasks": [{ "type": "parcel", "npc": "{npc}", "item": "{item}", "count": "{count}" }],
+      "rewards": [{ "type": "parcel", "npc": "{npc}", "item": "{rewardItem}", "count": "{rewardCount}" }]
+    }
+  ]
+}

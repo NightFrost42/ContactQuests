@@ -41,6 +41,9 @@ object NativeObjectSettings {
         "CurrencyReward" to setOf("amount")
     )
 
+    /** FTB 自带的类型。其他模组的类型有哪些字段无从知道。 */
+    fun knows(obj: QuestObjectBase): Boolean = obj is RandomReward || obj.javaClass.simpleName in schemas
+
     fun fields(obj: QuestObjectBase, level: ServerLevel): Set<String> = when {
         obj is RandomReward -> setOf("table_id", "table_data")
         obj.javaClass.simpleName in schemas -> schemas.getValue(obj.javaClass.simpleName)
@@ -397,6 +400,7 @@ object NativeObjectSettings {
                 val merged = QuestObjectSettings.merge(level, reward, checked)
                 validate(level, reward, merged)
                 reward.readData(merged)
+                QuestObjectSettings.requireKept(level, reward, checked)
                 config.allKeys.forEach { input.remove(it) }
                 input.merge(checked)
             }

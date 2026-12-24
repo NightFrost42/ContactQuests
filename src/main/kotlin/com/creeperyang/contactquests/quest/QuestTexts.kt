@@ -35,6 +35,11 @@ internal object QuestTexts {
     /** 唯一的那份文字归在哪种语言名下，和按存档覆写用的语言一致。 */
     fun locale(file: BaseQuestFile): String = QuestObjectText.locale(file)
 
+    /** 直接写在对象存盘数据里的文字字段。 */
+    val data = setOf("title", "subtitle", "description")
+
+    fun locales(file: ServerQuestFile): Set<String> = setOf(locale(file))
+
     /** 按语言写的文字只能留下一种：优先 [wanted]，没有就用写在最前面的。 */
     fun <V> pick(byLocale: Map<String, V>, wanted: String?): V? = byLocale[wanted] ?: byLocale.values.firstOrNull()
 

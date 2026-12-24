@@ -1,0 +1,27 @@
+{
+  "about": {
+    "zh_cn": "玩家写一张明信片寄给 NPC，收到回信和一份礼物。必填：npc 收件人，text 玩家要写的内容，reply 回信内容。",
+    "en_us": "The player writes a postcard to an NPC and receives a reply and a gift. Required: npc, text, reply."
+  },
+  "parameters": {
+    "npc": null,
+    "text": null,
+    "reply": null,
+    "title": { "zh_cn": "写给{npc}的信", "en_us": "A letter to {npc}" },
+    "description": { "zh_cn": "给{npc}寄一张明信片，写上：{text}", "en_us": "Mail {npc} a postcard that says: {text}" },
+    "rewardItem": "minecraft:emerald",
+    "rewardCount": 1
+  },
+  "quests": [
+    {
+      "key": "{key}",
+      "title": "{title}",
+      "description": "{description}",
+      "tasks": [{ "type": "postcard", "npc": "{npc}", "text": "{text}" }],
+      "rewards": [
+        { "type": "postcard", "npc": "{npc}", "text": "{reply}" },
+        { "type": "parcel", "npc": "{npc}", "item": "{rewardItem}", "count": "{rewardCount}" }
+      ]
+    }
+  ]
+}

@@ -38,25 +38,56 @@ object QuestObjectSettings {
         NativeObjectSettings.validate(level, draft, merged)
         QuestGraphValidation.validateInput(draft, merged)
         draft.readData(merged)
+        requireKept(level, draft, prepared)
         QuestGraphValidation.validate(draft)
         return Built(prepared, merged)
     }
 
-    /** `parcel`、`postcard`、`red_packet` 等不写命名空间就是本模组的类型，其余按 FTB 自带类型处理。 */
-    internal fun create(kind: Kind, id: Long, quest: Quest, type: String): QuestObjectBase {
-        val task = kind == Kind.TASK
-        val types = if (task) TaskTypes.TYPES.keys else RewardTypes.TYPES.keys
-        val suffix = if (task) "_task" else ""
+    private fun types(kind: Kind) = if (kind == Kind.TASK) TaskTypes.TYPES.keys else RewardTypes.TYPES.keys
+
+    /** 完整的类型 ID。`parcel`、`postcard`、`red_packet` 等不写命名空间就是本模组的类型，其余按 FTB 自带类型处理。 */
+    private fun fullType(kind: Kind, type: String): String? {
         val name = type.trim().lowercase(Locale.ROOT)
-        val options = if (':' in name) listOf(name) else listOf("contactquests:$name$suffix", "contactquests:$name", "ftbquests:$name")
-        val found = options.firstOrNull { option -> ResourceLocation.tryParse(option)?.let { it in types } == true }
-        requireNotNull(found) { "Unknown ${kind.id} type '$type'" + QuestKeys.suggest(name, types.map { when (it.namespace) {
-            "contactquests" -> it.path.removeSuffix(suffix)
-            "ftbquests" -> it.path
-            else -> it.toString()
-        } }) }
-        return if (task) TaskType.createTask(id, quest, found)!! else RewardType.createReward(id, quest, found)!!
+        val options = if (':' in name) listOf(name) else listOf("contactquests:${name}_${kind.id}", "contactquests:$name", "ftbquests:$name")
+        return options.firstOrNull { option -> ResourceLocation.tryParse(option)?.let { it in types(kind) } == true }
     }
+
+    private fun shortType(kind: Kind, id: ResourceLocation): String = when (id.namespace) {
+        "contactquests" -> id.path.removeSuffix("_${kind.id}")
+        "ftbquests" -> id.path
+        else -> id.toString()
+    }
+
+    internal fun create(kind: Kind, id: Long, quest: Quest, type: String): QuestObjectBase {
+        val found = fullType(kind, type)
+        requireNotNull(found) { "Unknown ${kind.id} type '$type'" + QuestKeys.suggest(type.trim(), types(kind).map { shortType(kind, it) }) }
+        return if (kind == Kind.TASK) TaskType.createTask(id, quest, found)!! else RewardType.createReward(id, quest, found)!!
+    }
+
+    /** 脚本和文件里使用的类型名，能省略命名空间就省略。 */
+    internal fun typeName(kind: Kind, obj: QuestObjectBase): String {
+        val id = if (obj is Task) obj.type.typeId else (obj as Reward).type.typeId
+        return shortType(kind, id).takeIf { fullType(kind, it) == id.toString() } ?: id.toString()
+    }
+
+    /** 本模组和 FTB 自带的类型，全部字段都有登记。 */
+    internal fun isKnown(obj: QuestObjectBase): Boolean = obj is ContactTask || obj is ParcelRewardBase || NativeObjectSettings.knows(obj)
+
+    /** 其他模组的类型读进去再写出来就不见了的字段，说明它并不认识。 */
+    internal fun requireKept(level: ServerLevel, obj: QuestObjectBase, input: CompoundTag) {
+        if (isKnown(obj)) return
+        val lost = input.allKeys - QuestGraphSettings.write(obj, level).allKeys - fields(level, obj)
+        require(lost.isEmpty()) { "${lost.joinToString()}: this type has no such field, or this is already its default value; leave it out" }
+    }
+
+    /** 导出时使用的字段名：有简写用简写，其余改成驼峰。[fields] 是 [obj] 的全部字段。 */
+    internal fun shortName(field: String, obj: QuestObjectBase, fields: Set<String>): String {
+        if (!isKnown(obj)) return field
+        if (field == "inner_item") return "item"
+        return shorthands.entries.firstOrNull { (_, names) -> names.firstOrNull { it in fields } == field }?.key
+            ?: field.split('_').let { words -> words.first() + words.drop(1).joinToString("") { it.replaceFirstChar(Char::uppercase) } }
+    }
+
 
     internal fun type(obj: QuestObjectBase): Any = if (obj is Task) obj.type else (obj as Reward).type
 
@@ -93,8 +124,8 @@ object QuestObjectSettings {
         return common + native + contact + type + choiceFields(obj)
     }
 
-    /** 把简写、驼峰等写法换成 [allowed] 里的字段名。 */
-    private fun rename(tag: CompoundTag, allowed: Set<String>) {
+    /** 把简写、驼峰等写法换成 [allowed] 里的字段名。[strict] 时不允许出现别的字段。 */
+    private fun rename(tag: CompoundTag, allowed: Set<String>, strict: Boolean) {
         fun plain(name: String) = name.replace("_", "").lowercase(Locale.ROOT)
         tag.allKeys.filter { it !in allowed }.forEach { key ->
             val name = shorthands[key]?.firstOrNull { it in allowed } ?: allowed.firstOrNull { plain(it) == plain(key) } ?: return@forEach
@@ -102,7 +133,7 @@ object QuestObjectSettings {
             tag.put(name, tag[key]!!)
             tag.remove(key)
         }
-        QuestKeys.requireKnown("field", tag.allKeys, allowed + shorthands.filterValues { names -> names.any { it in allowed } }.keys)
+        if (strict) QuestKeys.requireKnown("field", tag.allKeys, allowed + shorthands.filterValues { names -> names.any { it in allowed } }.keys)
     }
 
     fun prepare(level: ServerLevel, obj: QuestObjectBase, input: CompoundTag, creating: Boolean = false): CompoundTag {
@@ -110,7 +141,7 @@ object QuestObjectSettings {
         val inline = InlineQuestSettings.isInline(obj)
         InlineQuestSettings.normalizeText(tag)
         val allowed = fields(level, obj)
-        rename(tag, allowed)
+        rename(tag, allowed, isKnown(obj))
         if (creating) tag.allKeys.toList().forEach { key ->
             if (tag[key] is StringTag && tag.getString(key).isBlank()) tag.remove(key)
         }

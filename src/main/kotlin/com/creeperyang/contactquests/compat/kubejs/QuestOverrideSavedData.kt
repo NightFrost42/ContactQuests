@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.compat.kubejs
 
+import java.util.TreeMap
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
@@ -9,7 +10,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.saveddata.SavedData
 
 class QuestOverrideSavedData : SavedData() {
-    val overrides = HashMap<Long, CompoundTag>()
+    val overrides = TreeMap<Long, CompoundTag>()
 
     companion object {
         private const val TAG_OVERRIDES = "QuestOverrides"

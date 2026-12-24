@@ -5963,6 +5963,56 @@
       ]
     },
     {
+      "id": "gametest.exportedChaptersReadBackUnchanged",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A chapter with every kind of setting, editor-made quests and all common task and reward types survives export, deletion and import; repeated imports change nothing and the previous file is kept",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.everyChapterCanBeExported",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Every chapter on the test server can be exported and checked again without any difference",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.templatesFillInQuests",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "All bundled templates work with only their required parameters; shared parameters, own templates, templates inside files and helpful messages",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.questFileCommands",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Export, import, check and setup commands, suggestions, mistakes in files, unusable names and files the author has edited",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.typesOfOtherModsKeepTheirData",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Task types from other mods keep every field and number type through export and import; unknown fields are reported",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

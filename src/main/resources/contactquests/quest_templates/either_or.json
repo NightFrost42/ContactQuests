@@ -1,0 +1,43 @@
+{
+  "about": {
+    "zh_cn": "两个 NPC 各有请求，玩家只能帮其中一个，完成一个后另一个就锁住。必填：firstNpc、firstItem、secondNpc、secondItem。",
+    "en_us": "Two NPCs ask for help and the player can only help one of them. Required: firstNpc, firstItem, secondNpc, secondItem."
+  },
+  "parameters": {
+    "firstNpc": null,
+    "firstItem": null,
+    "secondNpc": null,
+    "secondItem": null,
+    "firstCount": 8,
+    "secondCount": 8,
+    "firstTitle": { "zh_cn": "帮助{firstNpc}", "en_us": "Help {firstNpc}" },
+    "secondTitle": { "zh_cn": "帮助{secondNpc}", "en_us": "Help {secondNpc}" },
+    "description": { "zh_cn": "{firstNpc}和{secondNpc}都在等你的答复，你只能帮其中一个。", "en_us": "{firstNpc} and {secondNpc} are both waiting, but you can only help one of them." },
+    "firstReward": "minecraft:emerald",
+    "firstRewardCount": 4,
+    "secondReward": "minecraft:emerald",
+    "secondRewardCount": 4
+  },
+  "quests": [
+    {
+      "key": "{key}/first",
+      "title": "{firstTitle}",
+      "description": "{description}",
+      "x": 0,
+      "y": 0,
+      "mutex": ["{key}/second"],
+      "tasks": [{ "type": "parcel", "npc": "{firstNpc}", "item": "{firstItem}", "count": "{firstCount}" }],
+      "rewards": [{ "type": "parcel", "npc": "{firstNpc}", "item": "{firstReward}", "count": "{firstRewardCount}" }]
+    },
+    {
+      "key": "{key}/second",
+      "title": "{secondTitle}",
+      "description": "{description}",
+      "x": 1.5,
+      "y": 0,
+      "mutex": ["{key}/first"],
+      "tasks": [{ "type": "parcel", "npc": "{secondNpc}", "item": "{secondItem}", "count": "{secondCount}" }],
+      "rewards": [{ "type": "parcel", "npc": "{secondNpc}", "item": "{secondReward}", "count": "{secondRewardCount}" }]
+    }
+  ]
+}

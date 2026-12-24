@@ -69,13 +69,19 @@ internal object QuestKeys {
         require(unknown.isEmpty()) { unknown.joinToString("; ") { "Unknown $what '$it'" + suggest(it, allowed) } }
     }
 
+    /** 编辑距离，相邻两个字母写反也只算一处。 */
     private fun distance(a: String, b: String, limit: Int): Int {
         if (kotlin.math.abs(a.length - b.length) > limit) return limit + 1
+        var before = IntArray(0)
         var row = IntArray(b.length + 1) { it }
         for (i in a.indices) {
             val next = IntArray(b.length + 1)
             next[0] = i + 1
-            for (j in b.indices) next[j + 1] = minOf(next[j] + 1, row[j + 1] + 1, row[j] + if (a[i] == b[j]) 0 else 1)
+            for (j in b.indices) {
+                next[j + 1] = minOf(next[j] + 1, row[j + 1] + 1, row[j] + if (a[i] == b[j]) 0 else 1)
+                if (i > 0 && j > 0 && a[i] == b[j - 1] && a[i - 1] == b[j]) next[j + 1] = minOf(next[j + 1], before[j - 1] + 1)
+            }
+            before = row
             row = next
         }
         return row[b.length]
