@@ -1,7 +1,6 @@
 package com.creeperyang.contactquests.client.util
 
 import com.creeperyang.contactquests.client.ClientMailStatus
-import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.quest.task.ParcelTask
 import com.flechazo.contact.client.gui.screen.EnvelopeScreen
 import com.flechazo.contact.client.gui.screen.WrappingPaperScreen
@@ -20,6 +19,7 @@ import net.neoforged.api.distmarker.OnlyIn
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import kotlin.math.min
+import net.minecraft.network.chat.Component
 
 @OnlyIn(Dist.CLIENT)
 object ParcelAutoFiller : BaseAutoFiller<String>() {
@@ -36,8 +36,7 @@ object ParcelAutoFiller : BaseAutoFiller<String>() {
 
     data class TaskRequirement(
         val matcher: (ItemStack) -> Boolean,
-        var amountNeeded: Long,
-        val debugName: String
+        var amountNeeded: Long
     )
 
     override fun resetState() {
@@ -104,7 +103,7 @@ object ParcelAutoFiller : BaseAutoFiller<String>() {
             return
         }
 
-        scanInventoryAndSetupAction(menu, player, activeReqs, contentCount)
+        scanInventoryAndSetupAction(mc, menu, player, activeReqs, contentCount)
     }
 
     private fun handlePickupSource(mc: Minecraft, menu: AbstractContainerMenu, player: Player) {
@@ -153,6 +152,9 @@ object ParcelAutoFiller : BaseAutoFiller<String>() {
         resetState()
     }
 
+    private fun filledCount(menu: AbstractContainerMenu, contentCount: Int): Int =
+        (0 until contentCount).sumOf { menu.getSlot(it).item.count }
+
     private fun reduceRequirementsFromInputSlots(menu: AbstractContainerMenu, requirements: List<TaskRequirement>, contentCount: Int) {
         for (i in 0 until contentCount) {
             val stack = menu.getSlot(i).item
@@ -171,57 +173,41 @@ object ParcelAutoFiller : BaseAutoFiller<String>() {
     }
 
     private fun scanInventoryAndSetupAction(
-        menu: AbstractContainerMenu, player: Player,
+        mc: Minecraft, menu: AbstractContainerMenu, player: Player,
         activeReqs: List<TaskRequirement>, contentCount: Int
     ) {
-        val inventoryEnd = menu.slots.size
+        val filled = filledCount(menu, contentCount)
+        var waiting = 0L
 
-        for (slotIndex in contentCount until inventoryEnd) {
-            val slot = menu.getSlot(slotIndex)
-            if (!slot.hasItem()) continue
-            val stack = slot.item
+        for (sourceSlot in contentCount until menu.slots.size) {
+            val stack = menu.getSlot(sourceSlot).item
+            if (stack.isEmpty) continue
+            val req = activeReqs.firstOrNull { it.matcher(stack) } ?: continue
 
-            for (req in activeReqs) {
-                if (req.matcher(stack)) {
-                    val targetIdx = findEmptyInputSlot(menu, contentCount)
-                    if (targetIdx == -1) {
-                        finishTask("包装纸已满")
-                        return
-                    }
-
-                    setupTransferAction(menu.containerId, player, slotIndex, targetIdx, stack, req.amountNeeded)
-                    return
-                }
+            val targets = (0 until contentCount).filter { FillSlots.room(menu.getSlot(it), stack) > 0 }
+            if (targets.isEmpty()) {
+                // 物品本身可以放入，只是格子已经用完。
+                if (waiting == 0L && (0 until contentCount).any { menu.getSlot(it).mayPlace(stack) }) waiting = req.amountNeeded
+                continue
             }
+
+            if (!beginTransfer(player, filled)) return
+            if (stack.count <= req.amountNeeded) {
+                click(mc, menu.containerId, sourceSlot, 0, ClickType.QUICK_MOVE, player)
+            } else {
+                currentSourceSlot = sourceSlot
+                currentTargetSlot = targets.firstOrNull { !menu.getSlot(it).hasItem() } ?: targets.first()
+                itemsToDeposit = FillSlots.amount(menu.getSlot(currentTargetSlot), stack, req.amountNeeded)
+                currentState = State.PICKUP_SOURCE
+            }
+            return
         }
-        finishTask("无合适物品")
-    }
 
-    private fun findEmptyInputSlot(menu: AbstractContainerMenu, contentCount: Int): Int {
-        for (i in 0 until contentCount) {
-            if (!menu.getSlot(i).hasItem()) return i
-        }
-        return -1
-    }
-
-    private fun setupTransferAction(
-        containerId: Int, player: Player, sourceSlot: Int, targetSlot: Int,
-        stack: ItemStack, amountNeeded: Long
-    ) {
-        val have = stack.count.toLong()
-        val mc = Minecraft.getInstance()
-
-        if (have <= amountNeeded) {
-            ContactQuests.debug("ParcelAutoFiller: 快速移动全部 ${stack.hoverName.string}")
-            click(mc, containerId, sourceSlot, 0, ClickType.QUICK_MOVE, player)
-        } else {
-            val moveAmount = min(amountNeeded, stack.maxStackSize.toLong()).toInt()
-            ContactQuests.debug("ParcelAutoFiller: 启动精准拆分 ${stack.hoverName.string} x$moveAmount")
-
-            currentSourceSlot = sourceSlot
-            currentTargetSlot = targetSlot
-            itemsToDeposit = moveAmount
-            currentState = State.PICKUP_SOURCE
+        when {
+            waiting > 0 -> stop(player, Component.translatable("contactquests.autofill.parcel_full", waiting))
+            // 同一收件人可能有多个任务，只要放进了东西，缺少其他任务的物品就不算失败。
+            filled == 0 -> stop(player, Component.translatable("contactquests.autofill.missing", activeReqs.sumOf { it.amountNeeded }))
+            else -> finishTask("无合适物品")
         }
     }
 
@@ -240,8 +226,7 @@ object ParcelAutoFiller : BaseAutoFiller<String>() {
                 if (needed > 0) {
                     TaskRequirement(
                         matcher = { stack -> task.test(stack) },
-                        amountNeeded = needed,
-                        debugName = task.title.string
+                        amountNeeded = needed
                     )
                 } else null
             }

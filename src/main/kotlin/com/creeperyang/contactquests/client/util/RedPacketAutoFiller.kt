@@ -1,46 +1,39 @@
 package com.creeperyang.contactquests.client.util
 
-import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.mixin.RedPacketEnvelopeScreenAccessor
 import com.creeperyang.contactquests.quest.task.RedPacketTask
-import com.creeperyang.contactquests.utils.RegistryUtils
 import com.flechazo.contact.client.gui.screen.RedPacketEnvelopeScreen
 import com.flechazo.contact.common.screenhandler.RedPacketEnvelopeScreenHandler
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
-import dev.ftb.mods.ftbquests.integration.item_filtering.ItemMatchingSystem
-import dev.ftb.mods.ftbquests.quest.TeamData
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.ClickType
-import net.minecraft.world.item.ItemStack
 import net.neoforged.api.distmarker.Dist
 import net.neoforged.api.distmarker.OnlyIn
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
-import kotlin.math.min
 
 @OnlyIn(Dist.CLIENT)
 object RedPacketAutoFiller : BaseAutoFiller<RedPacketTask>() {
 
-    private enum class State { IDLE, FILL_TEXT, WAIT_TEXT, PICKUP_SOURCE, DEPOSIT, RETURN_REST }
+    private enum class State { IDLE, PICKUP_SOURCE, DEPOSIT, RETURN_REST }
+
+    private const val CLICKS_PER_TICK = 4
 
     private var currentState = State.IDLE
     private var currentSourceSlot = -1
-
     private var itemsToDeposit = 0
-    private const val CLICKS_PER_TICK = 4
-
-    data class RedPacketRequirement(
-        val itemStack: ItemStack,
-        val blessing: String,
-        val amountNeeded: Long
-    )
+    private var blessingWritten = false
 
     override fun resetState() {
         currentState = State.IDLE
         currentSourceSlot = -1
+        itemsToDeposit = 0
+        blessingWritten = false
         actionDelay = 0
     }
 
@@ -54,130 +47,92 @@ object RedPacketAutoFiller : BaseAutoFiller<RedPacketTask>() {
     }
 
     override fun runLogic(mc: Minecraft, player: Player, screen: Screen) {
-        val envScreen = screen as RedPacketEnvelopeScreen
-        val menu = envScreen.menu
-
+        val menu = (screen as RedPacketEnvelopeScreen).menu
         when (currentState) {
-            State.IDLE -> handleIdleState(menu, player)
-            State.FILL_TEXT -> handleFillTextState(envScreen, menu, player)
-            State.WAIT_TEXT -> handleWaitTextState()
+            State.IDLE -> handleIdleState(mc, screen, menu, player)
             State.PICKUP_SOURCE -> handlePickupSource(mc, menu, player)
             State.DEPOSIT -> handleDeposit(mc, menu, player)
             State.RETURN_REST -> handleReturnRest(mc, menu, player)
         }
     }
 
-    private fun handleIdleState(menu: RedPacketEnvelopeScreenHandler, player: Player) {
-        val teamData = ClientQuestFile.INSTANCE.selfTeamData
-        val req = getCurrentTaskRequirement(teamData, player)
-        if (req == null) {
+    private fun handleIdleState(
+        mc: Minecraft, screen: RedPacketEnvelopeScreen, menu: RedPacketEnvelopeScreenHandler, player: Player
+    ) {
+        if (!player.containerMenu.carried.isEmpty) return
+
+        val task = taskData
+        val needed = amountNeeded()
+        if (task == null || needed <= 0) {
             finishTask("任务无效或已完成")
             return
         }
 
-        if (menu.blessings != req.blessing) {
-            currentState = State.FILL_TEXT
+        if (!blessingWritten) {
+            blessingWritten = true
+            if (writeBlessing(task, screen, menu, player)) {
+                actionDelay = 2
+                return
+            }
+        }
+
+        if (task.itemStack.isEmpty) {
+            finishTask("物品种类不限，由玩家自行放入")
             return
         }
 
-        val slotItem = menu.getSlot(0).item
-
-        if (!slotItem.isEmpty) {
-            val isMatch = !req.itemStack.isEmpty &&
-                    ItemMatchingSystem.INSTANCE.doesItemMatch(
-                        req.itemStack, slotItem, taskData?.matchComponents,
-                        RegistryUtils.registryAccess
-                    )
-
-            if (!isMatch) {
-                finishTask("槽位已有错误物品")
+        val target = menu.getSlot(0)
+        val present = target.item
+        val stillNeeded = needed - present.count
+        if (!present.isEmpty) {
+            if (!task.checkContent(present)) {
+                stop(player, Component.translatable("contactquests.autofill.wrong_item"))
                 return
             }
-
-            val targetCount = min(req.amountNeeded, 64L).toInt()
-            if (slotItem.count >= targetCount) {
+            if (stillNeeded <= 0) {
                 finishTask("需求已满足")
                 return
             }
-        } else {
-            if (req.itemStack.isEmpty) {
-                finishTask("无需物品")
+            if (FillSlots.room(target, present) == 0) {
+                stop(player, Component.translatable("contactquests.autofill.envelope_full", stillNeeded))
                 return
             }
         }
-        // 已预填的数量和槽位上限都必须从本次可搬入数量中扣除。
-        val amountToAdd = (min(req.amountNeeded, 64L) - slotItem.count).coerceAtLeast(0L)
-        findItemAndSetup(menu, req, player, amountToAdd)
-    }
 
-    private fun handleFillTextState(
-        screen: RedPacketEnvelopeScreen,
-        menu: RedPacketEnvelopeScreenHandler,
-        player: Player
-    ) {
-        val teamData = ClientQuestFile.INSTANCE.selfTeamData
-        val req = getCurrentTaskRequirement(teamData, player) ?: return
-
-        if (screen is RedPacketEnvelopeScreenAccessor) {
-            val editBox = screen.`contactQuests$getBlessingsBox`()
-            if (editBox != null) {
-                editBox.value = req.blessing
-            }
-            menu.blessings = req.blessing
-            ContactQuests.debug("RedPacketAutoFiller: 写入祝福语")
-        } else {
-            ContactQuests.error("RedPacketAutoFiller: Mixin 转换失败!")
+        val source = (RedPacketEnvelopeScreenHandler.CONTENT_COUNT until menu.slots.size).firstOrNull {
+            val stack = menu.getSlot(it).item
+            !stack.isEmpty && task.checkContent(stack) && FillSlots.room(target, stack) > 0
+        }
+        if (source == null) {
+            stop(player, Component.translatable("contactquests.autofill.missing", stillNeeded))
+            return
         }
 
-        currentState = State.WAIT_TEXT
+        if (!beginTransfer(player, present.count)) return
+        val stack = menu.getSlot(source).item
+        val amount = FillSlots.amount(target, stack, stillNeeded)
+        if (stack.count <= amount) {
+            click(mc, menu.containerId, source, 0, ClickType.QUICK_MOVE, player)
+        } else {
+            currentSourceSlot = source
+            itemsToDeposit = amount
+            currentState = State.PICKUP_SOURCE
+        }
         actionDelay = 1
     }
 
-    private fun handleWaitTextState() {
-        currentState = State.IDLE
-        actionDelay = 0
-    }
-
-    private fun findItemAndSetup(menu: RedPacketEnvelopeScreenHandler, req: RedPacketRequirement, player: Player, amountToAdd: Long) {
-        val inventoryStart = RedPacketEnvelopeScreenHandler.CONTENT_COUNT
-        val inventoryEnd = menu.slots.size
-
-        for (i in inventoryStart until inventoryEnd) {
-            val stack = menu.getSlot(i).item
-            if (ItemMatchingSystem.INSTANCE.doesItemMatch(
-                    req.itemStack,
-                    stack,
-                    taskData?.matchComponents,
-                    RegistryUtils.registryAccess
-                )
-            ) {
-                setupTransferAction(menu.containerId, player, i, stack, amountToAdd)
-                return
-            }
-        }
-        finishTask("未找到匹配物品")
-    }
-
-    private fun setupTransferAction(
-        containerId: Int, player: Player, sourceSlot: Int,
-        stack: ItemStack, amountNeeded: Long
-    ) {
-        val mc = Minecraft.getInstance()
-        val maxAddable = 64
-        val amountToTransfer = min(amountNeeded, maxAddable.toLong()).toInt()
-
-        if (stack.count <= amountToTransfer) {
-            ContactQuests.debug("RedPacketAutoFiller: 快速移动全部 ${stack.hoverName.string}")
-            click(mc, containerId, sourceSlot, 0, ClickType.QUICK_MOVE, player)
-            currentState = State.IDLE
-            actionDelay = 1
-        } else {
-            ContactQuests.debug("RedPacketAutoFiller: 启动精准拆分 ${stack.hoverName.string} x$amountToTransfer")
-            currentSourceSlot = sourceSlot
-            itemsToDeposit = amountToTransfer
-            currentState = State.PICKUP_SOURCE
-            actionDelay = 1
-        }
+    /** 写入任务要求的祝福语。任务没有要求时保留玩家写的内容；返回是否改动了文字。 */
+    private fun writeBlessing(
+        task: RedPacketTask, screen: RedPacketEnvelopeScreen, menu: RedPacketEnvelopeScreenHandler, player: Player
+    ): Boolean {
+        val blessing = RedPacketTask.normalizeBlessing(task.getResolvedText(ClientQuestFile.INSTANCE.selfTeamData, player))
+        if (blessing.isEmpty() || menu.blessings == blessing) return false
+        // 输入框只能显示一行 64 字，封装时发送的是容器里的完整祝福语。
+        val box = (screen as? RedPacketEnvelopeScreenAccessor)?.`contactQuests$getBlessingsBox`()
+        if (box != null) box.value = blessing.replace('\n', ' ')
+        else ContactQuests.warn("The red packet blessing box is not accessible; only the saved text was filled in")
+        menu.blessings = blessing
+        return true
     }
 
     private fun handlePickupSource(mc: Minecraft, menu: RedPacketEnvelopeScreenHandler, player: Player) {
@@ -194,19 +149,11 @@ object RedPacketAutoFiller : BaseAutoFiller<RedPacketTask>() {
             return
         }
 
-        val teamData = ClientQuestFile.INSTANCE?.selfTeamData
-        val req = if (teamData != null) getCurrentTaskRequirement(teamData, player) else null
-        val stillNeeded = if (req != null && !req.itemStack.isEmpty &&
-                ItemMatchingSystem.INSTANCE.doesItemMatch(
-                    req.itemStack, carried, taskData?.matchComponents, RegistryUtils.registryAccess
-                )) {
-            (min(req.amountNeeded, 64L) - menu.getSlot(0).item.count).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-        if (itemsToDeposit > stillNeeded) {
-            itemsToDeposit = stillNeeded.toInt()
-        }
+        val target = menu.getSlot(0)
+        val stillNeeded = if (taskData?.checkContent(carried) == true) {
+            FillSlots.amount(target, carried, amountNeeded() - target.item.count)
+        } else 0
+        itemsToDeposit = minOf(itemsToDeposit, stillNeeded)
 
         var clicksThisTick = 0
         while (itemsToDeposit > 0 && clicksThisTick < CLICKS_PER_TICK) {
@@ -216,12 +163,7 @@ object RedPacketAutoFiller : BaseAutoFiller<RedPacketTask>() {
         }
 
         if (itemsToDeposit <= 0) {
-            val remainingCarried = player.containerMenu.carried
-            currentState = if (!remainingCarried.isEmpty) {
-                State.RETURN_REST
-            } else {
-                State.IDLE
-            }
+            currentState = if (player.containerMenu.carried.isEmpty) State.IDLE else State.RETURN_REST
         }
     }
 
@@ -231,15 +173,9 @@ object RedPacketAutoFiller : BaseAutoFiller<RedPacketTask>() {
         actionDelay = 1
     }
 
-    private fun getCurrentTaskRequirement(teamData: TeamData, player: Player): RedPacketRequirement? {
-        val task = taskData ?: return null
-        if (teamData.isCompleted(task)) return null
-
-        val resolvedBlessing = task.getResolvedText(teamData, player)
-
-        val needed = ClientMailStatus.remaining(task, teamData)
-        if (needed == 0L) return null
-
-        return RedPacketRequirement(task.itemStack, resolvedBlessing, needed)
+    private fun amountNeeded(): Long {
+        val task = taskData ?: return 0
+        val teamData = ClientQuestFile.INSTANCE?.selfTeamData ?: return 0
+        return if (teamData.isCompleted(task)) 0 else ClientMailStatus.remaining(task, teamData)
     }
 }

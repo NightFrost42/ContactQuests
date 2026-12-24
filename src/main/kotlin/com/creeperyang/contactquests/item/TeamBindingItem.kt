@@ -9,7 +9,6 @@ import com.flechazo.contact.common.handler.MailboxManager
 import com.flechazo.contact.platform.PlatformHelper
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import net.minecraft.ChatFormatting
-import net.minecraft.core.BlockPos
 import net.minecraft.core.GlobalPos
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
@@ -187,6 +186,7 @@ class TeamBindingItem(properties: Properties) : Item(properties) {
     }
 
     private fun consumeItem(context: UseOnContext, player: Player) {
+        if (player.abilities.instabuild) return
         val itemStack: ItemStack = context.itemInHand
         itemStack.shrink(1)
         player.setItemInHand(context.hand, if (itemStack.isEmpty) ItemStack.EMPTY else itemStack)

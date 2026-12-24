@@ -1766,8 +1766,9 @@ public final class ContactQuestsClientTestController {
     private static void clickBinderButton() {
         try {
             var gui = ClientQuestFile.openGui(null, false);
-            int before = binderCount();
-            result.put("binderBefore", before);
+            // 背包里已有绑定卡时服务端不会再发，先清掉前面步骤留下的卡。
+            sendServerCommand("clear @s contactquests:team_binding_card");
+            result.put("binderBefore", 0);
             var button = flatten(gui).stream().filter(w -> w instanceof com.creeperyang.contactquests.client.gui.GetBinderButton)
                     .map(w -> (Button) w).findFirst().orElseThrow();
             assertCase("client.binder.button_and_tooltip", button.getTitle().getString().equals(
