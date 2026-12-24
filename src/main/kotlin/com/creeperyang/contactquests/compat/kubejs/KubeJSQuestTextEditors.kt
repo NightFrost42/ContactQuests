@@ -6,6 +6,7 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.resolveId
 import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestSync.LOGGER
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
 import com.creeperyang.contactquests.quest.QuestGraphSync
+import com.creeperyang.contactquests.quest.QuestTexts
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.translation.TranslationKey
@@ -30,10 +31,9 @@ internal object KubeJSQuestTextEditors {
             applySavedQuestEdit(quest, longId, locale, type, content)
         }
 
-        if (changed) {
-            PacketDistributor.sendToAllPlayers(
-                SyncQuestTextMessage(longId, locale, type, content, saveGlobal)
-            )
+        // 共用的文字和其他任务改动一起在 tick 末发送，那时客户端一定已经有这个任务。
+        if (changed && !saveGlobal) {
+            PacketDistributor.sendToAllPlayers(SyncQuestTextMessage(longId, locale, type, content, false))
         }
 
         return changed
@@ -68,7 +68,8 @@ internal object KubeJSQuestTextEditors {
         }
 
         ServerQuestFile.INSTANCE.markDirty()
-        QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToDisk = true, sync = false)
+        QuestGraphSync.changes.text(quest, QuestTexts.Entry(locale, QuestTexts.quest[type]))
+        QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToDisk = true, sync = true)
         quest.clearCachedData()
 
         LOGGER.info("ContactQuests: 已静默保存任务 $longId 的全局文本修改")

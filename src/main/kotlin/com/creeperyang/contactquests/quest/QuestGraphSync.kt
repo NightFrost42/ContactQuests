@@ -9,6 +9,7 @@ import dev.ftb.mods.ftbquests.net.SyncEditorPermissionMessage
 import dev.ftb.mods.ftbquests.net.SyncQuestsMessage
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import java.util.UUID
 import net.minecraft.server.level.ServerPlayer
 import net.neoforged.fml.ModList
@@ -22,6 +23,8 @@ object QuestGraphSync {
     private var save = false
     private var broadcast = false
     private var pending = QuestGraphChanges()
+    /** 上次同步时已有的对象。 */
+    private var known = LongOpenHashSet()
     /** 这个 tick 里进来的玩家。整份任务可能是在改动之前也可能是在之后发给他们的，逐个发送会漏掉或重复。 */
     private val joined = hashSetOf<UUID>()
 
@@ -99,9 +102,13 @@ object QuestGraphSync {
     }
 
     private fun broadcast(file: ServerQuestFile) {
+        val now = LongOpenHashSet(((file as Any) as QuestFileAccessor).`contactQuests$objects`().keys)
+        val explained = pending.explain(known, now)
+        known = now
         if (file.server.playerList.players.isEmpty()) return
         // FTB 改了这些消息的话，退回整份发送，那是它登录时也要用的。
-        val updates = runCatching { pending.messages(file) }.onFailure { ContactQuests.error("Failed to send single quest changes; sending all quests", it) }.getOrNull()
+        val updates = if (!explained) null
+            else runCatching { pending.messages(file) }.onFailure { ContactQuests.error("Failed to send single quest changes; sending all quests", it) }.getOrNull()
         val (everything, single) = file.server.playerList.players.partition { updates == null || it.uuid in joined }
         single.forEach { player -> updates?.forEach { send -> send(player) } }
         if (everything.isEmpty()) return

@@ -288,7 +288,7 @@ object QuestGraphService {
         // 客户端不会自己断开指向已删除对象的前置，重新读取一遍这些任务才会。
         quests.filter { quest -> quest.streamDependencies().anyMatch { it.id in removed } }.forEach(QuestGraphSync.changes::edited)
         check(file.deleteObjects(roots)) { "FTB Quests rejected the deletion" }
-        QuestGraphSync.changes.removed(roots)
+        QuestGraphSync.changes.removed(roots, removed.keys)
         val overrides = QuestOverrideSavedData.get(level)
         removed.forEach { (deleted, deletedObject) ->
             overrides.clearOverride(deleted)
