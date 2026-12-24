@@ -5797,7 +5797,7 @@
       "scope": "server",
       "required": true,
       "implementation": "implemented",
-      "description": "Autofill amounts follow the item and slot stack limits (1, 16, 64, 99) and never mix items that cannot merge",
+      "description": "Autofill amounts follow the item and slot stack limits (1, 16, 64) and never mix items that cannot merge",
       "phases": [
         "server"
       ]

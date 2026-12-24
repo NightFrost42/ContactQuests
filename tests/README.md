@@ -2,6 +2,48 @@
 
 适用组合为 Minecraft 1.20.1、Forge 47.4.29、Java 17、FTB Quests 2001.4.22、FTB Library 2001.2.13、FTB Teams 2001.3.2、KotlinForForge 4.13.0、KubeJS 2001.6.5-build.26。依赖版本见 `gradle.properties`。
 
+## 2.2.2 修复回归
+
+服务端新增 30 个必跑 GameTest，客户端自动填充生命周期新增 5 个必跑用例。
+
+| 必跑用例 | 固定断言 |
+| --- | --- |
+| `dynamicLogTextNeverInterruptsCallers` | 日志文本含 `%` 或参数不匹配时不抛异常。 |
+| `damagedSavedRecordsDoNotDiscardOtherMail` | 已移除模组的物品和损坏的记录逐条跳过，其余邮件照常读写。 |
+| `disbandedTeamReleasesEveryHeldDelivery` | 真实解散 FTB 队伍后，奖励跟随玩家，在途邮件退回，任务邮件清理，AI NPC 寄存物只退一次。 |
+| `joiningTeamCarriesTagsAndScriptStates` | 真实创建和加入队伍后保留标签与脚本状态，冲突时以目标队伍为准。 |
+| `teamMultiplierStaysPositiveAndBounded` | 奖励倍率不溢出，也不会算成 0 件。 |
+| `savedOverridesStayOutOfSharedQuestFile` | 存档内覆写不进入共用任务文件，之后的全局修改优先。 |
+| `stoppingServerPersistsBufferedRewards` | 停服前最后一刻的奖励写入投递队列，只写一次。 |
+| `httpNpcTimeoutCoversStalledResponseBody` | 响应体中途卡住时按总时限断开。 |
+| `httpNpcProviderCompatibilitySettingsReachTheRequest` | 自定义客户端标识和 token 字段名进入真实请求，接受 `tool_calls: null`，并向模型说明发布限制。 |
+| `llmOldConfigGainsNewSettingsWithoutLosingContent` | 旧 `npc_llm.json` 补上新字段并备份，保留未知内容。被拒绝的文件不改动。 |
+| `llmInvalidSettingsNameTheExactField` | 每种错误配置都指出具体的服务商、NPC 和字段。 |
+| `llmRetryBacksOffThenWaitsOrReturnsMail` | 失败后间隔递增，只提示寄件人两次，随后按配置继续等待或退回。 |
+| `llmOfflineSendersPauseWithoutBlockingTeammates` | 寄件人离线时暂停，不阻塞或丢失队友的信件。 |
+| `llmPublishedRewardsStayWithinConfiguredLimits` | 单项、合计、名单、物品数据和任务类型限制均生效，计入奖励表和随机加成。 |
+| `llmRetiredNpcReturnsEverythingItHolds` | 停用或删除的 NPC 把保留、寄存和未回复的物品退给原玩家，只退一次。 |
+| `contactHooksAreInstalled` | 当前 Contact 版本中每个注入点都已生效，没有功能被停用。 |
+| `postboxSendsNpcMailAndSuggestsNpcs` | 用 Contact 自己的寄出按钮投递 NPC 邮件。未知名字不进入其队列，补全的顺序、数量和隐藏名字正确。 |
+| `rejectedClaimPostcardsExplainThemselves` | 领奖明信片寄错或失效时给出原因，失效后变为普通明信片。 |
+| `contactChangesOnlyDisableTheAffectedFeature` | 模拟 Contact 方法变化，只停用对应功能，未送达邮件保留，不写入没有账号的收件人。 |
+| `changedCardsStillDeliverTheirContents` | 模拟明信片和红包接口变化，奖励仍送达正文和物品。 |
+| `fillAmountsFollowRealStackLimits` | 按物品和格子的上限（1、16、64）计算数量，不混装无法合并的物品。 |
+| `bindingCardsAreLimitedAndKeptInCreative` | 已有卡或冷却中不再发放，创造模式不消耗。 |
+| `bulkDeliveriesAnnounceOncePerTick` | 同一刻投递给一队的多个包裹只提示一次。 |
+| `typedLineBreaksAndLongLettersStillWork` | 手写换行标记可匹配红包任务，过长的自选奖励正文按明信片上限截断。 |
+| `scriptEditsAreSavedAndSyncedOncePerTick` | 同一刻的多次脚本修改只保存和同步一次，同步后保留编辑权限。 |
+| `teamTextsSyncOnceAndSurviveScriptErrors` | 动态文案每次刷新只发一个包，占位符出错只影响所在任务。 |
+| `mutexIgnoresDeletedQuests` | 互斥规则忽略已删除的任务。 |
+| `scriptsCannotCreateUnusableMail` | 脚本拒绝无效数量，无效样式改用默认明信片。 |
+| `failedQuestSyncReleasesLock` | 任务同步中途失败时释放锁，集成服务端不会卡死。 |
+| `interruptedProgressDoesNotSilenceStateEvents` | 进度变更中途出错后，后续任务状态事件照常触发。 |
+| `client.autofill.lifecycle.red_packet_limit_pearls` | 任务需要 40 个末影珍珠时，本封填 16 个后停止，并提示还差 24 个。 |
+| `client.autofill.lifecycle.red_packet_limit_single` | 不可堆叠物品每封填 1 个后停止。 |
+| `client.autofill.lifecycle.red_packet_limit_ordinary` | 普通物品从两组 40 个中凑满一封 64 个，不出现提示。 |
+| `client.autofill.lifecycle.red_packet_limit_mixed` | 两种都符合但无法合并的物品不混装，停止并提示缺少的数量。 |
+| `client.autofill.lifecycle.parcel_limit_pearls` | 单格包裹填 16 个末影珍珠后停止，并提示还差 24 个。 |
+
 ## 2.2.1 个人邮箱转绑回归（#9）
 
 | 必跑用例 | 固定断言 |
