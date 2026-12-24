@@ -10,8 +10,8 @@ import com.creeperyang.contactquests.network.OpenQuestMessage
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
+import com.creeperyang.contactquests.utils.PostcardUtils
 import com.creeperyang.contactquests.utils.RedPacketUtils
-import com.flechazo.contact.common.item.PostcardItem
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import net.minecraft.nbt.ListTag
@@ -49,16 +49,7 @@ internal object KubeJSMailHelper {
     ): ItemStack {
         val styleId = style?.takeIf { it.isNotEmpty() }?.let(ResourceLocation::tryParse) ?: ResourceLocation("contact", "default")
 
-        var postcardStack = PostcardItem.getPostcard(styleId, isEnder)
-
-        if (text.isNotEmpty()) {
-            val processedText = text.replace("\\n", "\n")
-            postcardStack = PostcardItem.setText(postcardStack, processedText)
-        }
-
-        if (sender.isNotEmpty()) {
-            postcardStack.orCreateTag.putString("Sender", sender)
-        }
+        val postcardStack = PostcardUtils.create(styleId, isEnder, text.replace("\\n", "\n"), sender)
 
         if (unlockTags.isNotEmpty()) {
             val tagList = ListTag()

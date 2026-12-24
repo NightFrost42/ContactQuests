@@ -3,8 +3,8 @@ package com.creeperyang.contactquests.client.gui
 import com.creeperyang.contactquests.client.util.PostcardAutoFiller
 import com.creeperyang.contactquests.data.ChoiceRewardSavedData
 import com.creeperyang.contactquests.quest.task.PostcardTask
+import com.creeperyang.contactquests.utils.PostcardUtils
 import com.flechazo.contact.client.gui.hud.TexturePos
-import com.flechazo.contact.data.PostcardDataManager
 import com.flechazo.contact.data.PostcardStyle
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.ftb.mods.ftblibrary.ui.Panel
@@ -26,18 +26,12 @@ import com.flechazo.contact.helper.GuiHelper as ContactGuiHelper
 class ValidPostcardItemsScreen(task: PostcardTask) :
     BaseValidTaskScreen<PostcardTask>(task, "contactquest.task.ftbquests.postcard.valid_for", task.targetAddressee) {
 
-    private val currentStyle: PostcardStyle
-
-    init {
-        currentStyle = normalizeStyleId(task.postcardStyle)?.let { PostcardDataManager.getPostcards()[it] } ?: PostcardStyle.DEFAULT
-    }
 
     override fun createMainPanel(): Panel {
         return object : Panel(this) {
             override fun addWidgets() { /* 不需要子控件 */ }
             override fun alignWidgets() {
-                val cardWidth = currentStyle.cardWidth()
-                val cardHeight = currentStyle.cardHeight()
+                val (cardWidth, cardHeight) = PostcardUtils.readStyle(task.postcardStyle, 200 to 133) { it.cardWidth() to it.cardHeight() }
 
                 setSize(cardWidth + 20, cardHeight + 20)
 
@@ -59,37 +53,35 @@ class ValidPostcardItemsScreen(task: PostcardTask) :
                 RenderSystem.setShader(GameRenderer::getPositionTexShader)
                 RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F)
 
-                val cardX = x + (w - currentStyle.cardWidth()) / 2
-                val cardY = y + (h - currentStyle.cardHeight()) / 2
-
-                ContactGuiHelper.drawLayerBySize(
-                    graphics, currentStyle.getCardTexture(), cardX, cardY,
-                    TexturePos(0, 0, currentStyle.cardWidth(), currentStyle.cardHeight()),
-                    currentStyle.cardWidth(), currentStyle.cardHeight()
-                )
-
-                if (task.postcardText.isNotEmpty()) {
-                    val font = Minecraft.getInstance().font
-                    val textX = cardX + currentStyle.textPosX()
-                    val textY = cardY + currentStyle.textPosY()
-                    val textW = currentStyle.textWidth()
-                    val textColor = currentStyle.textColor()
-
-                    val player = Minecraft.getInstance().player
-                    val teamData = ClientQuestFile.INSTANCE.selfTeamData
-                    val textToDraw = task.getResolvedText(teamData, player)
-                    val textH = currentStyle.textHeight()
-                    graphics.enableScissor(textX, textY, textX + textW, textY + textH)
-                    try {
-                        font.split(Component.literal(textToDraw), textW)
-                            .take(textH / 12).forEachIndexed { index, line ->
-                                graphics.drawString(font, line, textX, textY + index * 12, textColor, false)
-                            }
-                    } finally {
-                        graphics.disableScissor()
-                    }
-                }
+                PostcardUtils.readStyle(task.postcardStyle, Unit) { drawCard(graphics, it, x, y, w, h) }
             }
+        }
+    }
+
+    private fun drawCard(graphics: GuiGraphics, card: PostcardStyle, x: Int, y: Int, w: Int, h: Int) {
+        val cardX = x + (w - card.cardWidth()) / 2
+        val cardY = y + (h - card.cardHeight()) / 2
+
+        ContactGuiHelper.drawLayerBySize(
+            graphics, card.getCardTexture(), cardX, cardY,
+            TexturePos(0, 0, card.cardWidth(), card.cardHeight()),
+            card.cardWidth(), card.cardHeight()
+        )
+        if (task.postcardText.isEmpty()) return
+
+        val font = Minecraft.getInstance().font
+        val textX = cardX + card.textPosX()
+        val textY = cardY + card.textPosY()
+        val textW = card.textWidth()
+        val textH = card.textHeight()
+        val textToDraw = task.getResolvedText(ClientQuestFile.INSTANCE.selfTeamData, Minecraft.getInstance().player)
+        graphics.enableScissor(textX, textY, textX + textW, textY + textH)
+        try {
+            font.split(Component.literal(textToDraw), textW).take(textH / 12).forEachIndexed { index, line ->
+                graphics.drawString(font, line, textX, textY + index * 12, card.textColor(), false)
+            }
+        } finally {
+            graphics.disableScissor()
         }
     }
 
@@ -114,8 +106,10 @@ class ValidPostcardItemsScreen(task: PostcardTask) :
             list.add(Component.translatable("contactquest.gui.fill_postcard").withStyle(ChatFormatting.GRAY))
             val mc = Minecraft.getInstance()
             val text = task.getResolvedText(ClientQuestFile.INSTANCE.selfTeamData, mc.player)
-            if (text.length >= 1024 || mc.font.wordWrapHeight(text, currentStyle.textWidth()) >
-                currentStyle.textHeight() * mc.font.lineHeight / 12) {
+            val tooTall = PostcardUtils.readStyle(task.postcardStyle, false) {
+                mc.font.wordWrapHeight(text, it.textWidth()) > it.textHeight() * mc.font.lineHeight / 12
+            }
+            if (text.length >= 1024 || tooTall) {
                 list.add(Component.translatable("contactquests.postcard.text_too_long").withStyle(ChatFormatting.RED))
             }
         } else {

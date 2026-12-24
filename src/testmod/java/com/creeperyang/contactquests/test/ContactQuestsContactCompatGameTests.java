@@ -8,11 +8,16 @@ import com.creeperyang.contactquests.data.ChoiceRewardSavedData;
 import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.data.RewardDistributionManager;
 import com.creeperyang.contactquests.mailbox.PostboxRouting;
+import com.creeperyang.contactquests.quest.reward.PostcardReward;
+import com.creeperyang.contactquests.quest.reward.RedPacketReward;
+import com.creeperyang.contactquests.quest.task.PostcardTask;
+import com.creeperyang.contactquests.utils.PostcardUtils;
 import com.flechazo.contact.common.item.PostcardItem;
 import com.flechazo.contact.common.screenhandler.PostboxScreenHandler;
 import com.flechazo.contact.helper.NetworkHelper;
 import com.flechazo.contact.platform.PlatformHelper;
 import com.google.gson.JsonParser;
+import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -25,6 +30,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import net.minecraft.network.chat.Component;
 
 import static com.creeperyang.contactquests.test.ContactQuestsLlmSettingsGameTests.listener;
 import static com.creeperyang.contactquests.test.ContactQuestsReliabilityGameTests.pending;
@@ -162,6 +168,38 @@ public final class ContactQuestsContactCompatGameTests {
         } finally {
             player.containerMenu = player.inventoryMenu;
             npcs.removeNpcData(npc);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void changedCardsStillDeliverTheirContents(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel().getServer().overworld();
+        var player = listener(level);
+        var team = FTBTeamsAPI.api().getManager().getTeamForPlayerID(player.getUUID()).orElseThrow().getId();
+        var quest = ContactQuestsBoundaryTests.quest(level, "cards" + UUID.randomUUID());
+        var letter = new PostcardReward(ServerQuestFile.INSTANCE.newID(), quest);
+        letter.setPostcardText("Line one\\nLine two");
+        letter.setTargetAddressee("CQCards");
+        var packet = new RedPacketReward(ServerQuestFile.INSTANCE.newID(), quest);
+        packet.setItem(new ItemStack(Items.DIAMOND));
+        packet.setCount(3);
+        packet.setTargetAddressee("CQCards");
+        disabled().put(Feature.CARDS, "expected test change");
+        try {
+            var paper = PostcardUtils.create(PostcardUtils.INSTANCE.getDEFAULT_STYLE_ID(), false, "Line one\nLine two", "CQCards");
+            helper.assertTrue(paper.is(Items.PAPER) && paper.getOrCreateTagElement("display").getList("Lore", 8).stream()
+                    .map(line -> Component.Serializer.fromJson(line.getAsString()).getString()).toList()
+                    .equals(List.of("Line one", "Line two")), "The letter text was lost: " + paper.getTag());
+            letter.claim(player, false);
+            packet.claim(player, false);
+            RewardDistributionManager.INSTANCE.flush(level);
+            helper.assertTrue(pending(level, player.getUUID(), team, Items.PAPER) == 1 && pending(level, player.getUUID(), team, Items.DIAMOND) == 3,
+                    "Rewards were lost when Contact could not make a card or red packet");
+            helper.assertTrue(PostcardUtils.INSTANCE.styleIds().equals(List.of(""))
+                    && !new PostcardTask(ServerQuestFile.INSTANCE.newID(), quest).getValidDisplayItems().isEmpty(), "Quest screens depend on Contact's card data");
+        } finally {
+            disabled().remove(Feature.CARDS);
         }
         helper.succeed();
     }

@@ -208,5 +208,6 @@
   "contactquests.autofill.copy_text": "[Click to copy the text]",
   "contactquests.autofill.copy_text.hint": "Copy it, then paste it onto the postcard",
   "contactquests.binder.already_owned": "You already have a binding card in your inventory.",
-  "contactquests.binder.cooldown": "You just took a binding card. Please try again in a few seconds."
+  "contactquests.binder.cooldown": "You just took a binding card. Please try again in a few seconds.",
+  "contactquests.compat.feature.cards": "postcards and red packets"
 }

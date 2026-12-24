@@ -208,5 +208,6 @@
   "contactquests.autofill.copy_text": "[点击复制正文]",
   "contactquests.autofill.copy_text.hint": "复制后粘贴到明信片上即可",
   "contactquests.binder.already_owned": "你的背包里已经有绑定卡了。",
-  "contactquests.binder.cooldown": "刚领取过绑定卡，请稍后再试。"
+  "contactquests.binder.cooldown": "刚领取过绑定卡，请稍后再试。",
+  "contactquests.compat.feature.cards": "明信片与红包"
 }

@@ -5873,6 +5873,16 @@
       ]
     },
     {
+      "id": "gametest.changedCardsStillDeliverTheirContents",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Postcard and red packet rewards still deliver their text and items when Contact changes its card API",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

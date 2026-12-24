@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.quest.reward
 
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.TagConfig
 import com.creeperyang.contactquests.data.CollectionSavedData
 import com.creeperyang.contactquests.data.RewardDistributionManager
@@ -70,6 +71,8 @@ abstract class ParcelRewardBase(id: Long, quest: Quest) : Reward(id, quest) {
             CollectionSavedData.get(player.server.overworld()).returnReward(player, targetAddressee, isEnder)
         } catch (exception: Exception) {
             ContactQuests.error("Failed to return stored items for %s: %s", targetAddressee, exception)
+        } catch (changed: LinkageError) {
+            ContactCompat.disable(ContactCompat.Feature.REPLIES, changed)
         }
     }
 

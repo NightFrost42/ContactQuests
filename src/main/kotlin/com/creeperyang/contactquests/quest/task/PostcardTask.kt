@@ -4,8 +4,8 @@ import com.creeperyang.contactquests.client.gui.PostcardStyleIcon
 import com.creeperyang.contactquests.client.gui.ValidPostcardItemsScreen
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.utils.ContactMailNbt
+import com.creeperyang.contactquests.utils.PostcardUtils
 import com.flechazo.contact.common.item.PostcardItem
-import com.flechazo.contact.data.PostcardDataManager
 import dev.ftb.mods.ftblibrary.config.ConfigCallback
 import dev.ftb.mods.ftblibrary.config.ConfigGroup
 import dev.ftb.mods.ftblibrary.config.ConfigValue
@@ -128,18 +128,16 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
 
     override fun getValidDisplayItems(): MutableList<ItemStack> {
         val styleId = displayStyleId()
-        return mutableListOf(PostcardItem.getPostcard(styleId, false), PostcardItem.getPostcard(styleId, true))
+        return mutableListOf(PostcardUtils.create(styleId, false), PostcardUtils.create(styleId, true))
     }
 
     @OnlyIn(Dist.CLIENT)
-    override fun getAltIcon(): Icon = ItemIcon.getItemIcon(PostcardItem.getPostcard(displayStyleId(), false))
+    override fun getAltIcon(): Icon = ItemIcon.getItemIcon(PostcardUtils.create(displayStyleId(), false))
 
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
 
-        val allStyles = PostcardDataManager.getPostcards().keys.map { it.toString() }.sorted().toMutableList()
-        if (!allStyles.contains("")) allStyles.add(0, "")
 
         fun getStyleDisplayName(id: String?): Component {
             if (id.isNullOrEmpty()) {
@@ -178,7 +176,7 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
                     }
 
                     override fun addButtons(panel: Panel) {
-                        for (styleId in allStyles) {
+                        for (styleId in PostcardUtils.styleIds()) {
                             val btnName = getStyleDisplayName(styleId)
 
                             panel.add(object : SimpleTextButton(panel, btnName, PostcardStyleIcon(styleId)) {

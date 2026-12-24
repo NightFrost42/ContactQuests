@@ -4,8 +4,8 @@ import com.creeperyang.contactquests.config.ErrorSolveData
 import com.creeperyang.contactquests.config.MessageData
 import com.creeperyang.contactquests.config.StyleType
 import com.creeperyang.contactquests.utils.ContactMailNbt
+import com.creeperyang.contactquests.utils.PostcardUtils
 import com.flechazo.contact.common.item.PostcardItem
-import com.flechazo.contact.data.PostcardDataManager
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
@@ -92,27 +92,13 @@ internal object CollectionReplyComposer {
         val styleType = npcData.styleType
         val isEnder = npcData.isAllEnder || messageData.isEnder
         val styleId = when (styleType) {
-            StyleType.RANDOM -> {
-                val allStyles = PostcardDataManager.getPostcards().keys.map { it.toString() }.sorted()
-                if (allStyles.isNotEmpty()) allStyles[Random.nextInt(allStyles.size)] else "contact:stripes"
-            }
+            StyleType.RANDOM -> PostcardUtils.styleIds().filter { it.isNotEmpty() }.randomOrNull() ?: "contact:stripes"
             StyleType.SAME -> incomingStyle?.takeIf { it.isNotBlank() } ?: npcData.style
             StyleType.SPECIFIC -> messageData.style
         }
-        val style = if (styleId.isNotBlank()) ResourceLocation.tryParse(styleId.trim())?.takeIf { it.path.isNotEmpty() } else null
-        var postcard = if (style != null) {
-            PostcardItem.getPostcard(style, isEnder)
-        } else {
-            PostcardItem.getPostcard(ResourceLocation("contact", "default"), isEnder)
-        }
-
-        val message = messageData.text.replace("\\n", "\n")
-        if (messageData.text.isNotEmpty()) {
-            postcard = ContactMailNbt.setText(postcard, message)
-        }
-
-        ContactMailNbt.setSender(postcard, name)
-        return postcard
+        val style = styleId.trim().takeIf { it.isNotEmpty() }?.let(ResourceLocation::tryParse)?.takeIf { it.path.isNotEmpty() }
+            ?: ResourceLocation("contact", "default")
+        return PostcardUtils.create(style, isEnder, messageData.text.replace("\\n", "\n"), name)
     }
 
     private fun selectValidMessage(
