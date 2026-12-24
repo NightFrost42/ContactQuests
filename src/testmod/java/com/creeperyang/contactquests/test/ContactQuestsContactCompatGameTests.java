@@ -1,8 +1,9 @@
 package com.creeperyang.contactquests.test;
 
+import com.creeperyang.contactquests.compat.OptionalMixinPlugin;
 import com.creeperyang.contactquests.compat.contact.ContactCompat;
 import com.creeperyang.contactquests.compat.contact.ContactCompat.Feature;
-import com.creeperyang.contactquests.compat.contact.ContactMixinPlugin;
+import com.creeperyang.contactquests.compat.ftb.FtbCompat;
 import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData;
 import com.creeperyang.contactquests.data.ChoiceRewardSavedData;
 import com.creeperyang.contactquests.data.RewardDeliverySavedData;
@@ -41,11 +42,17 @@ import static com.creeperyang.contactquests.test.ContactQuestsReliabilityGameTes
 public final class ContactQuestsContactCompatGameTests {
     private ContactQuestsContactCompatGameTests() {}
 
-    @SuppressWarnings("unchecked")
-    private static Map<Feature, String> disabled() throws Exception {
-        var field = ContactCompat.class.getDeclaredField("disabled");
-        field.setAccessible(true);
-        return (Map<Feature, String>) field.get(null);
+    private static Map<Feature, String> disabled() { return ContactCompat.INSTANCE.getGuard().getDisabled(); }
+
+    private static List<String> notInstalled(String config) throws Exception {
+        var missing = new ArrayList<String>();
+        try (var reader = new InputStreamReader(Objects.requireNonNull(
+                ContactCompat.class.getResourceAsStream(config)), StandardCharsets.UTF_8)) {
+            for (var name : JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("mixins")) {
+                if (!OptionalMixinPlugin.isActive(name.getAsString())) missing.add(name.getAsString());
+            }
+        }
+        return missing;
     }
 
     private static ItemStack postcard(String text) {
@@ -54,16 +61,16 @@ public final class ContactQuestsContactCompatGameTests {
 
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void contactHooksAreInstalled(GameTestHelper helper) throws Exception {
-        var active = ContactMixinPlugin.class.getDeclaredMethod("isActive", String.class);
-        active.setAccessible(true);
-        var missing = new ArrayList<String>();
-        try (var reader = new InputStreamReader(Objects.requireNonNull(
-                ContactCompat.class.getResourceAsStream("/contactquests.contact.mixins.json")), StandardCharsets.UTF_8)) {
-            for (var name : JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("mixins")) {
-                if (!(boolean) active.invoke(null, name.getAsString())) missing.add(name.getAsString());
-            }
-        }
+        var missing = notInstalled("/contactquests.contact.mixins.json");
         helper.assertTrue(missing.isEmpty() && disabled().isEmpty(), "Contact hooks are not installed: " + missing + ", disabled: " + disabled());
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void ftbQuestsHooksAreInstalled(GameTestHelper helper) throws Exception {
+        var missing = notInstalled("/contactquests.ftb.mixins.json");
+        var disabled = FtbCompat.INSTANCE.getGuard().getDisabled();
+        helper.assertTrue(missing.isEmpty() && disabled.isEmpty(), "FTB Quests hooks are not installed: " + missing + ", disabled: " + disabled);
         helper.succeed();
     }
 

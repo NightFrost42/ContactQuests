@@ -2,7 +2,7 @@
   "required": false,
   "minVersion": "0.8",
   "package": "com.creeperyang.contactquests.mixin",
-  "plugin": "com.creeperyang.contactquests.compat.contact.ContactMixinPlugin",
+  "plugin": "com.creeperyang.contactquests.compat.OptionalMixinPlugin",
   "refmap": "contactquests.refmap.json",
   "compatibilityLevel": "JAVA_17",
   "mixins": [

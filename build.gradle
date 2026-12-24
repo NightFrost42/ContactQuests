@@ -118,6 +118,7 @@ mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
     config "${mod_id}.contact.mixins.json"
+    config "${mod_id}.ftb.mixins.json"
 
     debug.verbose = true
     debug.export = true
@@ -286,7 +287,7 @@ jar {
                 "Implementation-Version"  : project.jar.archiveVersion,
                 "Implementation-Vendor"   : mod_authors,
                 "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
-                "MixinConfigs"            : "${mod_id}.mixins.json,${mod_id}.contact.mixins.json"
+                "MixinConfigs"            : "${mod_id}.mixins.json,${mod_id}.contact.mixins.json,${mod_id}.ftb.mixins.json"
         ])
     }
 }

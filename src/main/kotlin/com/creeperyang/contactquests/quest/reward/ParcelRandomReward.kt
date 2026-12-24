@@ -1,6 +1,5 @@
 package com.creeperyang.contactquests.quest.reward
 
-import com.creeperyang.contactquests.mixin.ItemRewardAccessor
 import dev.ftb.mods.ftblibrary.config.ConfigGroup
 import dev.ftb.mods.ftblibrary.icon.Icon
 import dev.ftb.mods.ftblibrary.icon.Icons
@@ -50,10 +49,10 @@ open class ParcelRandomReward(id: Long, quest: Quest) : ParcelRewardBase(id, que
     protected fun handleReward(player: ServerPlayer, reward: Reward, notify: Boolean): Boolean {
         return if (reward is ItemReward) {
             val stack = reward.item.copy()
-            if ((reward as ItemRewardAccessor).`contactQuests$isOnlyOne`() && player.inventory.contains(stack)) return false
+            val settings = ItemRewardSettings(reward)
+            if (settings.onlyOne && player.inventory.contains(stack)) return false
 
-            val rBonus = (reward as ItemRewardAccessor).`contactQuests$getRandomBonus`()
-            val bonus = player.level().random.nextInt(rBonus + 1)
+            val bonus = player.level().random.nextInt(settings.randomBonus + 1)
 
             stack.count = calculateMultipliedCount(reward.count + bonus, player)
 

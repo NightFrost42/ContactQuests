@@ -3,6 +3,7 @@ package com.creeperyang.contactquests.quest
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin
 import com.creeperyang.contactquests.data.DataManager
+import com.creeperyang.contactquests.mixin.QuestFileAccessor
 import dev.ftb.mods.ftbquests.integration.PermissionsHelper
 import dev.ftb.mods.ftbquests.net.SyncEditorPermissionMessage
 import dev.ftb.mods.ftbquests.net.SyncQuestsMessage
@@ -20,7 +21,7 @@ object QuestGraphSync {
 
     /** 增删了任务对象，需要重建 ID 表、收件人索引与进度缓存。 */
     fun graphChanged(changed: ServerQuestFile) {
-        changed.refreshIDMap()
+        ((changed as Any) as QuestFileAccessor).`contactQuests$refreshIdMap`()
         changed.clearCachedData()
         changed.clearCachedProgress()
         changed.markDirty()

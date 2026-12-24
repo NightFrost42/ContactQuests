@@ -4,6 +4,7 @@ import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin
 import com.creeperyang.contactquests.bridge.IQuestExtension
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.compat.contact.ContactCompat
+import com.creeperyang.contactquests.compat.ftb.FtbCompat
 import com.creeperyang.contactquests.utils.QuestObjectText
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
@@ -114,7 +115,8 @@ object EventHandler {
         val player = event.entity
         if (player is ServerPlayer) {
             syncTeam(player)
-            ContactCompat.notifyAdmin(player)
+            ContactCompat.guard.notifyAdmin(player)
+            FtbCompat.guard.notifyAdmin(player)
         }
         if (player is ServerPlayer && ServerQuestFile.INSTANCE != null && ModList.get().isLoaded("kubejs")) {
             ContactKubeJSPlugin.updatePlayerTaskCache(player)

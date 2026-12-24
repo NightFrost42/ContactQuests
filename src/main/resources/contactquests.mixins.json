@@ -5,22 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "contactquests.refmap.json",
   "mixins": [
-    "InlineTableMetadataMixin",
-    "NativeInlineRewardMixin",
-    "ItemRewardAccessor",
-    "QuestFileAccessor",
     "QuestMixin",
-    "QuestProgressMutationMixin",
-    "QuestSyncMixin",
-    "ServerQuestFileMixin",
     "TeamDataMixin"
-  ],
-  "client": [
-    "GuiProvidersMixin",
-    "MailRewardPresentationMixin",
-    "OtherButtonsPanelTopMixin",
-    "RewardButtonMixin",
-    "TaskButtonMixin"
   ],
   "injectors": {
     "defaultRequire": 1

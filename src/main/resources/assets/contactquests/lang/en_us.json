@@ -142,7 +142,7 @@
   "contactquests.choice.expired": "The choice on this claim postcard is no longer valid. It is an ordinary postcard again. To claim a reward, choose it in the quest book first.",
   "contactquests.choice.wrong_recipient": "This is a claim postcard. Send it to %s.",
   "contactquests.choice.needs_card": "%s only accepts claim postcards. Choose a reward in the quest book first.",
-  "contactquests.compat.unavailable": "Contact %s changed parts that ContactQuests relies on. These features are off: %s. Everything else works, and mail and saves are safe. Please update ContactQuests.",
+  "contactquests.compat.unavailable": "%s changed parts that ContactQuests relies on. These features are off: %s. Everything else still works and no mail or save data is lost. Please update ContactQuests.",
   "contactquests.compat.feature.sending": "mail to NPCs",
   "contactquests.compat.feature.recipients": "recipient suggestions",
   "contactquests.compat.feature.mailbox": "team mailbox binding",
@@ -209,5 +209,17 @@
   "contactquests.autofill.copy_text.hint": "Copy it, then paste it onto the postcard",
   "contactquests.binder.already_owned": "You already have a binding card in your inventory.",
   "contactquests.binder.cooldown": "You just took a binding card. Please try again in a few seconds.",
-  "contactquests.compat.feature.cards": "postcards and red packets"
+  "contactquests.compat.feature.cards": "postcards and red packets",
+  "contactquests.compat.feature.editor": "mail settings in the quest editor",
+  "contactquests.compat.feature.quest_book": "quest book buttons and icons",
+  "contactquests.compat.feature.sealed": "hidden reward contents",
+  "contactquests.compat.feature.rules": "tag and mutual-exclusion locks",
+  "contactquests.compat.feature.quest_text": "per-save quest text",
+  "contactquests.compat.feature.quest_events": "quest state script events",
+  "contactquests.compat.feature.script_quests": "editing quests from scripts",
+  "contactquests.compat.feature.saved_edits": "per-save quest edits",
+  "contactquests.compat.feature.team_tags": "keeping tags when changing teams",
+  "contactquests.compat.feature.inline_tables": "titles of embedded reward tables",
+  "contactquests.compat.feature.quest_numbers": "large dependency counts and repeat cooldowns",
+  "contactquests.compat.feature.local_sync": "singleplayer sync protection"
 }

@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.quest
 
+import com.creeperyang.contactquests.compat.ftb.FtbCompat
 import com.creeperyang.contactquests.compat.kubejs.QuestOverrideSavedData
 import dev.ftb.mods.ftbquests.quest.*
 import dev.ftb.mods.ftbquests.quest.reward.Reward
@@ -21,6 +22,13 @@ object QuestGraphService {
             "Quest graph edits must run on the owning server thread"
         }
         return file
+    }
+
+    private fun editable(level: ServerLevel): ServerQuestFile {
+        check(FtbCompat.isAvailable(FtbCompat.Feature.SCRIPT_QUESTS)) {
+            "Scripts cannot edit quests because FTB Quests has changed; update ContactQuests"
+        }
+        return file(level)
     }
 
     private fun requireTask(id: Long, quest: Quest, type: String): Task =
@@ -51,7 +59,7 @@ object QuestGraphService {
         title: String,
         options: Map<String, Any?> = emptyMap()
     ): Chapter {
-        val file = file(level)
+        val file = editable(level)
         val id = stableId("chapter", key)
         val existing = file.getBase(id)
         require(existing == null || existing is Chapter) { "ID belongs to another object type" }
@@ -79,7 +87,7 @@ object QuestGraphService {
         title: String,
         options: Map<String, Any?> = emptyMap()
     ): Quest {
-        val file = file(level)
+        val file = editable(level)
         val chapter = file.getChapter(resolve(chapterId)) ?: error("Chapter does not exist")
         val id = stableId("quest", key)
         val existing = file.getBase(id)
@@ -128,7 +136,7 @@ object QuestGraphService {
         rewards: List<Map<String, Any?>>,
         checkRewards: (List<Reward>) -> Unit
     ): Quest {
-        val file = file(level)
+        val file = editable(level)
         val chapter = file.getChapter(resolve(chapterId)) ?: error("Chapter does not exist")
         require(tasks.size <= 128 && rewards.size <= 128) { "Too many quest children" }
         val id = stableId("quest", key)
@@ -204,7 +212,7 @@ object QuestGraphService {
 
     /** 未提供的字段保持原值；传入空列表表示清空；传入 `DEFAULT` 恢复继承原生章设置。 */
     fun updateQuest(level: ServerLevel, id: String, options: Map<String, Any?>): Boolean {
-        val file = file(level)
+        val file = editable(level)
         val quest = file.getQuest(resolve(id)) ?: return false
         if (options.isEmpty()) return false
         val prepared = QuestGraphSettings.quest(level, quest, options, ::resolve)
@@ -231,7 +239,7 @@ object QuestGraphService {
     }
 
     fun updateChapter(level: ServerLevel, id: String, options: Map<String, Any?>): Boolean {
-        val file = file(level)
+        val file = editable(level)
         val chapter = file.getChapter(resolve(id)) ?: return false
         if (options.isEmpty()) return false
         val prepared = QuestGraphSettings.chapter(level, chapter, options, ::resolve)
@@ -242,7 +250,7 @@ object QuestGraphService {
     }
 
     fun addTask(level: ServerLevel, questId: String, key: String, type: String, data: CompoundTag): Task {
-        val file = file(level)
+        val file = editable(level)
         val quest = file.getQuest(resolve(questId)) ?: error("Quest does not exist")
         val id = stableId("task", key)
         val existing = file.getBase(id)
@@ -268,7 +276,7 @@ object QuestGraphService {
     }
 
     fun addReward(level: ServerLevel, questId: String, key: String, type: String, data: CompoundTag): Reward {
-        val file = file(level)
+        val file = editable(level)
         val quest = file.getQuest(resolve(questId)) ?: error("Quest does not exist")
         val id = stableId("reward", key)
         val existing = file.getBase(id)
@@ -294,7 +302,8 @@ object QuestGraphService {
     }
 
     fun updateTask(level: ServerLevel, id: String, data: CompoundTag): Boolean {
-        val task = getTask(level, id) ?: return false
+        val file = editable(level)
+        val task = file.getTask(resolve(id)) ?: return false
         if (data.isEmpty) return false
         val input = QuestObjectSettings.prepare(level, task, data)
         val merged = QuestObjectSettings.merge(level, task, input)
@@ -306,12 +315,13 @@ object QuestGraphService {
         task.readData(merged)
         clearFieldOverrides(level, task.id, data, true)
         QuestObjectSettings.text(level, task, input)
-        persist(file(level))
+        persist(file)
         return true
     }
 
     fun updateReward(level: ServerLevel, id: String, data: CompoundTag): Boolean {
-        val reward = getReward(level, id) ?: return false
+        val file = editable(level)
+        val reward = file.getReward(resolve(id)) ?: return false
         if (data.isEmpty) return false
         val input = QuestObjectSettings.prepare(level, reward, data)
         val merged = QuestObjectSettings.merge(level, reward, input)
@@ -323,12 +333,12 @@ object QuestGraphService {
         reward.readData(merged)
         clearFieldOverrides(level, reward.id, data, false)
         QuestObjectSettings.text(level, reward, input)
-        persist(file(level))
+        persist(file)
         return true
     }
 
     fun moveQuest(level: ServerLevel, id: String, chapterId: String): Boolean {
-        val file = file(level)
+        val file = editable(level)
         val quest = file.getQuest(resolve(id)) ?: return false
         val chapter = file.getChapter(resolve(chapterId)) ?: error("Chapter does not exist")
         if (quest.chapter === chapter) return false
@@ -343,7 +353,7 @@ object QuestGraphService {
     fun deleteReward(level: ServerLevel, id: String): Boolean = delete(level, id, QuestObjectType.REWARD)
 
     private fun delete(level: ServerLevel, id: String, expected: QuestObjectType): Boolean {
-        val file = file(level)
+        val file = editable(level)
         val obj = file.getBase(resolve(id)) ?: return false
         require(obj.objectType == expected) { "ID is not a $expected" }
         val removed = mutableMapOf<Long, QuestObjectBase>()

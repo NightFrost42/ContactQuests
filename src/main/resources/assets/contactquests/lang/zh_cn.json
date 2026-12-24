@@ -142,7 +142,7 @@
   "contactquests.choice.expired": "这张领奖明信片对应的选择已失效，标记已去除，可当普通明信片使用。如需领奖，请在任务书中重新选择。",
   "contactquests.choice.wrong_recipient": "这是领奖明信片，请寄给 %s。",
   "contactquests.choice.needs_card": "%s 只接收领奖明信片，请先在任务书中选择奖励。",
-  "contactquests.compat.unavailable": "Contact %s 改动了 ContactQuests 依赖的部分，以下功能已停用：%s。其余功能照常，邮件和存档不受影响，请更新 ContactQuests。",
+  "contactquests.compat.unavailable": "%s 改动了 ContactQuests 依赖的部分，以下功能已停用：%s。其余功能照常，邮件和存档不受影响，请更新 ContactQuests。",
   "contactquests.compat.feature.sending": "寄信给 NPC",
   "contactquests.compat.feature.recipients": "收件人补全",
   "contactquests.compat.feature.mailbox": "队伍邮箱绑定",
@@ -209,5 +209,17 @@
   "contactquests.autofill.copy_text.hint": "复制后粘贴到明信片上即可",
   "contactquests.binder.already_owned": "你的背包里已经有绑定卡了。",
   "contactquests.binder.cooldown": "刚领取过绑定卡，请稍后再试。",
-  "contactquests.compat.feature.cards": "明信片与红包"
+  "contactquests.compat.feature.cards": "明信片与红包",
+  "contactquests.compat.feature.editor": "编辑器里的邮寄设置",
+  "contactquests.compat.feature.quest_book": "任务书里的按钮与图标",
+  "contactquests.compat.feature.sealed": "隐藏奖励内容",
+  "contactquests.compat.feature.rules": "标签与互斥锁定",
+  "contactquests.compat.feature.quest_text": "按存档修改任务文字",
+  "contactquests.compat.feature.quest_events": "任务状态脚本事件",
+  "contactquests.compat.feature.script_quests": "用脚本编辑任务",
+  "contactquests.compat.feature.saved_edits": "按存档修改任务数据",
+  "contactquests.compat.feature.team_tags": "换队时保留标签",
+  "contactquests.compat.feature.inline_tables": "内嵌奖励表的标题",
+  "contactquests.compat.feature.quest_numbers": "较大的依赖数量与重复冷却",
+  "contactquests.compat.feature.local_sync": "单机同步保护"
 }

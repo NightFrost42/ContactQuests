@@ -8,12 +8,14 @@ import com.creeperyang.contactquests.quest.reward.RedPacketReward
 import com.creeperyang.contactquests.quest.task.ParcelTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
+import dev.ftb.mods.ftbquests.quest.BaseQuestFile
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.reward.ItemReward
 import dev.ftb.mods.ftbquests.quest.reward.Reward
 import dev.ftb.mods.ftbquests.quest.task.ItemTask
 import dev.ftb.mods.ftbquests.quest.task.Task
+import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 import net.minecraftforge.api.distmarker.Dist
@@ -46,6 +48,10 @@ object QuestObjectText {
         }
     }
 
+    /** 按存档覆写的文字采用哪种语言：客户端用玩家选的语言，服务端固定用中文。 */
+    @JvmStatic
+    fun locale(file: BaseQuestFile): String = if (file.isServerSide) "zh_cn" else ClientHelper.locale()
+
     private fun itemTitle(stack: ItemStack, count: Number): Component {
         val amount = count.toLong()
         return if (amount > 1L) Component.literal("${amount}x ").append(stack.hoverName)
@@ -55,5 +61,6 @@ object QuestObjectText {
     @OnlyIn(Dist.CLIENT)
     private object ClientHelper {
         fun title(obj: QuestObjectBase): Component = obj.title
+        fun locale(): String = Minecraft.getInstance().languageManager.selected
     }
 }
