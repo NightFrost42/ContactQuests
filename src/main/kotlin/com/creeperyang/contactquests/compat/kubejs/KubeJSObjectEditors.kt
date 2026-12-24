@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.compat.kubejs
 
+import com.creeperyang.contactquests.compat.ftb.FtbCompat
 import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestSync.LOGGER
 import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestTextEditors.applyQuestOverride
 import com.creeperyang.contactquests.compat.kubejs.KubeJSRewardEditors.applyRewardOverride
@@ -22,7 +23,8 @@ internal object KubeJSObjectEditors {
         val overrides = savedData.overrides
         val registryAccess = server.registryAccess()
 
-        if (overrides.isEmpty()) return
+        // 写任务文件时无法换回原值的话，覆写会混进共用的任务文件，所以整项停用；存档里的覆写原样保留。
+        if (overrides.isEmpty() || !FtbCompat.isAvailable(FtbCompat.Feature.SAVED_EDITS)) return
 
         LOGGER.info("ContactQuests: 正在从存档数据加载 ${overrides.size} 条任务覆写...")
         var count = 0
@@ -231,6 +233,9 @@ internal object KubeJSObjectEditors {
         lookup: (Long) -> T?,
         applier: (T, EditTracker) -> Unit
     ): Boolean {
+        check(saveToConfig || FtbCompat.isAvailable(FtbCompat.Feature.SAVED_EDITS)) {
+            "Per-save edits are off because FTB Quests has changed; update ContactQuests"
+        }
         val longId = resolveId(id) ?: return false
         val obj = lookup(longId) ?: return false
         val tracker = EditTracker()

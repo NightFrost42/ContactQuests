@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.mixin;
 
+import com.creeperyang.contactquests.compat.OptionalMixinPlugin;
 import com.creeperyang.contactquests.quest.InlineQuestSettings;
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
 import dev.ftb.mods.ftbquests.quest.translation.TranslationKey;
@@ -57,11 +58,15 @@ public abstract class InlineQuestTextMixin {
 
     @Inject(method = "writeNetData", at = @At("TAIL"), remap = false)
     private void writeInlineTitleNet(RegistryFriendlyByteBuf buffer, CallbackInfo ci) {
-        if (contactQuests$isInline()) buffer.writeUtf(protoTranslations.getOrDefault(TranslationKey.TITLE, ""));
+        if (contactQuests$isInline() && contactQuests$syncsTitle()) buffer.writeUtf(protoTranslations.getOrDefault(TranslationKey.TITLE, ""));
     }
 
     @Inject(method = "readNetData", at = @At("TAIL"), remap = false)
     private void readInlineTitleNet(RegistryFriendlyByteBuf buffer, CallbackInfo ci) {
-        if (contactQuests$isInline()) protoTranslations.put(TranslationKey.TITLE, buffer.readUtf());
+        if (contactQuests$isInline() && contactQuests$syncsTitle()) protoTranslations.put(TranslationKey.TITLE, buffer.readUtf());
     }
+
+    /** 写入和读取必须成对出现，只接入一半时两边都跳过，否则客户端会读错后面的数据。 */
+    @Unique
+    private static boolean contactQuests$syncsTitle() { return OptionalMixinPlugin.isActive("InlineQuestTextMixin"); }
 }

@@ -1,6 +1,6 @@
 package com.creeperyang.contactquests.llm
 
-import com.creeperyang.contactquests.mixin.ItemRewardAccessor
+import com.creeperyang.contactquests.quest.reward.ItemRewardSettings
 import com.creeperyang.contactquests.quest.reward.ParcelAllTableReward
 import com.creeperyang.contactquests.quest.reward.ParcelRandomReward
 import com.creeperyang.contactquests.quest.reward.ParcelReward
@@ -29,7 +29,7 @@ internal object NpcLlmRewardLimits {
     private fun measure(reward: Reward, limits: NpcLlmConfig.RewardLimits): Size = when (reward) {
         is ParcelReward -> item(reward.item, reward.count, reward.randomBonus, limits)
         is RedPacketReward -> item(reward.item, reward.count, reward.randomBonus, limits)
-        is ItemReward -> item(reward.item, reward.count, (reward as ItemRewardAccessor).`contactQuests$getRandomBonus`(), limits)
+        is ItemReward -> item(reward.item, reward.count, ItemRewardSettings(reward).randomBonus, limits)
         is ParcelRandomReward -> {
             val entries = reward.table?.weightedRewards.orEmpty().map { measure(it.reward, limits) }
             // “全部发放”会给出表内每一项；随机与自选只给其中一项，按最多的一项计算。

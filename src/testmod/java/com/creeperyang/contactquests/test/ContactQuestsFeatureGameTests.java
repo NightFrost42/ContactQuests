@@ -683,7 +683,7 @@ public final class ContactQuestsFeatureGameTests {
         helper.assertTrue(task.getMaxProgress() == 3000, "Amount-only update reset fluid or silently ignored quantity");
         var item = new CompoundTag(); item.putString("item", "minecraft:apple"); item.putBoolean("only_one", true);
         var reward = graph.addReward(f.level, f.quest.getCodeString(), "cqtest:features/one/" + f.quest.getCodeString().toLowerCase(), "ftbquests:item", item);
-        helper.assertTrue(((com.creeperyang.contactquests.mixin.ItemRewardAccessor) reward).contactQuests$isOnlyOne(), "Native editor only_one field was not supported at creation");
+        helper.assertTrue(new com.creeperyang.contactquests.quest.reward.ItemRewardSettings((dev.ftb.mods.ftbquests.quest.reward.ItemReward) reward).getOnlyOne(), "Native editor only_one field was not supported at creation");
         var icon = new CompoundTag(); icon.putString("icon", "minecraft:diamond"); graph.updateReward(f.level, reward.getCodeString(), icon);
         icon.put("icon", new CompoundTag()); graph.updateReward(f.level, reward.getCodeString(), icon);
         saved = new CompoundTag(); reward.writeData(saved, f.level.registryAccess());

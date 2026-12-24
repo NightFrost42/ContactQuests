@@ -9,12 +9,12 @@ import com.creeperyang.contactquests.item.TeamBindingItem;
 import com.creeperyang.contactquests.llm.NpcLlmConfig;
 import com.creeperyang.contactquests.llm.NpcLlmSavedData;
 import com.creeperyang.contactquests.llm.NpcLlmService;
-import com.creeperyang.contactquests.mixin.ItemRewardAccessor;
 import com.creeperyang.contactquests.quest.reward.*;
 import com.creeperyang.contactquests.quest.task.PostcardTask;
 import com.creeperyang.contactquests.quest.task.RedPacketTask;
 import com.creeperyang.contactquests.registry.ModItems;
 import com.creeperyang.contactquests.bridge.ITeamDataExtension;
+import com.creeperyang.contactquests.quest.reward.ItemRewardSettings;
 import com.flechazo.contact.common.block.MailboxBlock;
 import com.flechazo.contact.common.component.ContactDataComponents;
 import com.flechazo.contact.common.item.ParcelItem;
@@ -867,7 +867,7 @@ public final class ContactQuestsExtendedGameTests {
         file.addRewardTable(onlyOneTable);
 
         try {
-            helper.assertTrue(((ItemRewardAccessor) pickReward).contactQuests$isOnlyOne(), "Failed to set only_one via NBT");
+            helper.assertTrue(new ItemRewardSettings(pickReward).getOnlyOne(), "Failed to set only_one via NBT");
             BlockPos boxA = bindMailbox(helper, opUser, 2);
 
             // Prepare second unbound mailbox B

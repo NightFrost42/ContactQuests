@@ -21,7 +21,7 @@ object QuestGraphSync {
 
     /** 增删了任务对象，需要重建 ID 表、收件人索引与进度缓存。 */
     fun graphChanged(changed: ServerQuestFile) {
-        (changed as QuestFileAccessor).`contactQuests$refreshIdMap`()
+        ((changed as Any) as QuestFileAccessor).`contactQuests$refreshIdMap`()
         changed.clearCachedData()
         changed.clearCachedProgress()
         changed.markDirty()

@@ -1,0 +1,39 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.creeperyang.contactquests.mixin",
+  "plugin": "com.creeperyang.contactquests.compat.OptionalMixinPlugin",
+  "refmap": "contactquests.refmap.json",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "InlineQuestTextMixin",
+    "InlineTableMetadataMixin",
+    "InlineTranslationMixin",
+    "NativeInlineRewardMixin",
+    "QuestFileAccessor",
+    "QuestNumbersMixin",
+    "QuestProgressMutationMixin",
+    "QuestRulesMixin",
+    "QuestSyncMixin",
+    "QuestTextMixin",
+    "SavedOverrideMixin",
+    "ServerQuestFileMixin",
+    "TeamDataEventsMixin",
+    "TeamDataMergeMixin",
+    "TeamDataRulesMixin"
+  ],
+  "client": [
+    "GuiProvidersMixin",
+    "MailRewardPresentationMixin",
+    "OtherButtonsPanelTopMixin",
+    "QuestEditorMixin",
+    "RewardButtonMixin",
+    "TaskButtonMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

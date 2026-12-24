@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.data
 
+import com.creeperyang.contactquests.compat.OptionalMixinPlugin
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.quest.reward.ParcelRewardBase
@@ -38,6 +39,7 @@ object DataManager {
 
     var questRevision: Long = 0
         private set
+    private var nextRebuild = 0
 
     @JvmStatic
     fun invalidateTargets() {
@@ -53,7 +55,11 @@ object DataManager {
     private val postcardStrategy = TaskMailAllocator.TaskStrategy(postcardReceiver, postcardTasks)
 
     fun ensureTargetsFresh() {
-        if (targetsDirty && ServerQuestFile.INSTANCE != null) init()
+        val file = ServerQuestFile.INSTANCE ?: return
+        // FTB Quests 更新后收不到改动通知时，改为最多每 5 秒重建一次。
+        if (!targetsDirty && (OptionalMixinPlugin.isActive("ServerQuestFileMixin") || file.server.tickCount < nextRebuild)) return
+        nextRebuild = file.server.tickCount + 100
+        init()
     }
 
     fun init() {

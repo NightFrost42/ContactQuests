@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.bridge;
 
+import dev.ftb.mods.ftbquests.quest.Quest;
 import java.util.Collection;
 import java.util.Map;
 
@@ -75,4 +76,10 @@ public interface ITeamDataExtension {
 
     /** 一次替换全部明信片与红包文案，内容有变化时只同步一次。 */
     void contactQuests$updateTexts(Map<Long, String> postcards, Map<Long, String> redPackets);
+
+    /** 并入另一支队伍的标签与脚本状态，自己已有的状态优先。 */
+    void contactQuests$mergeFrom(ITeamDataExtension source);
+
+    /** 在 FTB 的判断结果 [allowed] 之上，再应用脚本锁定、互斥和标签条件。 */
+    boolean contactQuests$applyRules(Quest quest, boolean allowed);
 }
