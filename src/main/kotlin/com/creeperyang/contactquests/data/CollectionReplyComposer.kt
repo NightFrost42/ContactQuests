@@ -3,8 +3,8 @@ package com.creeperyang.contactquests.data
 import com.creeperyang.contactquests.config.ErrorSolveData
 import com.creeperyang.contactquests.config.MessageData
 import com.creeperyang.contactquests.config.StyleType
+import com.creeperyang.contactquests.utils.PostcardUtils
 import com.flechazo.contact.common.item.PostcardItem
-import com.flechazo.contact.data.PostcardDataManager
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
@@ -96,36 +96,13 @@ internal object CollectionReplyComposer {
         val styleType = npcData.styleType
         val isEnder = npcData.isAllEnder || messageData.isEnder
         val styleId = when (styleType) {
-            StyleType.RANDOM -> {
-                val allStyles = PostcardDataManager.getPostcards().keys.map { it.toString() }.sorted().toMutableList()
-                if (!allStyles.contains("")) allStyles.add(0, "")
-                allStyles[Random.nextInt(allStyles.size)]
-            }
+            StyleType.RANDOM -> PostcardUtils.styleIds().random()
             StyleType.SAME -> incomingStyle?.takeIf { it.isNotBlank() } ?: npcData.style
             StyleType.SPECIFIC -> messageData.style
         }
-        val style = if (styleId.isNotEmpty()) ResourceLocation.tryParse(styleId) else null
-        var postcard = if (style != null) {
-            PostcardItem.getPostcard(style, isEnder)
-        } else {
-            PostcardItem.getPostcard(ResourceLocation.fromNamespaceAndPath("contact", "default"), isEnder)
-        }
-
-        val message = messageData.text.replace("\\n", "\n")
-        if (messageData.text.isNotEmpty()) {
-            postcard = PostcardItem.setText(postcard, message)
-        }
-
-        if (name.isNotEmpty()) {
-            val componentId = ResourceLocation.fromNamespaceAndPath("contact", "postcard_sender")
-            val rawComponentType = BuiltInRegistries.DATA_COMPONENT_TYPE[componentId]
-            @Suppress("UNCHECKED_CAST")
-            val senderComponentType = rawComponentType as? DataComponentType<String>
-            if (senderComponentType != null) {
-                postcard[senderComponentType] = name
-            }
-        }
-        return postcard
+        val style = styleId.takeIf { it.isNotEmpty() }?.let(ResourceLocation::tryParse)
+            ?: ResourceLocation.fromNamespaceAndPath("contact", "default")
+        return PostcardUtils.create(style, isEnder, messageData.text.replace("\\n", "\n"), name)
     }
 
     private fun selectValidMessage(

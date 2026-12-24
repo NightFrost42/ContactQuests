@@ -22,6 +22,7 @@ object ContactCompat {
         DELIVERY,
         CHOICE,
         REPLIES,
+        CARDS,
         AUTO_FILL
     }
 

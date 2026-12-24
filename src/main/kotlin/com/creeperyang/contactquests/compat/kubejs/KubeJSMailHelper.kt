@@ -9,13 +9,11 @@ import com.creeperyang.contactquests.network.OpenQuestMessage
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
+import com.creeperyang.contactquests.utils.PostcardUtils
 import com.creeperyang.contactquests.utils.RedPacketUtils
-import com.flechazo.contact.common.item.PostcardItem
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
-import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.component.DataComponents
-import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
 import net.minecraft.resources.ResourceLocation
@@ -54,28 +52,7 @@ internal object KubeJSMailHelper {
         val styleId = style?.takeIf { it.isNotEmpty() }?.let(ResourceLocation::tryParse)
             ?: ResourceLocation.fromNamespaceAndPath("contact", "default")
 
-        var postcardStack = PostcardItem.getPostcard(styleId, isEnder)
-
-        if (text.isNotEmpty()) {
-            val processedText = text.replace("\\n", "\n")
-            postcardStack = PostcardItem.setText(postcardStack, processedText)
-        }
-
-        if (sender.isNotEmpty()) {
-            try {
-                val componentId = ResourceLocation.fromNamespaceAndPath("contact", "postcard_sender")
-                val rawComponentType = BuiltInRegistries.DATA_COMPONENT_TYPE[componentId]
-
-                @Suppress("UNCHECKED_CAST")
-                val senderComponentType = rawComponentType as? DataComponentType<String>
-
-                if (senderComponentType != null) {
-                    postcardStack[senderComponentType] = sender
-                }
-            } catch (e: Exception) {
-                LOGGER.error("写入明信片寄件人组件失败", e)
-            }
-        }
+        val postcardStack = PostcardUtils.create(styleId, isEnder, text.replace("\\n", "\n"), sender)
 
         if (unlockTags.isNotEmpty()) {
             val componentType = DataComponents.CUSTOM_DATA

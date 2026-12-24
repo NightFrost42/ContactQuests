@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.client.util.TooltipUtils
 import com.creeperyang.contactquests.client.util.MailItemInteraction
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import dev.ftb.mods.ftblibrary.icon.Color4I
 import dev.ftb.mods.ftblibrary.ui.*
 import dev.ftb.mods.ftblibrary.ui.input.Key
@@ -63,12 +64,12 @@ abstract class BaseValidTaskScreen<T : Task>(
                     list.add(Component.translatable("contactquests.mail.covered"))
                     return
                 }
-                val hasSlot = findValidSlot(Minecraft.getInstance().player ?: return) != -1
+                val hasSlot = validSlot(Minecraft.getInstance().player ?: return) != -1
                 addSubmitTooltip(list, hasSlot)
                 TooltipUtils.wrap(list)
             }
             override fun getWidgetType(): WidgetType {
-                val hasSlot = findValidSlot(Minecraft.getInstance().player ?: return WidgetType.DISABLED) != -1
+                val hasSlot = validSlot(Minecraft.getInstance().player ?: return WidgetType.DISABLED) != -1
                 return if (hasSlot && !coveredByTransit()) WidgetType.NORMAL else WidgetType.DISABLED
             }
         }
@@ -83,13 +84,15 @@ abstract class BaseValidTaskScreen<T : Task>(
         return ClientMailStatus.pending(mail, data) > 0 && ClientMailStatus.remaining(mail, data) == 0L
     }
 
+    private fun validSlot(player: Player): Int = ContactCompat.call(ContactCompat.Feature.AUTO_FILL, -1) { findValidSlot(player) }
+
     private fun handleSubmit() {
         if (coveredByTransit()) return
         val mc = Minecraft.getInstance()
         val player = mc.player ?: return
         if (mc.connection == null) return
 
-        val slot = findValidSlot(player)
+        val slot = validSlot(player)
         if (slot == -1) {
             ContactQuests.debug("屏幕：未找到有效槽位。")
             return
