@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.client.gui
 
 import com.creeperyang.contactquests.client.util.MailItemInteraction
 import com.creeperyang.contactquests.client.util.PostcardAutoFiller
+import com.creeperyang.contactquests.client.util.RecipientFiller
 import com.creeperyang.contactquests.client.util.TooltipUtils
 import com.creeperyang.contactquests.data.ChoiceRewardSavedData
 import com.creeperyang.contactquests.network.ChoicePostcardMessage
@@ -94,7 +95,7 @@ class ChoicePostcardScreen(val request: ChoicePostcardMessage) : BaseScreen() {
             val player = mc.player ?: return
             val slot = request.preparedSlot
             if (slot !in player.inventory.items.indices || !ChoiceRewardSavedData.isEditablePostcard(player.inventory.getItem(slot))) return
-            mc.keyboardHandler.clipboard = request.recipient
+            RecipientFiller.remember(request.recipient, player.inventory.getItem(slot))
             PostcardAutoFiller.schedule(request.text)
             MailItemInteraction.open(slot)
         }

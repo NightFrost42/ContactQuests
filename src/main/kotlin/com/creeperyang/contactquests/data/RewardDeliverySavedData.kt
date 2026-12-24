@@ -2,7 +2,7 @@ package com.creeperyang.contactquests.data
 
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactConfig
-import com.creeperyang.contactquests.mailbox.TeamMailHelper
+import com.creeperyang.contactquests.mailbox.MailArrivals
 import com.flechazo.contact.common.handler.MailboxManager
 import com.flechazo.contact.platform.PlatformHelper
 import net.minecraft.ChatFormatting
@@ -33,6 +33,8 @@ class RewardDeliverySavedData : SavedData() {
     internal fun active(player: UUID, team: UUID?) = queue.records(player, team) {
         MailRecord(MailKind.REWARD, it.mail.state, it.mail.sender, ticks = queue.remaining(it))
     }
+
+    internal fun has(player: UUID, team: UUID?, state: MailState) = queue.forPlayer(player, team).any { it.mail.state == state }
 
     private fun enqueue(p: PendingReward) = queue.add(p, p.ticksLeft)
     private val migratedDimensions = HashSet<String>()
@@ -96,7 +98,7 @@ class RewardDeliverySavedData : SavedData() {
         if (mailboxLevel != null && mailboxLevel.hasChunkAt(pos.pos())) {
             MailboxManager.updateState(mailboxLevel, pos.pos())
         }
-        TeamMailHelper.announce(level.server, team.id)
+        MailArrivals.add(level.server, team.id, entry.sender)
         return MailState.DELIVERED
     }
 

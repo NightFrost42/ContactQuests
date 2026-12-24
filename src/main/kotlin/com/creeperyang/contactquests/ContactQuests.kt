@@ -10,6 +10,7 @@ import com.creeperyang.contactquests.data.CollectionSavedData
 import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.data.RewardDistributionManager
 import com.creeperyang.contactquests.data.RewardDeliverySavedData
+import com.creeperyang.contactquests.mailbox.MailArrivals
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.quest.reward.PostcardReward
 import com.creeperyang.contactquests.quest.reward.RedPacketReward
@@ -201,6 +202,7 @@ object ContactQuests {
     @SubscribeEvent
     fun onServerStopped(event: ServerStoppedEvent) {
         RewardDistributionManager.clear()
+        MailArrivals.clear()
         QuestGraphSync.clear()
         com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }

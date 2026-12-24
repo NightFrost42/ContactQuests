@@ -5,7 +5,6 @@ import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
 import dev.architectury.networking.simple.BaseS2CMessage
 import dev.ftb.mods.ftbquests.net.CreateObjectResponseMessage
-import dev.ftb.mods.ftbquests.net.DeleteObjectResponseMessage
 import dev.ftb.mods.ftbquests.net.EditObjectResponseMessage
 import dev.ftb.mods.ftbquests.net.UpdateTaskProgressMessage
 import dev.ftb.mods.ftbquests.quest.Chapter

@@ -495,8 +495,8 @@ public final class ContactQuestsBoundaryTests {
                 "tagMode", "ALL", "hideWithoutTags", true, "hideIfLocked", true, "dependencies", List.of(a.getCodeString())));
         helper.assertTrue(!data.canStartTasks(quest) && !quest.isVisible(data), "Missing tags did not hide and lock quest");
         ext.contactQuests$unlockTag("CQA");
-        helper.assertTrue(!data.canStartTasks(quest) && data.getCannotStartReason(quest).getString().contains("CQB")
-                && !data.getCannotStartReason(quest).getString().contains("CQA"), "ALL or missing tag reason is incorrect");
+        helper.assertTrue(!data.canStartTasks(quest) && data.getCannotStartReason(quest).getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents missing
+                && missing.getKey().equals("contactquests.quest.locked.missing_clue"), "ALL or missing tag reason is incorrect");
         ext.contactQuests$unlockTag("CQB");
         helper.assertTrue(!data.canStartTasks(quest), "Tags bypassed native FTB dependency");
         data.setProgress(ta, 1);

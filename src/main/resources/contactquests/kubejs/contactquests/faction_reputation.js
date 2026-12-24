@@ -89,8 +89,8 @@ ContactEvents.mailReceived(event => {
   const now = before + gained
   save.putInt(factionKey(player), now)
 
-  // 标签写在回信里，玩家取到信才会解锁。
-  // The tag travels with the letter, so it unlocks when the letter is picked up.
+  // 标签写在回信里，玩家拿在手里右键打开信时才会解锁。
+  // The tag travels with the letter, so it unlocks when the player opens the letter.
   const reached = FACTION_RANKS.filter(rank => before < rank.points && now >= rank.points).map(rank => rank.tag)
   const text = reached.length > 0 ? '你的心意我们收到了。从今天起，你是' + reached[reached.length - 1] + '。'
     : '谢谢你的礼物。声望：' + now

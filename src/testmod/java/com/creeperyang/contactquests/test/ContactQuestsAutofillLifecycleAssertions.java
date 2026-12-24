@@ -255,10 +255,10 @@ public final class ContactQuestsAutofillLifecycleAssertions {
                 }
                 if (handler.parcel.getItem(0).isEmpty()) return;
                 if (handler.status == 0) handler.status = 1;
-                ((EditBox) read(postbox, "nameField")).setValue(s.recipient);
-                Method whileTyping = PostboxScreen.class.getDeclaredMethod("whileTyping", String.class);
-                whileTyping.setAccessible(true);
-                whileTyping.invoke(postbox, s.recipient);
+                // 收件人由模组根据刚才真实点过的“提交”填好，这里不再手动输入。
+                if (!s.recipient.equals(handler.playerName)) return;
+                require(((EditBox) read(postbox, "nameField")).getValue().equals(s.recipient), "Recipient box does not show the filled name");
+                require(!s.recipient.equals(mc.keyboardHandler.getClipboard()), "Submit replaced the clipboard");
                 mc.player.connection.sendCommand("contactquests_test query_recipient " + s.recipient);
                 s.stage = Stage.POSTBOX_QUERY;
             }

@@ -3,6 +3,7 @@ package com.creeperyang.contactquests.client.renderer
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.bridge.IMailboxTeamAccessor
+import com.creeperyang.contactquests.config.ContactClientConfig
 import com.flechazo.contact.common.tileentity.MailboxBlockEntity
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.math.Axis
@@ -19,6 +20,8 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent
 import net.minecraftforge.client.event.RenderLevelStageEvent
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.HitResult
 
 object MailboxGlobalRenderer {
 
@@ -55,6 +58,14 @@ object MailboxGlobalRenderer {
         return viewerTeamId != null && teamId == viewerTeamId
     }
 
+    /** 图标平时不出现，只在玩家拿着绑定卡，或正看着这个邮箱时显示。 */
+    fun wantsIcon(be: MailboxBlockEntity, player: Player, target: HitResult?): Boolean {
+        if (!ContactClientConfig.mailboxIcon.get()) return false
+        if (player.isHolding(ModItems.TEAM_BINDING_CARD.get())) return true
+        if (target !is BlockHitResult || target.type != HitResult.Type.BLOCK) return false
+        return target.blockPos == be.blockPos || target.blockPos == be.blockPos.below()
+    }
+
     @SubscribeEvent
     fun onLoggingOut(event: ClientPlayerNetworkEvent.LoggingOut) {
         TRACKED_MAILBOXES.clear()
@@ -82,7 +93,7 @@ object MailboxGlobalRenderer {
                 continue
             }
 
-            if (!shouldRenderMailbox(be, player, viewerTeamId)) continue
+            if (!shouldRenderMailbox(be, player, viewerTeamId) || !wantsIcon(be, player, mc.hitResult)) continue
 
             poseStack.pushPose()
             val pos = Vec3.atLowerCornerOf(be.blockPos).subtract(cameraPos)

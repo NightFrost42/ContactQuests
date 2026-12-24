@@ -3,7 +3,6 @@ package com.creeperyang.contactquests.mixin;
 import com.creeperyang.contactquests.bridge.IInlineQuestTextOwner;
 import com.creeperyang.contactquests.bridge.IQuestExtension;
 import com.creeperyang.contactquests.quest.QuestRules;
-import com.creeperyang.contactquests.utils.QuestObjectText;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.TeamData;
 import net.minecraft.nbt.CompoundTag;
@@ -37,10 +36,6 @@ public abstract class QuestMixin implements IQuestExtension, IInlineQuestTextOwn
     @Unique
     private Quest contactQuests$self() { return (Quest) (Object) this; }
 
-    @Override
-    public List<String> contactQuests$getMutexTasks() {
-        return contactQuests$rules.mutexTargets(contactQuests$self().getQuestFile()).stream().map(it -> QuestObjectText.safeTitle(it).getString()).toList();
-    }
 
     @Override
     public boolean contactQuests$isLockedByMutex(TeamData data) {

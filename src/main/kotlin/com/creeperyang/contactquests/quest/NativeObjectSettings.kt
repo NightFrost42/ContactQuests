@@ -2,7 +2,6 @@ package com.creeperyang.contactquests.quest
 
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.reward.RandomReward
-import dev.ftb.mods.ftbquests.quest.reward.Reward
 import dev.ftb.mods.ftbquests.quest.task.Task
 import net.minecraft.nbt.*
 import net.minecraft.resources.ResourceLocation

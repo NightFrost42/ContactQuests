@@ -44,6 +44,9 @@ public final class ContactQuestsExampleScripts {
 
         boolean has(String event) { return handlers.containsKey(event); }
 
+        /** 测试类的方法签名里不能出现 KubeJS 的类型：没装 KubeJS 时，测试框架仍会扫描这些类。 */
+        <T> java.util.function.Consumer<T> handler(String event) { return value -> post(event, value); }
+
         void post(String event, Object value) {
             if (!has(event)) throw new IllegalStateException("The example does not use " + event);
             handlers.get(event).forEach(handler -> handler.accept(value));

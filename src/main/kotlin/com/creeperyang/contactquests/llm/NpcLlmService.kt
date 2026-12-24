@@ -58,6 +58,10 @@ object NpcLlmService {
             player.sendSystemMessage(Component.translatable("contactquests.llm.queue_full"))
             return
         }
+        // 前面还有信没回时，玩家已经看过这句话，不再重复；连不上时另有说明。
+        if (c.inbox.isEmpty() && c.failures == 0) {
+            player.sendSystemMessage(Component.translatable("contactquests.llm.received", c.npc).withStyle(ChatFormatting.GRAY))
+        }
         c.lastPlayer = player.uuid
         c.inbox.add(NpcLlmSavedData.Mail(UUID.randomUUID(), player.uuid, input, valid))
         // 次数用尽后重试间隔很长；玩家再寄一封信时立即试一次，无需干等。

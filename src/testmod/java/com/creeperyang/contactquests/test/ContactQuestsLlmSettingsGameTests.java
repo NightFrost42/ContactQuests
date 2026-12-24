@@ -38,8 +38,10 @@ public final class ContactQuestsLlmSettingsGameTests {
 
     static final class Listener extends FakePlayer {
         final List<String> messages = new ArrayList<>();
+        final List<String> texts = new ArrayList<>();
         Listener(ServerLevel level) { super(level, new GameProfile(UUID.randomUUID(), "CQ" + UUID.randomUUID().toString().substring(0, 8))); }
         @Override public void sendSystemMessage(Component message) {
+            texts.add(message.getString());
             if (message.getContents() instanceof TranslatableContents contents) messages.add(contents.getKey());
         }
     }

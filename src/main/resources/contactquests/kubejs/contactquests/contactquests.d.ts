@@ -434,7 +434,15 @@ declare namespace ContactQuestsTypes {
     isTeamReward?: boolean
     /** `isTeamReward` 时再乘以这个倍数，默认 1。 / Another multiplier for `isTeamReward`, 1 by default. */
     teamRewardMultiplier?: number
-    /** 玩家取到信时解锁的线索标签。 / Tags unlocked when the mail is picked up. */
+    /**
+     * 玩家打开信时解锁的线索标签。标签写成一句话（例如中文）会直接显示给玩家；
+     * 写成 `guild_member` 这样的内部名时，玩家只看到“发现了一条新线索”。
+     * 想给内部名另起名字，在资源包的语言文件里加 `contactquests.tag.guild_member`。
+     *
+     * Tags unlocked when the player opens the mail. Tags written as words are shown to players;
+     * for internal names such as `guild_member` they only read "You found a new clue".
+     * To name one, add `contactquests.tag.guild_member` to a language file in a resource pack.
+     */
     unlockTags?: string[]
     /** 领取前不透露里面是什么。 / Keeps the contents secret until it is claimed. */
     hideContents?: boolean
@@ -943,8 +951,8 @@ declare namespace ContactQuests {
   /** 做一个红包。 / Makes a red packet. */
   function createRedPacket(sender: string, blessing: string, item: any): any
   /**
-   * 做一张明信片。玩家取到信时解锁 `unlockTags` 里的标签。`style` 写 `''` 表示默认样式。
-   * Makes a postcard. Picking it up unlocks `unlockTags`. An empty `style` means the default one.
+   * 做一张明信片。玩家打开信时解锁 `unlockTags` 里的标签。`style` 写 `''` 表示默认样式。
+   * Makes a postcard. Opening it unlocks `unlockTags`. An empty `style` means the default one.
    */
   function createPostcard(sender: string, text: string, unlockTags: string[], style: string | null, ender: boolean): any
 

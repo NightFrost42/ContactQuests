@@ -2,6 +2,8 @@ package com.creeperyang.contactquests.mixin;
 
 import com.creeperyang.contactquests.bridge.IQuestExtension;
 import com.creeperyang.contactquests.bridge.ITeamDataExtension;
+import com.creeperyang.contactquests.quest.DependencyMode;
+import com.creeperyang.contactquests.quest.TagNames;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.TeamData;
 import net.minecraft.ChatFormatting;
@@ -35,12 +37,14 @@ public abstract class TeamDataRulesMixin {
         if (team.contactQuests$isQuestBlocked(quest.id)) {
             reason = Component.translatable("contactquests.quest.locked.script").withStyle(ChatFormatting.RED);
         } else if ((Object) quest instanceof IQuestExtension ext) {
-            if (ext.contactQuests$isLockedByMutex(data)) {
-                reason = Component.translatable("contactquests.quest.locked.mutex_tasks", String.join(", ", ext.contactQuests$getMutexTasks()))
-                        .withStyle(ChatFormatting.RED);
-            } else if (ext.contactQuests$areTagsMet(data)) {
-                var missing = ext.contactQuests$getRequiredTags().stream().filter(tag -> !team.contactQuests$hasTag(tag)).toList();
-                reason = Component.translatable("contactquests.quest.locked.missing_tags", String.join(", ", missing)).withStyle(ChatFormatting.RED);
+            var rules = ext.contactQuests$getRules();
+            var file = quest.getQuestFile();
+            boolean editing = file.canEdit();
+            if (rules.lockedByMutex(file, data)) {
+                reason = TagNames.otherPath(rules.mutexTitles(file, data, editing)).withStyle(ChatFormatting.RED);
+            } else if (rules.lacksTags(data)) {
+                var missing = rules.requiredTags.stream().filter(tag -> !team.contactQuests$hasTag(tag)).toList();
+                reason = TagNames.missing(missing, rules.tagMode == DependencyMode.ANY, editing).withStyle(ChatFormatting.RED);
             }
         }
         if (reason != null) cir.setReturnValue(reason);

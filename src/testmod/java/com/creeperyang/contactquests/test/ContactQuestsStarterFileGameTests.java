@@ -35,7 +35,6 @@ import com.creeperyang.contactquests.quest.reward.ParcelReward;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
-import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import dev.ftb.mods.ftbquests.quest.TeamData;
 import dev.ftb.mods.ftbquests.quest.reward.RewardTypes;
 import dev.ftb.mods.ftbquests.quest.task.TaskTypes;
@@ -205,7 +204,7 @@ public final class ContactQuestsStarterFileGameTests {
     }
 
     private static QuestGraphBatch.Result define(GameTestHelper helper, ContactQuestsExampleScripts.Events example) {
-        return ContactKubeJSPlugin.batch(helper.getLevel().getServer(), batch -> example.post("quests", batch));
+        return ContactKubeJSPlugin.batch(helper.getLevel().getServer(), example.handler("quests"));
     }
 
     private static List<Quest> quests(GameTestHelper helper, String chapter) {

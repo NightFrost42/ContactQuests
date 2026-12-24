@@ -24,6 +24,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraftforge.fml.ModList
 import java.math.BigInteger
 import kotlin.math.min
+import net.minecraft.world.entity.player.Player
 
 /** 负责将玩家寄出的邮件物品在多个匹配任务之间按完成度比例分配，并将剩余物转交后续延迟队列或暂存回信管线。 */
 internal object TaskMailAllocator {
@@ -178,10 +179,11 @@ internal object TaskMailAllocator {
 
     private fun parcelContents(stack: ItemStack): List<ItemStack> = ContactMailNbt.readContents(stack)
 
-    private fun progressStack(task: ContactTask, mail: ItemStack): ItemStack =
+    fun progressStack(task: ContactTask, mail: ItemStack): ItemStack =
         if (task is RedPacketTask) parcelContents(mail).firstOrNull() ?: ItemStack.EMPTY else mail
 
-    private fun matches(task: ContactTask, player: ServerPlayer, data: TeamData, stack: ItemStack): Boolean {
+    /** 判断一份物品是否符合任务要求；明信片正文和祝福语里的占位符按 [player] 与 [data] 替换。 */
+    fun matches(task: ContactTask, player: Player, data: TeamData, stack: ItemStack): Boolean {
         if (stack.isEmpty) return false
         if (task is PostcardTask) task.setContext(player, data)
         if (task is RedPacketTask) task.setContext(player, data)

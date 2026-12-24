@@ -1,12 +1,15 @@
 package com.creeperyang.contactquests.quest
 
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
+import com.creeperyang.contactquests.utils.QuestObjectText
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile
 import dev.ftb.mods.ftbquests.quest.QuestObject
 import dev.ftb.mods.ftbquests.quest.TeamData
+import dev.ftb.mods.ftbquests.quest.task.Task
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.Tag
 import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.network.chat.Component
 
 /** 一个任务的标签条件与互斥条件：判断、保存和同步。 */
 class QuestRules {
@@ -44,6 +47,13 @@ class QuestRules {
     fun mutexTargets(file: BaseQuestFile): List<QuestObject> = mutexIds.mapNotNull { id ->
         runCatching { file.getBase(file.getID(id)) as? QuestObject }.getOrNull()
     }
+
+    /** 说明互斥时给玩家看的任务标题：只列已经完成的。编辑模式下列出全部。 */
+    fun mutexTitles(file: BaseQuestFile, team: TeamData, editing: Boolean): List<Component> = mutexTargets(file)
+        .filter { editing || team.isCompleted(it) }
+        .map { (it as? Task)?.quest ?: it }
+        .distinct()
+        .map { QuestObjectText.safeTitle(it) }
 
     fun save(nbt: CompoundTag) {
         if (requiredTags.isNotEmpty()) {

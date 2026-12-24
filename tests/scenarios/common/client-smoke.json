@@ -880,6 +880,9 @@
       "action": "local_sync"
     },
     {
+      "action": "player_comfort"
+    },
+    {
       "action": "close_screen"
     },
     {
