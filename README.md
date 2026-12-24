@@ -30,11 +30,11 @@ ContactQuests 把 **Contact** 的邮件系统接到 **FTB Quests**：任务物�
 
 ### 版本、文档与下载
 
-当前正式版本为 [**2.2.1-1.21.1**](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.1-1.21.1)，适用于 **Minecraft 1.21.1 / NeoForge**。详细更新说明见 [CHANGELOG.md](CHANGELOG.md)，依赖与兼容范围请查看发布页。
+当前正式版本为 [**2.2.2-1.21.1**](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.2-1.21.1)，适用于 **Minecraft 1.21.1 / NeoForge**。详细更新说明见 [CHANGELOG.md](CHANGELOG.md)，依赖与兼容范围请查看发布页。
 
 * **玩家入门**：[Wiki 首页](https://github.com/NightFrost42/ContactQuests/wiki/Home#中文指南) · [快速入门](https://github.com/NightFrost42/ContactQuests/wiki/Getting-Started---%E5%BF%AB%E9%80%9F%E5%85%A5%E9%97%A8#中文指南)
 * **整合包与配置**：[任务与奖励机制](https://github.com/NightFrost42/ContactQuests/wiki/Tasks-%26-Rewards-Mechanics---%E4%BB%BB%E5%8A%A1%E4%B8%8E%E5%A5%96%E5%8A%B1%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3#中文指南) · [配置文件指南](https://github.com/NightFrost42/ContactQuests/wiki/Configuration-Guide---%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6%E6%8C%87%E5%8D%97#中文配置) · [NPC 交互配置](https://github.com/NightFrost42/ContactQuests/wiki/NPC-Interaction-Config---NPC-%E4%BA%A4%E4%BA%92%E9%85%8D%E7%BD%AE#中文配置) · [进阶任务逻辑](https://github.com/NightFrost42/ContactQuests/wiki/Advanced-Quest-Logic---%E8%BF%9B%E9%98%B6%E4%BB%BB%E5%8A%A1%E9%80%BB%E8%BE%91#中文指南) · [命令与权限](https://github.com/NightFrost42/ContactQuests/wiki/Commands-%26-Permissions---%E5%91%BD%E4%BB%A4%E4%B8%8E%E6%9D%83%E9%99%90#中文指南) · [KubeJS 联动](https://github.com/NightFrost42/ContactQuests/wiki/KubeJS-Integration---KubeJS-%E8%81%94%E5%8A%A8#中文指南)
-* **下载与发布**：[CurseForge](https://www.curseforge.com/minecraft/mc-mods/contactquests) · [Modrinth](https://modrinth.com/mod/contactquests) · [GitHub 发布页](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.1-1.21.1)
+* **下载与发布**：[CurseForge](https://www.curseforge.com/minecraft/mc-mods/contactquests) · [Modrinth](https://modrinth.com/mod/contactquests) · [GitHub 发布页](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.2-1.21.1)
 * **项目仓库**：[源码仓库](https://github.com/NightFrost42/ContactQuests) · [问题反馈](https://github.com/NightFrost42/ContactQuests/issues)
 
 ---
@@ -67,9 +67,9 @@ See [Getting Started](https://github.com/NightFrost42/ContactQuests/wiki/Getting
 
 ### Version, Docs & Downloads
 
-Current official release: [**2.2.1-1.21.1**](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.1-1.21.1) for **Minecraft 1.21.1 / NeoForge**. See [CHANGELOG.md](CHANGELOG.md) and the release pages for full notes, dependencies, and compatible versions.
+Current official release: [**2.2.2-1.21.1**](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.2-1.21.1) for **Minecraft 1.21.1 / NeoForge**. See [CHANGELOG.md](CHANGELOG.md) and the release pages for full notes, dependencies, and compatible versions.
 
 * **For players**: [Wiki Home](https://github.com/NightFrost42/ContactQuests/wiki/Home#english-guide) · [Getting Started](https://github.com/NightFrost42/ContactQuests/wiki/Getting-Started---%E5%BF%AB%E9%80%9F%E5%85%A5%E9%97%A8#english-guide)
 * **For modpack authors**: [Tasks & Rewards Mechanics](https://github.com/NightFrost42/ContactQuests/wiki/Tasks-%26-Rewards-Mechanics---%E4%BB%BB%E5%8A%A1%E4%B8%8E%E5%A5%96%E5%8A%B1%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3#english-guide) · [Configuration Guide](https://github.com/NightFrost42/ContactQuests/wiki/Configuration-Guide---%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6%E6%8C%87%E5%8D%97#english-config) · [NPC Interaction Config](https://github.com/NightFrost42/ContactQuests/wiki/NPC-Interaction-Config---NPC-%E4%BA%A4%E4%BA%92%E9%85%8D%E7%BD%AE#english-guide) · [Advanced Quest Logic](https://github.com/NightFrost42/ContactQuests/wiki/Advanced-Quest-Logic---%E8%BF%9B%E9%98%B6%E4%BB%BB%E5%8A%A1%E9%80%BB%E8%BE%91#english-guide) · [Commands & Permissions](https://github.com/NightFrost42/ContactQuests/wiki/Commands-%26-Permissions---%E5%91%BD%E4%BB%A4%E4%B8%8E%E6%9D%83%E9%99%90#english-guide) · [KubeJS Integration](https://github.com/NightFrost42/ContactQuests/wiki/KubeJS-Integration---KubeJS-%E8%81%94%E5%8A%A8#english-guide)
-* **Downloads & releases**: [CurseForge](https://www.curseforge.com/minecraft/mc-mods/contactquests) · [Modrinth](https://modrinth.com/mod/contactquests) · [GitHub Release](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.1-1.21.1)
+* **Downloads & releases**: [CurseForge](https://www.curseforge.com/minecraft/mc-mods/contactquests) · [Modrinth](https://modrinth.com/mod/contactquests) · [GitHub Release](https://github.com/NightFrost42/ContactQuests/releases/tag/2.2.2-1.21.1)
 * **Project**: [Source Code](https://github.com/NightFrost42/ContactQuests) · [Issue Tracker](https://github.com/NightFrost42/ContactQuests/issues)
