@@ -233,6 +233,17 @@ def execute(command, cwd, env, log_path, timeout):
     return code
 
 
+def stage_examples(folder):
+    # Run the bundled examples word for word, but only when a GameTest asks for them. Each one becomes
+    # a function whose ContactEvents and ServerEvents record the handlers instead of registering them.
+    examples = ROOT / "src/main/resources/contactquests/kubejs/contactquests"
+    parts = ["const Examples = Java.loadClass('com.creeperyang.contactquests.test.ContactQuestsExampleScripts')\n"]
+    for path in sorted(examples.glob("*.js")):
+        parts.append(f"Examples.add('{path.stem}', (ContactEvents, ServerEvents) => {{\n"
+                     f"{path.read_text(encoding='utf-8')}\n}})\n")
+    (folder / "contactquests_examples.js").write_text("".join(parts), encoding="utf-8")
+
+
 def stage(game_dir, kubejs=True):
     # No recursive deletion. Refuse to reuse paths so old evidence cannot turn a run green.
     game_dir.mkdir(parents=True, exist_ok=False)
@@ -242,6 +253,7 @@ def stage(game_dir, kubejs=True):
     if kubejs:
         for side in ("server_scripts", "client_scripts"):
             shutil.copytree(ROOT / "tests/kubejs/1.20.1" / side, game_dir / "kubejs" / side)
+        stage_examples(game_dir / "kubejs/server_scripts")
     (game_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
 
 

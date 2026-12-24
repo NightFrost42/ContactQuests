@@ -354,6 +354,12 @@ public final class ContactQuestsQuestFileGameTests {
         dispatcher.execute("contactquests admin setup", admin);
         String original = Files.readString(template);
         helper.assertTrue(original.equals(QuestTemplates.INSTANCE.bundled("red_packet")), "The template was not written: " + messages.lines);
+        var scripts = net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get().resolve(com.creeperyang.contactquests.config.StarterFiles.SCRIPTS);
+        for (String script : java.util.stream.Stream.concat(java.util.stream.Stream.of("contactquests.d.ts"),
+                com.creeperyang.contactquests.config.StarterFiles.INSTANCE.getExamples().stream().map(example -> example + ".js")).toList()) {
+            helper.assertTrue(Files.readString(scripts.resolve(script)).equals(com.creeperyang.contactquests.config.StarterFiles.INSTANCE.script(script)), script + " was not written");
+        }
+        helper.assertTrue(messages.lines.get(messages.lines.size() - 1).contains("server_scripts"), "The next step is not explained: " + messages.lines);
         Files.writeString(template, original.replace("16", "17"));
         messages.lines.clear();
         dispatcher.execute("contactquests admin setup", admin);

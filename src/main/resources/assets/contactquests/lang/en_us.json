@@ -234,6 +234,7 @@
   "contactquests.command.import.more": "%s more. See the server log for all of them.",
   "contactquests.command.import.missing": "There is no file config/contactquests/quests/%s.json",
   "contactquests.command.file_error": "Could not process the file [%s]: %s",
-  "contactquests.command.setup.success": "Wrote or updated %s starter file(s).",
-  "contactquests.command.setup.kept": "You have edited these files, so they were left alone: %s"
+  "contactquests.command.setup.success": "Wrote or updated %s file(s).",
+  "contactquests.command.setup.kept": "You have edited these files, so they were left alone: %s",
+  "contactquests.command.setup.scripts": "The example scripts are in %s. Copy the ones you want to %s, then run /reload."
 }

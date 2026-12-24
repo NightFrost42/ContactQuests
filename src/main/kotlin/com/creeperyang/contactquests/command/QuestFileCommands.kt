@@ -99,6 +99,9 @@ internal object QuestFileCommands {
         val result = StarterFiles.write()
         context.source.sendSuccess({ Component.translatable("contactquests.command.setup.success", result.written.size) }, true)
         result.written.forEach { context.source.sendSuccess({ Component.literal("- $it").withStyle(ChatFormatting.GRAY) }, false) }
+        if (result.written.any { it.startsWith(StarterFiles.SCRIPTS) }) context.source.sendSuccess({
+            Component.translatable("contactquests.command.setup.scripts", StarterFiles.SCRIPTS, "kubejs/server_scripts")
+        }, false)
         if (result.kept.isNotEmpty()) context.source.sendSuccess({
             Component.translatable("contactquests.command.setup.kept", result.kept.joinToString()).withStyle(ChatFormatting.YELLOW)
         }, false)

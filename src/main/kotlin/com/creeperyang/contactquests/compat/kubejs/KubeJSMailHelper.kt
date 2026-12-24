@@ -53,7 +53,8 @@ internal object KubeJSMailHelper {
 
         if (unlockTags.isNotEmpty()) {
             val tagList = ListTag()
-            unlockTags.forEach { tag -> tagList.add(StringTag.valueOf(tag)) }
+            // 脚本里拼接出来的文字不是 Java 的 String。
+            (unlockTags as List<*>).forEach { tag -> tagList.add(StringTag.valueOf(tag.toString())) }
             postcardStack.orCreateTag.put("ContactQuestsUnlockTags", tagList)
         }
 
