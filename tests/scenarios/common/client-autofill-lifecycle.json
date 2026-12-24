@@ -82,6 +82,26 @@
       "phase": "parcel_midflight_mutation"
     },
     {
+      "action": "autofill_lifecycle",
+      "phase": "red_packet_limit_pearls"
+    },
+    {
+      "action": "autofill_lifecycle",
+      "phase": "red_packet_limit_single"
+    },
+    {
+      "action": "autofill_lifecycle",
+      "phase": "red_packet_limit_ordinary"
+    },
+    {
+      "action": "autofill_lifecycle",
+      "phase": "red_packet_limit_mixed"
+    },
+    {
+      "action": "autofill_lifecycle",
+      "phase": "parcel_limit_pearls"
+    },
+    {
       "action": "finish"
     }
   ]

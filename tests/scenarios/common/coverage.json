@@ -5478,6 +5478,61 @@
       ]
     },
     {
+      "id": "client.autofill.lifecycle.red_packet_limit_pearls",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A task for 40 ender pearls fills one real envelope with 16, stops without looping and reports the remaining 24",
+      "phases": [
+        "client-smoke",
+        "client-autofill-lifecycle"
+      ]
+    },
+    {
+      "id": "client.autofill.lifecycle.red_packet_limit_single",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "An unstackable item fills exactly one per envelope, then stops and reports the remainder",
+      "phases": [
+        "client-smoke",
+        "client-autofill-lifecycle"
+      ]
+    },
+    {
+      "id": "client.autofill.lifecycle.red_packet_limit_ordinary",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "An ordinary item fills a whole stack of 64 from two smaller stacks and finishes without a warning",
+      "phases": [
+        "client-smoke",
+        "client-autofill-lifecycle"
+      ]
+    },
+    {
+      "id": "client.autofill.lifecycle.red_packet_limit_mixed",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Two matching stacks that cannot merge are never mixed; autofill stops and reports what is missing",
+      "phases": [
+        "client-smoke",
+        "client-autofill-lifecycle"
+      ]
+    },
+    {
+      "id": "client.autofill.lifecycle.parcel_limit_pearls",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A one-slot parcel stops at 16 ender pearls and reports the remaining 24",
+      "phases": [
+        "client-smoke",
+        "client-autofill-lifecycle"
+      ]
+    },
+    {
       "id": "gametest.teamRewardMultiplierAndOversizedStackSplitting",
       "scope": "server",
       "required": true,
@@ -5733,6 +5788,46 @@
       "required": true,
       "implementation": "implemented",
       "description": "A changed Contact method disables only its feature, keeps undelivered mail and never stores recipients without an account",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.fillAmountsFollowRealStackLimits",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Autofill amounts follow the item and slot stack limits (1, 16, 64, 99) and never mix items that cannot merge",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.bindingCardsAreLimitedAndKeptInCreative",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Binding cards are limited by ownership and cooldown, and creative binding does not use one up",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.bulkDeliveriesAnnounceOncePerTick",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Many parcels delivered to one team in the same tick produce a single chat notice",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.typedLineBreaksAndLongLettersStillWork",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Typed line-break markers match red packet tasks and overlong choice letters are cut at the postcard limit",
       "phases": [
         "server"
       ]

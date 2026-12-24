@@ -2,9 +2,11 @@ package com.creeperyang.contactquests.client.util
 
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.compat.contact.ContactCompat
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.inventory.ClickType
@@ -22,6 +24,7 @@ abstract class BaseAutoFiller<T> {
     private var boundScreen: Screen? = null
     private var boundMenu: AbstractContainerMenu? = null
     private var boundContainerId = -1
+    private var lastFilled = -1
 
     protected open val maxTimeoutTicks: Int = 60
 
@@ -44,7 +47,31 @@ abstract class BaseAutoFiller<T> {
         resetState()
     }
 
+    /** 没能填完时停止，并把原因告诉玩家。 */
+    protected fun stop(player: Player, reason: Component) {
+        player.sendSystemMessage(reason.copy().withStyle(ChatFormatting.YELLOW))
+        manualHelp()?.let(player::sendSystemMessage)
+        finishTask(reason.string)
+    }
+
+    /** 自动填写失败后，帮助玩家手动完成的附加提示。 */
+    protected open fun manualHelp(): Component? = null
+
+    /**
+     * 每次搬运前调用，[filled] 为容器内已有的数量。
+     * 上一次搬运后数量没有增加，说明格子拒收，此时停止并返回 false，避免无限重复点击。
+     */
+    protected fun beginTransfer(player: Player, filled: Int): Boolean {
+        if (filled <= lastFilled) {
+            stop(player, Component.translatable("contactquests.autofill.rejected"))
+            return false
+        }
+        lastFilled = filled
+        return true
+    }
+
     private fun clearBinding() {
+        lastFilled = -1
         awaitingScreenTicks = 0
         boundScreen = null
         boundMenu = null
@@ -68,8 +95,8 @@ abstract class BaseAutoFiller<T> {
     open fun onClientTick(event: TickEvent.ClientTickEvent) {
         if (event.phase != TickEvent.Phase.END || !isTaskScheduled) return
         if (ContactCompat.call(ContactCompat.Feature.AUTO_FILL, false) { advance(); true }) return
-        Minecraft.getInstance().player?.sendSystemMessage(ContactCompat.unavailable(listOf(ContactCompat.Feature.AUTO_FILL)))
-        finishTask("Contact 界面已改变")
+        Minecraft.getInstance().player?.let { stop(it, ContactCompat.unavailable(listOf(ContactCompat.Feature.AUTO_FILL))) }
+            ?: finishTask("Contact 界面已改变")
     }
 
     private fun advance() {
@@ -91,7 +118,9 @@ abstract class BaseAutoFiller<T> {
             (player.containerMenu.containerId == 0 ||
                     (currentScreen as? AbstractContainerScreen<*>)?.menu !== player.containerMenu)) {
             // 预填调度早于 Contact 原生延迟打开界面的时机，此处使用独立等待计时器，避免正常点击延时耗尽超时额度。
-            if (++awaitingScreenTicks > maxTimeoutTicks) finishTask("等待寄件界面超时")
+            if (++awaitingScreenTicks > maxTimeoutTicks) {
+                stop(player, Component.translatable("contactquests.autofill.not_opened"))
+            }
             return
         }
 

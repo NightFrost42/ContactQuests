@@ -567,9 +567,9 @@ public final class ContactQuestsAdditionalUiAssertions {
         expectPhase(UI_COMPLETENESS_PHASES, s.next, phase);
         switch (phase) {
             case "binder_open" -> {
-                s.binderBefore = (int) mc.player.getInventory().items.stream()
-                        .filter(i -> i.is(ModItems.INSTANCE.getTEAM_BINDING_CARD().get()))
-                        .mapToInt(ItemStack::getCount).sum();
+                // 背包里已有绑定卡时服务端不会再发，先清掉；最后会按保存的背包还原。
+                mc.player.connection.sendCommand("clear @s contactquests:team_binding_card");
+                s.binderBefore = 0;
                 var gui = ClientQuestFile.openGui(null, false);
                 require(gui != null && Minecraft.getInstance().screen != null, "QuestScreen did not open for GetBinderButton check");
                 s.questScreen = Minecraft.getInstance().screen;

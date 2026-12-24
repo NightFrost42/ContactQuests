@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.data
 
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactConfig
+import com.creeperyang.contactquests.mailbox.TeamMailHelper
 import com.flechazo.contact.common.handler.MailboxManager
 import com.flechazo.contact.platform.PlatformHelper
 import net.minecraft.ChatFormatting
@@ -95,11 +96,7 @@ class RewardDeliverySavedData : SavedData() {
         if (mailboxLevel != null && mailboxLevel.hasChunkAt(pos.pos())) {
             MailboxManager.updateState(mailboxLevel, pos.pos())
         }
-        val message = Component.translatable("contactquests.message.parcel_received")
-            .withStyle(ChatFormatting.GREEN)
-        level.server.playerList.players.filter { it.uuid in team.members }.forEach {
-            it.sendSystemMessage(message)
-        }
+        TeamMailHelper.announce(level.server, team.id)
         return MailState.DELIVERED
     }
 

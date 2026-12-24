@@ -10,6 +10,7 @@ import net.minecraftforge.fml.loading.FMLPaths
 object ChoiceTemplateConfig {
     data class Template(val id: String = "request", val weight: Int = 1,
                         val text: String = "{recipient}，你好：\n这次的谢礼我想选{reward}，有空时请寄给我吧。谢谢！\n{player}")
+    private const val MAX_CARD_TEXT = 1023
     private val gson = GsonBuilder().setPrettyPrinting().create()
     private val path get() = FMLPaths.CONFIGDIR.get().resolve("contactquests/choice_templates.json")
     private val type = object : TypeToken<Map<String, List<Template>>>() {}.type
@@ -71,8 +72,11 @@ object ChoiceTemplateConfig {
         return "default"
     }
 
+    /** 明信片最多写 1023 字。任务名等内容过长时截断正文，不影响领取奖励。 */
     fun fill(template: Template, values: Map<String, String>): String {
         val result = Regex("\\{([a-z_]+)}").replace(template.text) { values[it.groupValues[1]] ?: it.value }
-        return result.also { require(it.length <= 2000) { "Filled postcard text exceeds 2000 characters" } }
+        if (result.length <= MAX_CARD_TEXT) return result
+        val end = if (result[MAX_CARD_TEXT - 1].isHighSurrogate()) MAX_CARD_TEXT - 1 else MAX_CARD_TEXT
+        return result.substring(0, end)
     }
 }

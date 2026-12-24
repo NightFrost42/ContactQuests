@@ -6,8 +6,8 @@ import com.creeperyang.contactquests.data.CollectionSavedData
 import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.llm.NpcLlmService
 import com.creeperyang.contactquests.network.OpenQuestMessage
-import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
+import com.creeperyang.contactquests.item.TeamBinderRequests
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
@@ -22,7 +22,6 @@ import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.world.item.ItemStack
 import net.minecraftforge.eventbus.api.SubscribeEvent
 import net.minecraftforge.event.RegisterCommandsEvent
 import com.creeperyang.contactquests.network.NetworkHandler
@@ -249,18 +248,10 @@ object ModCommands {
         return ServerQuestFile.INSTANCE.getNullableTeamData(team.id) as? ITeamDataExtension
     }
 
-    private fun giveBinderToPlayer(player: net.minecraft.server.level.ServerPlayer) {
-        val itemStack = ItemStack(ModItems.TEAM_BINDING_CARD.get())
-        if (!player.inventory.add(itemStack)) {
-            player.drop(itemStack, false)
-        }
-    }
-
-    /** 为指令执行者本人发放一张团队绑定卡。 */
+    /** 为指令执行者本人发放一张团队绑定卡，受领取频率和持有数量限制。 */
     private fun giveSelfBinder(context: CommandContext<CommandSourceStack>): Int {
         return try {
-            val player = context.source.playerOrException
-            giveBinderToPlayer(player)
+            if (!TeamBinderRequests.request(context.source.playerOrException)) return 0
             context.source.sendSuccess(
                 { Component.translatable("contactquests.command.give_binder") },
                 false
@@ -276,7 +267,7 @@ object ModCommands {
     private fun giveBinder(context: CommandContext<CommandSourceStack>): Int {
         return try {
             val targetPlayer = EntityArgument.getPlayer(context, "target")
-            giveBinderToPlayer(targetPlayer)
+            TeamBinderRequests.give(targetPlayer)
             context.source.sendSuccess(
                 { Component.translatable("contactquests.command.give_binder.success", targetPlayer.displayName) },
                 true

@@ -17,6 +17,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent
 import net.minecraftforge.event.TickEvent
 import net.minecraft.network.chat.Component
 import java.lang.reflect.Field
+import net.minecraft.ChatFormatting
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.HoverEvent
 
 @OnlyIn(Dist.CLIENT)
 object PostcardAutoFiller : BaseAutoFiller<String>() {
@@ -57,39 +60,47 @@ object PostcardAutoFiller : BaseAutoFiller<String>() {
         super.onClientTick(event)
     }
 
+    /** 自动填写失败时，让玩家点一下就能复制正文，再自己粘贴到明信片上。 */
+    override fun manualHelp(): Component? {
+        val text = targetText.ifBlank { return null }
+        return Component.translatable("contactquests.autofill.copy_text").withStyle { style ->
+            style.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                .withClickEvent(ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, text))
+                .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("contactquests.autofill.copy_text.hint")))
+        }
+    }
+
+    /** 界面可能还没准备好，先重试约 3 秒，仍不行才停止。 */
+    private fun retryOrStop(player: Player) {
+        if (++failedAttempts > 60) stop(player, Component.translatable("contactquests.autofill.failed"))
+    }
+
     override fun runLogic(mc: Minecraft, player: Player, screen: Screen) {
-        val editScreen = screen as PostcardEditScreen
-        val textBox = (editScreen as? PostcardEditScreenAccessor)?.`contactQuests$getTextBox`()
-        if (textBox != null && (targetText.length >= 1024 ||
-                    mc.font.wordWrapHeight(targetText, textBox.width) > textBox.height * mc.font.lineHeight / 12)) {
+        val textBox = (screen as? PostcardEditScreenAccessor)?.`contactQuests$getTextBox`()
+        if (textBox == null) {
+            retryOrStop(player)
+            return
+        }
+        if (targetText.length >= 1024 ||
+            mc.font.wordWrapHeight(targetText, textBox.width) > textBox.height * mc.font.lineHeight / 12
+        ) {
             player.sendSystemMessage(Component.translatable("contactquests.postcard.text_too_long"))
             finishTask("正文超出明信片容量，保留原卡")
             return
         }
 
         if (typingSpeed <= 0) {
-            if (fillContentInstant(editScreen)) {
-                finishTask("瞬间填充完成")
-            } else {
-                if (++failedAttempts > 60) finishTask("瞬间填充超时失败")
-            }
+            if (fillContentInstant(textBox)) finishTask("瞬间填充完成") else retryOrStop(player)
         } else {
-            processTyping(editScreen)
+            processTyping(player, textBox)
         }
     }
 
-    private fun processTyping(screen: PostcardEditScreen) {
-        if (screen !is PostcardEditScreenAccessor) {
-            finishTask("Mixin 访问失败")
-            return
-        }
-
-        val textBox = screen.`contactQuests$getTextBox`() ?: return
-
+    private fun processTyping(player: Player, textBox: Any) {
         try {
             if (cachedHelperField == null) {
                 if (!initializeReflection(textBox)) {
-                    if (++failedAttempts > 60) finishTask("打字初始化超时失败")
+                    retryOrStop(player)
                     return
                 }
                 clearTextBox(textBox)
@@ -119,7 +130,7 @@ object PostcardAutoFiller : BaseAutoFiller<String>() {
 
             val currentProgressText = targetText.substring(0, nextIndex)
             if (cachedPageField?.get(textBox) != currentProgressText) {
-                finishTask("原生输入拒绝，停止自动填写")
+                stop(player, Component.translatable("contactquests.autofill.failed"))
                 return
             }
             triggerRefresh(textBox)
@@ -127,14 +138,11 @@ object PostcardAutoFiller : BaseAutoFiller<String>() {
 
         } catch (e: Exception) {
             ContactQuests.error("PostcardAutoFiller: 打字过程出错", e)
-            finishTask("出错中止")
+            stop(player, Component.translatable("contactquests.autofill.failed"))
         }
     }
 
-    private fun fillContentInstant(screen: PostcardEditScreen): Boolean {
-        if (screen !is PostcardEditScreenAccessor) return false
-        val textBox = screen.`contactQuests$getTextBox`() ?: return false
-
+    private fun fillContentInstant(textBox: Any): Boolean {
         try {
             if (cachedHelperField == null && !initializeReflection(textBox)) return false
 

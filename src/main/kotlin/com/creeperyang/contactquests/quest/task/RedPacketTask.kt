@@ -73,11 +73,10 @@ class RedPacketTask(id: Long, quest: Quest) : ItemMatchingTask(id, quest) {
         val contentStack = getFirstItemFromRedPacket(stack)
         if (contentStack.isEmpty) return false
         if (blessing.isNotEmpty()) {
-            val stackBlessing = ContactMailNbt.getBlessing(stack).trim()
+            val stackBlessing = ContactMailNbt.getBlessing(stack)
             val ctx = tempContext
             val targetBlessing = if (ctx != null) getResolvedText(ctx.second, ctx.first) else blessing
-            val normalizedConfig = targetBlessing.replace("\\n", "\n").trim()
-            if (stackBlessing != normalizedConfig) return false
+            if (normalizeBlessing(stackBlessing) != normalizeBlessing(targetBlessing)) return false
         }
         if (itemStack.isEmpty) return true
         return isTargetItem(contentStack)
@@ -144,12 +143,29 @@ class RedPacketTask(id: Long, quest: Quest) : ItemMatchingTask(id, quest) {
         val player = Minecraft.getInstance().player
         val resolvedBlessing =
             if (player != null) getResolvedText(ClientQuestFile.INSTANCE.selfTeamData, player) else blessing
-        list.add(
-            Component.translatable("contactquest.task.redpacket.req_text").withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(resolvedBlessing).withStyle(ChatFormatting.GOLD))
-        )
+        if (resolvedBlessing.isNotBlank()) {
+            list.add(
+                Component.translatable("contactquest.task.redpacket.req_text").withStyle(ChatFormatting.GRAY)
+                    .append(Component.literal(resolvedBlessing).withStyle(ChatFormatting.GOLD))
+            )
+            if (normalizeBlessing(resolvedBlessing).length > MAX_TYPED_BLESSING) {
+                list.add(
+                    Component.translatable("contactquest.task.redpacket.long_text", MAX_TYPED_BLESSING)
+                        .withStyle(ChatFormatting.YELLOW)
+                )
+            }
+        }
 
         super.addMouseOverText(list, teamData)
+    }
+
+    companion object {
+        /** Contact 红包界面输入框的字数上限，只限制手动输入。 */
+        const val MAX_TYPED_BLESSING = 64
+
+        /** 任务里的 `\n` 表示换行。比较时两边用同一规则，首尾空白不影响结果。 */
+        @JvmStatic
+        fun normalizeBlessing(text: String): String = text.replace("\\n", "\n").trim()
     }
 
     object RedPacketPlaceholderSupport {

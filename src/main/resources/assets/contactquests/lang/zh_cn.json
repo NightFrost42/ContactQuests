@@ -37,7 +37,7 @@
   "contactquests.config.enable_delivery": "启用物流延迟 (Delivery Delay)",
   "contactquests.config.retry_interval": "重试间隔 (Ticks)",
   "contactquests.config.title": "Contact Quests 设置",
-  "contactquests.message.parcel_received": "你的队伍收到了一个新的任务包裹！",
+  "contactquests.message.parcel_received": "你的队伍收到了新的任务包裹！",
   "contactquests.sidebar.get_binder": "点击以获得团队邮箱绑定器",
   "ftbquests.reward.contactquests.parcel": "包裹",
   "ftbquests.reward.contactquests.parcel_all_table": "全table奖励包裹",
@@ -196,5 +196,17 @@
   "contactquests.mail.notice.unbound": "尚未绑定队伍邮箱。请在任务界面的邮件记录中领取绑定卡，绑定后会自动重试。",
   "contactquests.mail.notice.full": "队伍邮箱已满。请清理邮箱，邮件会自动重新投递。",
   "contactquests.mail.notice.waiting_team": "暂时找不到原队伍，邮件已保留，将自动重试。",
-  "contactquests.mail.notice.returned": "原队伍已解散，寄给 %s 的物品正在退回你的队伍邮箱。"
+  "contactquests.mail.notice.returned": "原队伍已解散，寄给 %s 的物品正在退回你的队伍邮箱。",
+  "contactquest.task.redpacket.long_text": "祝福语超过 %s 字，手动写不下，请使用“一键放入红包”。",
+  "contactquests.autofill.not_opened": "没有等到书写界面打开，已停止自动填写。请重新点击提交。",
+  "contactquests.autofill.failed": "自动填写没有成功，已停止。请手动填写。",
+  "contactquests.autofill.rejected": "物品没有放进去，已停止自动填写。请手动放入。",
+  "contactquests.autofill.wrong_item": "格子里已有不符合要求的物品，请先取出。",
+  "contactquests.autofill.missing": "背包里能放入的物品不够，还差 %s 个。",
+  "contactquests.autofill.envelope_full": "本封已装满，还差 %s 个，寄出后再填下一封。",
+  "contactquests.autofill.parcel_full": "包裹已装满，还差 %s 个，寄出后再填下一个。",
+  "contactquests.autofill.copy_text": "[点击复制正文]",
+  "contactquests.autofill.copy_text.hint": "复制后粘贴到明信片上即可",
+  "contactquests.binder.already_owned": "你的背包里已经有绑定卡了。",
+  "contactquests.binder.cooldown": "刚领取过绑定卡，请稍后再试。"
 }

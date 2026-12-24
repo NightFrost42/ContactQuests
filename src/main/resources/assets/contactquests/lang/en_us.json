@@ -37,7 +37,7 @@
   "contactquests.config.enable_delivery": "Delivery Delay",
   "contactquests.config.retry_interval": "Retry Interval (Ticks)",
   "contactquests.config.title": "Contact Quests Config",
-  "contactquests.message.parcel_received": "Your team has received a new quest parcel!",
+  "contactquests.message.parcel_received": "Your team has received new quest mail!",
   "contactquests.sidebar.get_binder": "Click to get Team Mailbox Binder",
   "ftbquests.reward.contactquests.parcel": "parcel",
   "ftbquests.reward.contactquests.parcel_all_table": "All table reward parcel",
@@ -196,5 +196,17 @@
   "contactquests.mail.notice.unbound": "No team mailbox. Get a binding card from the quest mail log. Delivery will retry automatically.",
   "contactquests.mail.notice.full": "Team mailbox full. Free up space and delivery will retry automatically.",
   "contactquests.mail.notice.waiting_team": "Original team unavailable. Delivery will retry automatically.",
-  "contactquests.mail.notice.returned": "The original team was disbanded. Items sent to %s are on their way back to your team mailbox."
+  "contactquests.mail.notice.returned": "The original team was disbanded. Items sent to %s are on their way back to your team mailbox.",
+  "contactquest.task.redpacket.long_text": "This blessing is longer than the %s characters you can type. Use \"Put in Red Packet\" to fill it in.",
+  "contactquests.autofill.not_opened": "The writing screen did not open, so auto-fill stopped. Please press Submit again.",
+  "contactquests.autofill.failed": "Auto-fill did not work and has stopped. Please fill it in by hand.",
+  "contactquests.autofill.rejected": "The items could not be put in, so auto-fill stopped. Please add them by hand.",
+  "contactquests.autofill.wrong_item": "The slot already holds an item this task does not accept. Please take it out first.",
+  "contactquests.autofill.missing": "You do not have enough items to put in. %s more needed.",
+  "contactquests.autofill.envelope_full": "This red packet is full. %s more needed: send it, then fill another.",
+  "contactquests.autofill.parcel_full": "This parcel is full. %s more needed: send it, then fill another.",
+  "contactquests.autofill.copy_text": "[Click to copy the text]",
+  "contactquests.autofill.copy_text.hint": "Copy it, then paste it onto the postcard",
+  "contactquests.binder.already_owned": "You already have a binding card in your inventory.",
+  "contactquests.binder.cooldown": "You just took a binding card. Please try again in a few seconds."
 }

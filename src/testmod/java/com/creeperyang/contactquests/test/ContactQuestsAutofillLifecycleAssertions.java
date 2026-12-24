@@ -75,6 +75,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import net.minecraft.client.GuiMessage;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 /**
  * Real Windows client scenarios, after install_synthetic_tasks in the integrated test world.
@@ -109,9 +111,11 @@ public final class ContactQuestsAutofillLifecycleAssertions {
             "parcel_reopen_pickup", "parcel_reopen_deposit",
             "red_packet_reopen_pickup", "red_packet_reopen_deposit", "postcard_reopen",
             "parcel_shared_prefilled", "postcard_intervention", "red_packet_empty",
-            "parcel_shared_send", "parcel_midflight_mutation");
+            "parcel_shared_send", "parcel_midflight_mutation",
+            "red_packet_limit_pearls", "red_packet_limit_single", "red_packet_limit_ordinary",
+            "red_packet_limit_mixed", "parcel_limit_pearls");
     private static final String PREFIX = "client.autofill.lifecycle.";
-    private static final String TEXT = "Lifecycle postcard: keep this draft on its own card.";
+    private static final String TEXT = "Lifecycle postcard: keep 100% of this draft, %s and %d included, on its own card.";
     private static final String BLESSING = "Lifecycle blessing without lost items";
     private static final long EXTRA_TASK_ID = 0x7f00000000000171L;
     private static final Set<String> completed = new java.util.HashSet<>();
@@ -130,6 +134,7 @@ public final class ContactQuestsAutofillLifecycleAssertions {
             if (active == null) {
                 active = new Session(phase);
                 configure(active);
+                if (active.limit != null) Minecraft.getInstance().gui.getChat().clearMessages(false);
                 Session s = active;
                 s.pending = s.server.submit(() -> seed(s));
                 return false;
@@ -210,6 +215,9 @@ public final class ContactQuestsAutofillLifecycleAssertions {
                 } else if (s.midflightMutation) {
                     require(s.mutated, "Mid-flight mutation never triggered");
                     verifyTransfer(s, client, 4, 0, 8);
+                } else if (s.limit != null) {
+                    verifyLimit(s, client);
+                    verifyLimitNotice(s.limit);
                 } else verifyMultitick(s);
                 s.pending = serverSnapshot(s);
                 s.stage = Stage.VERIFY;
@@ -333,6 +341,8 @@ public final class ContactQuestsAutofillLifecycleAssertions {
                 } else if (s.midflightMutation) {
                     verifyTransfer(s, server, 4, 0, 8);
                     verifyServerTrace(s);
+                } else if (s.limit != null) {
+                    verifyLimit(s, server);
                 } else {
                     verifyTransfer(s, server, s.empty ? 0 : s.shared ? 8 : 9, 0, s.empty ? 12 : s.shared ? 4 : 3);
                     verifyServerTrace(s);
@@ -420,7 +430,7 @@ public final class ContactQuestsAutofillLifecycleAssertions {
                     int input = count(state.inputs, s.good), cursor = state.cursor.getCount();
                     require(count(state.inventory, s.good) + input + (state.cursor.is(s.good) ? cursor : 0) == s.seedCount,
                             "Client transfer conservation failed: " + brief(state));
-                    if (!s.shared && !s.sharedSend && !s.empty) {
+                    if (!s.shared && !s.sharedSend && !s.empty && s.limit == null) {
                         int inv = count(state.inventory, s.good);
                         if (s.clientTrace.isEmpty() || !sameMaterial(s.clientTrace.get(s.clientTrace.size() - 1).state, state, s.good))
                             s.clientTrace.add(new Frame(ticks, state));
@@ -567,6 +577,31 @@ public final class ContactQuestsAutofillLifecycleAssertions {
         require(input + cursor + remaining == s.seedCount && (cursor == 0 || state.cursor.is(s.good)), "Conservation/cursor item mismatch");
     }
 
+    /** 填到物品或格子的上限就停，余下的留在背包，两种不能合并的物品不混装。 */
+    private static void verifyLimit(Session s, Snapshot state) {
+        ItemStack input = state.inputs.get(0);
+        require(state.inputs.size() == 1 && input.is(s.good) && input.getCount() == s.limit.filled && state.cursor.isEmpty()
+                        && count(state.inventory, s.good) == s.seedCount - s.limit.filled,
+                "Expected exactly " + s.limit.filled + " of " + s.limit.needed + " in one container: " + brief(state));
+        require(s.limit.stock.stream().anyMatch(stack -> ItemStack.isSameItemSameTags(stack, input)),
+                "Filled stack changed its components: " + brief(state));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyLimitNotice(Limit limit) throws Exception {
+        var messages = (List<GuiMessage>) read(Minecraft.getInstance().gui.getChat(), "allMessages");
+        var notice = messages.stream().limit(3).map(message -> message.content().getContents())
+                .filter(TranslatableContents.class::isInstance).map(TranslatableContents.class::cast)
+                .filter(contents -> contents.getKey().startsWith("contactquests.autofill.")).findFirst().orElse(null);
+        if (limit.notice == null) {
+            require(notice == null, "A complete fill still reported a problem: " + notice);
+            return;
+        }
+        require(notice != null && notice.getKey().equals(limit.notice)
+                        && ((Number) notice.getArgs()[0]).longValue() == limit.needed - limit.filled,
+                "Player was not told what is left: " + notice);
+    }
+
     private static void verifyReopen(Session s, Snapshot client, Snapshot server) {
         require(s.secondScreen != null && ticks - s.reopenedAt >= 24, "No stable immediate reopened screen");
         List<ItemStack> expected = copy(s.seeded.inventory);
@@ -635,7 +670,7 @@ public final class ContactQuestsAutofillLifecycleAssertions {
     private static void configure(Session s) {
         if (s.task instanceof ItemMatchingTask itemTask) {
             itemTask.setItemStack(s.empty ? ItemStack.EMPTY : new ItemStack(s.good));
-            s.task.setCount((s.shared || s.sharedSend) ? 3 : s.empty ? 1 : 9);
+            s.task.setCount(s.limit != null ? s.limit.needed : (s.shared || s.sharedSend) ? 3 : s.empty ? 1 : 9);
         }
         s.task.setTargetAddressee(s.recipient);
         if (s.task instanceof RedPacketTask red) red.setBlessing(BLESSING);
@@ -705,6 +740,8 @@ public final class ContactQuestsAutofillLifecycleAssertions {
         if (s.postcard) {
             player.getInventory().getItem(0).setHoverName(Component.literal("Lifecycle original card"));
             player.getInventory().getItem(1).setHoverName(Component.literal("Lifecycle second card"));
+        } else if (s.limit != null) {
+            for (int i = 0; i < s.limit.stock.size(); i++) player.getInventory().setItem(12 + i, s.limit.stock.get(i).copy());
         } else player.getInventory().setItem(9, new ItemStack(s.good, s.seedCount));
         player.getInventory().setItem(10, new ItemStack(Items.DIRT, 3));
         player.getInventory().setItem(11, new ItemStack(Items.STICK, 7));
@@ -829,6 +866,7 @@ public final class ContactQuestsAutofillLifecycleAssertions {
                 : s.midflightMutation ? "mid-flight task change stopped at 4, returned 8 diamonds to slot 9 and left cursor empty"
                 : s.intervention ? "native manual input stopped old typing; Done saved the exact draft"
                 : s.empty ? "configured EMPTY task filled blessing and native Seal saved empty contents"
+                : s.limit != null ? "filled " + s.limit.filled + " of " + s.limit.needed + " by the real stack limit, stopped and reported " + s.limit.notice
                 : "need 9 from 12: pickup, deposits 4/4/1, return 3 on distinct ticks; " + s.clientTrace)
                 : "stage=" + s.outcomeStage + "; " + s.failure + "; beforeClose=" + s.beforeClose
                         + "; closedServer=" + s.closedServer + "; clientTrace=" + s.clientTrace
@@ -957,6 +995,29 @@ public final class ContactQuestsAutofillLifecycleAssertions {
         @Override public String toString() { return tick + ":" + brief(state); }
     }
     private record ObservedMenu(AbstractContainerMenu menu, ContainerListener listener) {}
+    /** 任务需要 needed 个，背包里有 stock，本次应放入 filled 个并给出 notice 提示（null 表示正常完成）。 */
+    private record Limit(int needed, List<ItemStack> stock, int filled, String notice) {}
+
+    private static Limit limit(String phase) {
+        return switch (phase) {
+            case "red_packet_limit_pearls" -> new Limit(40, stacks(Items.ENDER_PEARL, 16, 16, 8), 16, "contactquests.autofill.envelope_full");
+            case "parcel_limit_pearls" -> new Limit(40, stacks(Items.ENDER_PEARL, 16, 16, 8), 16, "contactquests.autofill.parcel_full");
+            case "red_packet_limit_single" -> new Limit(2, stacks(Items.IRON_SWORD, 1, 1), 1, "contactquests.autofill.envelope_full");
+            case "red_packet_limit_ordinary" -> new Limit(64, stacks(Items.IRON_INGOT, 40, 40), 64, null);
+            case "red_packet_limit_mixed" -> {
+                List<ItemStack> mixed = stacks(Items.IRON_INGOT, 5, 5);
+                mixed.get(1).setHoverName(Component.literal("Named ingot"));
+                yield new Limit(9, mixed, 5, "contactquests.autofill.missing");
+            }
+            default -> null;
+        };
+    }
+
+    private static List<ItemStack> stacks(Item item, int... counts) {
+        List<ItemStack> result = new ArrayList<>();
+        for (int count : counts) result.add(new ItemStack(item, count));
+        return result;
+    }
 
     private static final class Session {
         final String phase, type, recipient;
@@ -966,6 +1027,7 @@ public final class ContactQuestsAutofillLifecycleAssertions {
         final ContactTask task;
         final Object filler;
         final Item good;
+        final Limit limit;
         final long oldCount;
         final String oldRecipient, oldText, oldStyle;
         final ItemStack oldItem;
@@ -1002,7 +1064,8 @@ public final class ContactQuestsAutofillLifecycleAssertions {
             sharedSend = phase.equals("parcel_shared_send"); midflightMutation = phase.equals("parcel_midflight_mutation");
             wrapping = phase.startsWith("wrapping_") || shared || sharedSend; empty = phase.equals("red_packet_empty");
             closeOnly = phase.contains("_close_"); reopen = phase.contains("reopen"); intervention = phase.equals("postcard_intervention");
-            seedCount = sharedSend ? 6 : 12;
+            limit = limit(phase);
+            seedCount = limit != null ? limit.stock.stream().mapToInt(ItemStack::getCount).sum() : sharedSend ? 6 : 12;
             recipient = sharedSend ? "CQ_lifecycle_shared_send" : "CQ lifecycle " + phase;
             type = postcard ? "postcard" : phase.startsWith("red_packet_") ? "red_packet" : "parcel";
             task = (ContactTask) read(null, postcard ? "postcardTask" : type.equals("parcel") ? "parcelTask" : "redPacketTask");
@@ -1011,7 +1074,7 @@ public final class ContactQuestsAutofillLifecycleAssertions {
             for (Object other : List.of(ParcelAutoFiller.INSTANCE, RedPacketAutoFiller.INSTANCE, PostcardAutoFiller.INSTANCE))
                 require(Boolean.FALSE.equals(read(other, "isTaskScheduled")) && read(other, "taskData") == null, "Previous autofill is still active");
             server = mc.getSingleplayerServer(); owner = mc.player.getUUID();
-            good = type.equals("red_packet") ? Items.GOLD_INGOT : Items.DIAMOND;
+            good = limit != null ? limit.stock.get(0).getItem() : type.equals("red_packet") ? Items.GOLD_INGOT : Items.DIAMOND;
             oldCount = task.getCount(); oldRecipient = task.getTargetAddressee();
             oldItem = task instanceof ItemMatchingTask item ? item.getItemStack().copy() : ItemStack.EMPTY;
             oldText = task instanceof PostcardTask card ? card.getPostcardText() : task instanceof RedPacketTask red ? red.getBlessing() : "";

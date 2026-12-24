@@ -154,7 +154,7 @@ public final class ContactQuestsExtendedGameTests {
         return result;
     }
 
-    private static void cleanupMailbox(UUID ownerId) {
+    static void cleanupMailbox(UUID ownerId) {
         PlatformHelper.resetMailboxContents(ownerId);
         var pos = PlatformHelper.getMailboxPos(ownerId);
         if (pos != null) PlatformHelper.removeMailboxData(pos);

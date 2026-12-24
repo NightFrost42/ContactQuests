@@ -372,11 +372,9 @@ public final class ContactQuestsFeatureGameTests {
                 helper.assertTrue(rejected && ChoiceTemplateConfig.INSTANCE.select("cqtest_templates", net.minecraft.util.RandomSource.create()).getId().equals("only"),
                         "Invalid duplicate/zero/oversized template replaced the active configuration");
             }
-            rejected = false;
-            try { ChoiceTemplateConfig.INSTANCE.fill(new ChoiceTemplateConfig.Template("oversized_fill", 1, "{reward}"),
-                    Map.of("reward", "x".repeat(2001))); }
-            catch (IllegalArgumentException expected) { rejected = true; }
-            helper.assertTrue(rejected, "Overlong filled Contact postcard was accepted");
+            helper.assertTrue(ChoiceTemplateConfig.INSTANCE.fill(new ChoiceTemplateConfig.Template("oversized_fill", 1, "{reward}"),
+                            Map.of("reward", "x".repeat(2001))).equals("x".repeat(1023)),
+                    "Overlong postcard text blocked the claim instead of being cut at the card limit");
         } finally { ChoiceTemplateConfig.INSTANCE.configure(original); }
         helper.succeed();
     }
