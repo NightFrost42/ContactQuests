@@ -43,7 +43,7 @@ public final class ContactQuestsReliabilityGameTests {
     private ContactQuestsReliabilityGameTests() {}
 
     /** 投递队列里属于该玩家与队伍、尚未送达的物品数量。 */
-    private static int pending(ServerLevel level, UUID player, UUID team, Item item) {
+    static int pending(ServerLevel level, UUID player, UUID team, Item item) {
         int total = 0;
         for (Tag raw : RewardDeliverySavedData.Companion.get(level).save(new CompoundTag())
                 .getList("PendingRewards", Tag.TAG_COMPOUND)) {
@@ -58,7 +58,7 @@ public final class ContactQuestsReliabilityGameTests {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<UUID, ServerPlayer> online(ServerLevel level) throws Exception {
+    static Map<UUID, ServerPlayer> online(ServerLevel level) throws Exception {
         var field = net.minecraft.server.players.PlayerList.class.getDeclaredField("playersByUUID");
         field.setAccessible(true);
         return (Map<UUID, ServerPlayer>) field.get(level.getServer().getPlayerList());

@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 @PrefixGameTestTemplate(false)
 public final class ContactQuestsLlmTransportGameTests {
     private record Request(String path, Map<String, String> headers, JsonObject body) {}
-    private record Answer(int status, String body) {}
+    private record Answer(int status, String body, boolean stall) {}
 
     private static final class Endpoint implements AutoCloseable {
         private final ServerSocket socket = new ServerSocket();
@@ -24,6 +24,7 @@ public final class ContactQuestsLlmTransportGameTests {
         private final BlockingQueue<Request> requests = new LinkedBlockingQueue<>();
         private final Thread thread;
         private volatile Throwable failure;
+        private final CompletableFuture<Boolean> disconnected = new CompletableFuture<>();
         Endpoint() throws IOException {
             socket.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0));
             thread = new Thread(this::serve, "CQ-Test-HTTP");
@@ -31,7 +32,9 @@ public final class ContactQuestsLlmTransportGameTests {
             thread.start();
         }
         String url() { return "http://127.0.0.1:" + socket.getLocalPort() + "/v1"; }
-        void answer(int status, String body) { answers.add(new Answer(status, body)); }
+        void answer(int status, String body) { answers.add(new Answer(status, body, false)); }
+        /** Sends the headers and half of the body, then keeps the connection open without finishing. */
+        void stall(String body) { answers.add(new Answer(200, body, true)); }
         Request request() throws Exception {
             var value = requests.poll(3, TimeUnit.SECONDS);
             if (failure != null) throw new AssertionError("Fixed HTTP fixture failed", failure);
@@ -59,7 +62,8 @@ public final class ContactQuestsLlmTransportGameTests {
                     var out = connection.getOutputStream();
                     out.write(("HTTP/1.1 " + answer.status + " Test\r\nContent-Type: application/json\r\nContent-Length: " + bytes.length
                             + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-                    out.write(bytes); out.flush();
+                    out.write(bytes, 0, answer.stall ? bytes.length / 2 : bytes.length); out.flush();
+                    if (answer.stall) disconnected.complete(in.read() == -1);
                 }
             } catch (Throwable error) { if (!socket.isClosed()) failure = error; }
         }
@@ -289,6 +293,50 @@ public final class ContactQuestsLlmTransportGameTests {
             }
             rejected(helper, () -> NpcLlmTransport.INSTANCE.call(provider(endpoint.url(), "CQ_TEST_ABSENT_CREDENTIAL_" + UUID.randomUUID().toString().replace("-", "")), input),
                     "missing configured API credential");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void httpNpcTimeoutCoversStalledResponseBody(GameTestHelper helper) throws Exception {
+        try (var endpoint = new Endpoint()) {
+            var provider = new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "", "model", "default", 1, 512, List.of());
+            endpoint.stall(reaction("This reply never finishes", "discard"));
+            long started = System.nanoTime();
+            rejected(helper, () -> NpcLlmTransport.INSTANCE.call(provider, input("default", Set.of())), "a response body that never finished");
+            long millis = (System.nanoTime() - started) / 1_000_000;
+            endpoint.request();
+            helper.assertTrue(millis < 3500, "A stalled provider held the worker thread for " + millis + " ms");
+            helper.assertTrue(endpoint.disconnected.get(3, TimeUnit.SECONDS), "The timed-out connection was left open");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void httpNpcProviderCompatibilitySettingsReachTheRequest(GameTestHelper helper) throws Exception {
+        try (var endpoint = new Endpoint()) {
+            var custom = new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "", "model", "default", 5, 700,
+                    List.of(), "MyPack/1.0 (NPC mail)", "max_completion_tokens");
+            var message = JsonParser.parseString(reaction("Null tools are not a failure", "keep")).getAsJsonObject();
+            message.getAsJsonArray("choices").get(0).getAsJsonObject().getAsJsonObject("message").add("tool_calls", JsonNull.INSTANCE);
+            endpoint.answer(200, message.toString());
+            var response = NpcLlmTransport.INSTANCE.call(custom, input("default", Set.of()));
+            var request = endpoint.request();
+            helper.assertTrue(response.getText().equals("Null tools are not a failure") && response.getTools().isEmpty(),
+                    "A provider that spells out empty tool_calls as null was rejected");
+            helper.assertTrue(request.headers.get("user-agent").equals("MyPack/1.0 (NPC mail)")
+                    && request.body.get("max_completion_tokens").getAsInt() == 700 && !request.body.has("max_tokens"),
+                    "Configured client name or token field was ignored");
+
+            var limits = new NpcLlmConfig.RewardLimits(2, 7, 9, false, List.of("#c:gems"), List.of("minecraft:diamond"));
+            endpoint.answer(200, reaction("Limits announced", "keep"));
+            NpcLlmTransport.INSTANCE.call(custom, new NpcLlmTransport.Input("NPC", "Persona", "model", "default", List.of(), "text",
+                    Set.of("publish_quest"), limits, false));
+            var function = endpoint.request().body.getAsJsonArray("tools").get(0).getAsJsonObject().getAsJsonObject("function");
+            String description = function.get("description").getAsString();
+            helper.assertTrue(description.contains("at most 2 rewards, 7 of one item, 9 items") && description.contains("#c:gems")
+                    && description.contains("minecraft:diamond") && !function.toString().contains("ftbquests:checkmark"),
+                    "The model was not told about the server's publication limits");
         }
         helper.succeed();
     }

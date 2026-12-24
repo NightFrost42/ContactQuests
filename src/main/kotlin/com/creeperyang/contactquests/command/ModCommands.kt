@@ -39,6 +39,10 @@ object ModCommands {
         SharedSuggestionProvider.suggest(quotedNames, builder)
     }
 
+    private val HOLDING_NPC_SUGGESTION_PROVIDER = SuggestionProvider<CommandSourceStack> { context, builder ->
+        SharedSuggestionProvider.suggest(NpcLlmService.namesHoldingItems(context.source.level).map { "\"$it\"" }, builder)
+    }
+
     @SubscribeEvent
     fun onRegisterCommands(event: RegisterCommandsEvent) {
         val dispatcher = event.dispatcher
@@ -74,6 +78,7 @@ object ModCommands {
                             Commands.literal("returnkept")
                                 .then(
                                     Commands.argument("npc", StringArgumentType.string())
+                                        .suggests(HOLDING_NPC_SUGGESTION_PROVIDER)
                                         .then(Commands.argument("target", EntityArgument.player()).executes { ctx ->
                                             val name = StringArgumentType.getString(ctx, "npc")
                                             val target = EntityArgument.getPlayer(ctx, "target")

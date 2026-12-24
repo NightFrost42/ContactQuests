@@ -5618,6 +5618,86 @@
       ]
     },
     {
+      "id": "gametest.httpNpcTimeoutCoversStalledResponseBody",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The configured timeout covers the whole response; a provider that stalls mid-body is disconnected on time",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.httpNpcProviderCompatibilitySettingsReachTheRequest",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Custom client name and token field reach the wire, null tool_calls are accepted, and publication limits are announced to the model",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmOldConfigGainsNewSettingsWithoutLosingContent",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "An old npc_llm.json gains the new settings with a backup, keeps unknown content, and rejected files stay untouched",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmInvalidSettingsNameTheExactField",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Every rejected AI NPC setting names the exact provider, NPC and field",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmRetryBacksOffThenWaitsOrReturnsMail",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Provider failures back off, notify the sender only twice, then keep waiting or return the letter as configured",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmOfflineSendersPauseWithoutBlockingTeammates",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Requests pause for offline senders without blocking or losing teammates' letters",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmPublishedRewardsStayWithinConfiguredLimits",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "AI-published rewards respect count, total, item-list, item-data and task-type limits, including tables and random bonuses",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.llmRetiredNpcReturnsEverythingItHolds",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A removed or disabled NPC returns kept, escrowed and unanswered items to the right player exactly once",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

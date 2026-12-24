@@ -10,20 +10,24 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Flow
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 object NpcLlmTransport {
-    private const val MAGPIE_USER_AGENT = "Magpie/0.1.3933"
     data class Tool(val id: String, val name: String, val arguments: JsonObject)
     data class Response(val text: String, val tools: List<Tool>, val mailPolicy: String? = null)
-    data class Input(
+    data class Input @JvmOverloads constructor(
         val npc: String,
         val persona: String,
         val model: String,
         val reasoning: String,
         val history: List<NpcLlmSavedData.Turn>,
         val text: String,
-        val tools: Set<String>
+        val tools: Set<String>,
+        val rewardLimits: NpcLlmConfig.RewardLimits = NpcLlmConfig.RewardLimits(),
+        val allowCheckmarkTasks: Boolean = true
     )
     private val client: HttpClient by lazy {
         HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
@@ -140,11 +144,13 @@ object NpcLlmTransport {
         val hasTools = allowTools && input.tools.isNotEmpty()
         val body = JsonObject().apply {
             addProperty("model", input.model)
-            addProperty("max_tokens", provider.maxTokens)
+            addProperty(provider.maxTokensField, provider.maxTokens)
             add("messages", messages)
             if (!hasTools) add("response_format", JsonObject().apply { addProperty("type", "json_object") })
             if (input.reasoning != "default") addProperty("reasoning_effort", input.reasoning)
-            if (hasTools) add("tools", JsonArray().apply { input.tools.sorted().forEach { name -> add(schema(name)) } })
+            if (hasTools) add("tools", JsonArray().apply {
+                input.tools.sorted().forEach { name -> add(schema(name, input.rewardLimits, input.allowCheckmarkTasks)) }
+            })
         }
         val key = if (provider.apiKeyEnv.isBlank()) "" else System.getenv(provider.apiKeyEnv)
             ?: error("Configured API credential is absent")
@@ -152,14 +158,12 @@ object NpcLlmTransport {
             if (it.endsWith("/chat/completions")) it else "$it/chat/completions"
         }
         val builder = HttpRequest.newBuilder(URI(endpoint))
-            .timeout(Duration.ofSeconds(provider.timeoutSeconds.toLong()))
             .header("Content-Type", "application/json")
-            // 本机网关会拒绝默认 Java HttpClient User-Agent，显式指定客户端标识以保障稳定连通。
-            .header("User-Agent", MAGPIE_USER_AGENT)
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+        // 部分网关会拒绝 Java 默认的客户端标识；留空则使用 Java 默认值。
+        if (provider.userAgent.isNotBlank()) builder.header("User-Agent", provider.userAgent)
         if (key.isNotBlank()) builder.header("Authorization", "Bearer $key")
-        // 结构化工具规划耗时可能达数十秒；直接在工作线程同步读取完整响应体，使超时涵盖数据传输全过程而非仅等待响应头。
-        val result = client.send(builder.build(), boundedBodyHandler(262144))
+        val result = await(client.sendAsync(builder.build(), boundedBodyHandler(262144)), provider.timeoutSeconds)
         val text = String(result.body(), Charsets.UTF_8)
         require(result.statusCode() in 200..299) { "Provider request failed (${result.statusCode()})" }
         val envelope = parseObject(text, "HTTP response")
@@ -170,7 +174,9 @@ object NpcLlmTransport {
             ?.takeIf { it.isJsonObject }?.asJsonObject
             ?: error("Provider HTTP response has no message object")
         val content = message["content"]?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-        val tools = message.getAsJsonArray("tool_calls")?.map { raw ->
+        val calls = message["tool_calls"]?.takeUnless { it.isJsonNull }
+        require(calls == null || calls.isJsonArray) { "Provider tool_calls must be an array" }
+        val tools = calls?.asJsonArray?.map { raw ->
             val t = raw.takeIf { it.isJsonObject }?.asJsonObject ?: error("Provider tool call must be an object")
             val f = t.getAsJsonObject("function") ?: error("Provider tool call has no function object")
             val arguments = f["arguments"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
@@ -203,6 +209,19 @@ object NpcLlmTransport {
             "Invalid NPC reaction"
         }
         return Response(reply, emptyList(), policy)
+    }
+
+    /** HttpRequest 自带的超时只等到响应头；这里限制整次请求，服务商发到一半卡住时也能按时断开。 */
+    private fun <T> await(pending: CompletableFuture<T>, seconds: Int): T = try {
+        pending.get(seconds.toLong(), TimeUnit.SECONDS)
+    } catch (timeout: TimeoutException) {
+        pending.cancel(true)
+        throw IllegalStateException("Provider did not finish within $seconds seconds", timeout)
+    } catch (interrupted: InterruptedException) {
+        pending.cancel(true)
+        throw interrupted
+    } catch (failure: ExecutionException) {
+        throw failure.cause ?: failure
     }
 
     private fun boundedBodyHandler(limit: Int): HttpResponse.BodyHandler<ByteArray> =
@@ -283,7 +302,12 @@ object NpcLlmTransport {
         }
     }
 
-    fun schema(name: String): JsonObject = JsonParser.parseString(
+    @JvmOverloads
+    fun schema(
+        name: String,
+        limits: NpcLlmConfig.RewardLimits = NpcLlmConfig.RewardLimits(),
+        allowCheckmark: Boolean = true
+    ): JsonObject = JsonParser.parseString(
         if (name == "get_quest")
             "\n        " +
                 """{"type":"function","function":{"name":"get_quest",""" +
@@ -310,10 +334,17 @@ object NpcLlmTransport {
                 "\n    "
     ).asJsonObject.also { schema ->
         if (name == "publish_quest") {
-            val properties = schema.getAsJsonObject("function")
-                .getAsJsonObject("parameters")
-                .getAsJsonObject("properties")
-            for ((field, allowed) in mapOf("tasks" to NpcLlmTools.taskTypes, "rewards" to NpcLlmTools.rewardTypes)) {
+            val function = schema.getAsJsonObject("function")
+            // 事先告诉模型上限，减少因超限被拒绝的发布。
+            function.addProperty("description", function["description"].asString +
+                " Server limits per quest: at most ${limits.maxRewards} rewards, ${limits.maxItemCount} of one item, " +
+                "${limits.maxTotalItems} items in total, counting random bonuses and every table entry given." +
+                (if (limits.allowItemData) "" else " Reward items must not carry custom data.") +
+                (if (limits.allowedItems.isEmpty()) "" else " Allowed reward items: ${limits.allowedItems.joinToString().take(1000)}.") +
+                (if (limits.deniedItems.isEmpty()) "" else " Forbidden reward items: ${limits.deniedItems.joinToString().take(1000)}."))
+            val properties = function.getAsJsonObject("parameters").getAsJsonObject("properties")
+            val types = mapOf("tasks" to NpcLlmTools.taskTypes(allowCheckmark), "rewards" to NpcLlmTools.rewardTypes)
+            for ((field, allowed) in types) {
                 val type = properties.getAsJsonObject(field)
                     .getAsJsonObject("items")
                     .getAsJsonObject("properties")

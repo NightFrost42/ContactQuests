@@ -12,10 +12,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import net.minecraftforge.fml.loading.FMLPaths
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import kotlin.random.Random
 
 enum class ErrorSolveType {
@@ -205,8 +202,8 @@ object NpcConfigManager {
         return try {
             val next = GSON.toJson(updated).toByteArray()
             check(previous.contentEquals(Files.readAllBytes(path))) { "File changed since last load" }
-            replace(path.resolveSibling("npc_config.json.bak"), previous)
-            replace(path, next)
+            ConfigFiles.replace(path.resolveSibling("npc_config.json.bak"), previous)
+            ConfigFiles.replace(path, next)
             loadedBytes = next
             true
         } catch (e: Exception) {
@@ -216,17 +213,4 @@ object NpcConfigManager {
         }
     }
 
-    private fun replace(path: Path, bytes: ByteArray) {
-        val temp = Files.createTempFile(path.parent, "npc_config", ".tmp")
-        try {
-            Files.write(temp, bytes)
-            try {
-                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING)
-            }
-        } finally {
-            Files.deleteIfExists(temp)
-        }
-    }
 }

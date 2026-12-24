@@ -37,7 +37,9 @@ class NpcLlmSavedData : SavedData() {
         var toolReplyText: String = "",
         var toolMailPolicy: String = "",
         // 寄存物本身不记录来源；队伍解散时退给最后一位寄件人。
-        var lastPlayer: UUID? = null
+        var lastPlayer: UUID? = null,
+        // 当前信件连续失败的次数；重启后接着计数，不会重新从短间隔开始。
+        var failures: Int = 0
     ) {
         // An already resolved keep can yield the head of the inbox without surrendering its items.
         val heldMail = mutableListOf<Mail>()
@@ -89,6 +91,7 @@ class NpcLlmSavedData : SavedData() {
             target.pendingText = c.pendingText
             target.replyText = c.replyText
             target.retryAfterTick = c.retryAfterTick
+            target.failures = c.failures
             target.mailPolicy = c.mailPolicy
             target.resolved = c.resolved
             target.pendingTools.addAll(c.pendingTools)
@@ -124,6 +127,7 @@ class NpcLlmSavedData : SavedData() {
                     putString("pending_text", c.pendingText)
                     putString("reply", c.replyText)
                     putLong("retry_after_tick", c.retryAfterTick)
+                    if (c.failures > 0) putInt("failures", c.failures)
                     putString("mail_policy", c.mailPolicy)
                     putBoolean("resolved", c.resolved)
                     putString("tool_reply", c.toolReplyText)
@@ -222,6 +226,7 @@ class NpcLlmSavedData : SavedData() {
                 c.replyText = t.getString("reply")
                 c.retryAfterTick =
                     if (t.contains("retry_after_tick")) t.getLong("retry_after_tick") else Long.MIN_VALUE
+                c.failures = t.getInt("failures")
                 c.mailPolicy = t.getString("mail_policy")
                 c.resolved = t.getBoolean("resolved")
                 c.toolReplyText = t.getString("tool_reply")
