@@ -60,6 +60,21 @@ object SavedOverrideBaselines {
         return result
     }
 
+    /** 用 [obj] 的原值执行 [read]，不受当前存档的覆写影响。 */
+    internal fun <R> withoutOverrides(obj: QuestObjectBase, read: () -> R): R {
+        val known = entries[obj] ?: return read()
+        val saved = QuestOverrideSavedData.get((obj.questFile as ServerQuestFile).server.overworld()).getOverride(obj.id) ?: return read()
+        val fields = fields(obj)
+        val overridden = known.filter { (key, entry) -> saved.contains(key) && same(fields.getValue(key).get(), entry.value) }
+        val current = overridden.keys.associateWith { fields.getValue(it).get() }
+        try {
+            overridden.forEach { (key, entry) -> fields.getValue(key).set(copy(entry.baseline)) }
+            return read()
+        } finally {
+            current.forEach { (key, value) -> fields.getValue(key).set(value) }
+        }
+    }
+
     /** 用原值执行 [write]，随后恢复当前存档的覆写值。管理员在覆写之后改过的字段以新值为准，对应覆写作废。 */
     @JvmStatic
     fun writeGlobal(file: ServerQuestFile, write: Runnable) {

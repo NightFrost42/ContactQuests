@@ -4,6 +4,7 @@ import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestSync.LOGGER
 import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestSync.parseId
 import com.creeperyang.contactquests.data.CollectionSavedData
+import com.creeperyang.contactquests.quest.QuestGraphBatch
 import com.creeperyang.contactquests.quest.QuestGraphService
 import com.creeperyang.contactquests.quest.QuestGraphSettings
 import com.creeperyang.contactquests.quest.reward.PostcardReward
@@ -14,7 +15,9 @@ import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.TeamData
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import dev.latvian.mods.kubejs.event.EventGroup
+import dev.latvian.mods.kubejs.event.EventExceptionHandler
 import dev.latvian.mods.kubejs.event.EventJS
+import dev.latvian.mods.kubejs.util.ConsoleJS
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
@@ -23,6 +26,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import java.util.UUID
 import java.util.function.BiFunction
+import java.util.function.Consumer
 import java.util.function.Supplier
 
 /** KubeJS 公开门面与事件组定义（对外暴露为 `ContactQuests` 全局绑定与 `ContactEvents` 事件组）。 */
@@ -34,6 +38,8 @@ object ContactKubeJSPlugin {
     val TAG_UNLOCKED = GROUP.server("tagUnlocked", Supplier { QuestStateEventJS::class.java })!!
     val MUTEX_CHANGED = GROUP.server("mutexChanged", Supplier { QuestStateEventJS::class.java })!!
     val SCRIPT_BLOCK_CHANGED = GROUP.server("scriptBlockChanged", Supplier { QuestStateEventJS::class.java })!!
+    /** 定义任务。开服和每次 `/reload` 都会触发，所以改完脚本重载就能看到结果。 */
+    val QUESTS = GROUP.server("quests", Supplier { QuestBatchJS::class.java })!!
 
     @JvmStatic
     fun init() {
@@ -47,7 +53,28 @@ object ContactKubeJSPlugin {
     }
 
     @JvmStatic
-    fun loadPersistentData(server: MinecraftServer) = KubeJSObjectEditors.loadPersistentData(server)
+    fun loadPersistentData(server: MinecraftServer) {
+        defineQuests(server)
+        KubeJSObjectEditors.loadPersistentData(server)
+    }
+
+    /** 执行全部 `ContactEvents.quests` 脚本。它们是同一批，有一处错误就全部不生效，任务保持上一次的样子。 */
+    private fun defineQuests(server: MinecraftServer) {
+        if (!QUESTS.hasListeners() || ServerQuestFile.INSTANCE == null) return
+        try {
+            val result = QuestGraphBatch.run(server.overworld(), false) { batch ->
+                val event = QuestBatchJS(server, batch)
+                QUESTS.post(event, null, EventExceptionHandler { _, _, error ->
+                    event.stopped = true
+                    error
+                })
+                if (event.stopped) batch.fail("A script stopped early; its error is shown above")
+            }
+            if (result.ok) LOGGER.info("ContactEvents.quests: {}", result) else ConsoleJS.SERVER.error("ContactEvents.quests: $result")
+        } catch (e: Exception) {
+            ConsoleJS.SERVER.error("ContactEvents.quests could not run", e)
+        }
+    }
 
     @JvmStatic
     fun getData(player: Player): TeamData {
@@ -58,6 +85,16 @@ object ContactKubeJSPlugin {
     }
 
     // region 任务图谱构建与增删改查门面
+
+    /** 一次定义一批任务，全部成功才生效。有错误时抛出异常，里面列出全部问题。 */
+    @JvmStatic fun batch(server: MinecraftServer, define: Consumer<QuestBatchJS>): QuestGraphBatch.Result =
+        run(server, false, define).also { check(it.ok) { it.toString() } }
+
+    /** 和 [batch] 相同，但只检查，不做任何改动。 */
+    @JvmStatic fun check(server: MinecraftServer, define: Consumer<QuestBatchJS>): QuestGraphBatch.Result = run(server, true, define)
+
+    private fun run(server: MinecraftServer, checkOnly: Boolean, define: Consumer<QuestBatchJS>) =
+        QuestGraphBatch.run(server.overworld(), checkOnly) { define.accept(QuestBatchJS(server, it)) }
 
     @JvmStatic fun createChapter(level: ServerLevel, key: String, titleOrOptions: Any?) = creationArguments(titleOrOptions).let {
         QuestGraphApi.createChapter(level, key, it.first, it.second)
@@ -76,43 +113,27 @@ object ContactKubeJSPlugin {
     @JvmStatic fun createQuest(level: ServerLevel, chapterId: String, key: String, title: String?, options: Any?) =
         QuestGraphApi.createQuest(level, chapterId, key, title.orEmpty(), creationOptions(options))
 
-    private fun normalizeRhinoValue(value: Any?): Any? = when {
-        value is CharSequence && value.javaClass.name == "dev.latvian.mods.rhino.ConsString" -> value.toString()
-        value is Map<*, *> -> LinkedHashMap<Any?, Any?>(value.size).apply {
-            value.forEach { (k, v) -> put(normalizeRhinoValue(k), normalizeRhinoValue(v)) }
-        }
-        value is List<*> -> value.map { normalizeRhinoValue(it) }
-        value is Collection<*> -> value.map { normalizeRhinoValue(it) }
-        else -> value
-    }
+    private fun creationArguments(value: Any?): Pair<String, Map<String, Any?>> = "" to ScriptValues.titled(value)
 
-    private fun normalizeOptions(map: Map<*, *>): Map<String, Any?> =
-        map.entries.associate { (key, option) ->
-            val normalizedKey = normalizeRhinoValue(key)
-            require(normalizedKey is String) { "Creation option keys must be strings" }
-            normalizedKey to normalizeRhinoValue(option)
-        }
+    private fun creationOptions(value: Any?): Map<String, Any?> = ScriptValues.options(value)
 
-    private fun creationArguments(value: Any?): Pair<String, Map<String, Any?>> = when (value) {
-        null -> "" to emptyMap()
-        is CharSequence -> value.toString() to emptyMap()
-        is Map<*, *> -> "" to normalizeOptions(value)
-        else -> error("Creation needs a title string, an options object, or null")
-    }
-
-    private fun creationOptions(value: Any?): Map<String, Any?> = when {
-        value == null || value is CharSequence && value.isBlank() -> emptyMap()
-        value is Map<*, *> -> normalizeOptions(value)
-        else -> error("Creation options need an object or a blank default")
-    }
-
-    private fun creationChildren(value: Any?): List<Map<String, Any?>> = when {
-        value == null || value is CharSequence && value.isBlank() -> emptyList()
-        value is List<*> -> value.map { child ->
+    private fun creationChildren(value: Any?): List<Map<String, Any?>> = when (val plain = ScriptValues.plain(value)) {
+        null -> emptyList()
+        is String -> emptyList<Map<String, Any?>>().also { require(plain.isBlank()) { "Quest children need an array or a blank default" } }
+        is List<*> -> plain.map { child ->
             require(child is Map<*, *>) { "Quest children must be objects" }
             creationOptions(child)
         }
         else -> error("Quest children need an array or a blank default")
+    }
+
+    private fun creationData(value: Any?): CompoundTag = QuestGraphSettings.creationData(ScriptValues.plain(value))
+
+    /** 修改现有对象时，没有值的字段就是不改。 */
+    private fun changes(value: Any?): CompoundTag = when (val plain = ScriptValues.plain(value)) {
+        is CompoundTag -> plain
+        is Map<*, *> -> QuestGraphSettings.creationData(plain.filterValues { it != null })
+        else -> error("The changes must be an object such as { count: 5 }")
     }
 
     @JvmStatic fun getChapter(level: ServerLevel, id: String) = QuestGraphApi.getChapter(level, id)
@@ -123,17 +144,19 @@ object ContactKubeJSPlugin {
     @JvmStatic fun listQuests(level: ServerLevel, chapterId: String) = QuestGraphApi.listQuests(level, chapterId)
     @JvmStatic fun listTasks(level: ServerLevel, questId: String) = QuestGraphApi.listTasks(level, questId)
     @JvmStatic fun listRewards(level: ServerLevel, questId: String) = QuestGraphApi.listRewards(level, questId)
-    @JvmStatic fun updateChapter(level: ServerLevel, id: String, options: Map<String, Any?>) = QuestGraphApi.updateChapter(level, id, normalizeOptions(options))
-    @JvmStatic fun updateQuest(level: ServerLevel, id: String, options: Map<String, Any?>) = QuestGraphApi.updateQuest(level, id, normalizeOptions(options))
+    @JvmStatic fun updateChapter(level: ServerLevel, id: String, options: Map<String, Any?>) =
+        QuestGraphApi.updateChapter(level, id, ScriptValues.options(options))
+    @JvmStatic fun updateQuest(level: ServerLevel, id: String, options: Map<String, Any?>) =
+        QuestGraphApi.updateQuest(level, id, ScriptValues.options(options))
     @JvmStatic fun deleteChapter(level: ServerLevel, id: String) = QuestGraphApi.deleteChapter(level, id)
     @JvmStatic fun deleteQuest(level: ServerLevel, id: String) = QuestGraphApi.deleteQuest(level, id)
     @JvmStatic fun moveQuest(level: ServerLevel, id: String, chapterId: String) = QuestGraphApi.moveQuest(level, id, chapterId)
 
     @JvmStatic @JvmOverloads fun addTask(level: ServerLevel, questId: String, key: String, type: String, data: Any? = null) =
-        QuestGraphApi.addTask(level, questId, key, type, QuestGraphSettings.creationData(normalizeRhinoValue(data)))
+        QuestGraphApi.addTask(level, questId, key, type, creationData(data))
 
     @JvmStatic @JvmOverloads fun addReward(level: ServerLevel, questId: String, key: String, type: String, data: Any? = null) =
-        QuestGraphApi.addReward(level, questId, key, type, QuestGraphSettings.creationData(normalizeRhinoValue(data)))
+        QuestGraphApi.addReward(level, questId, key, type, creationData(data))
 
     @JvmStatic fun publishQuest(
         level: ServerLevel,
@@ -144,8 +167,8 @@ object ContactKubeJSPlugin {
         rewards: Any?
     ) = QuestGraphService.publishQuest(level, chapterId, key, creationOptions(options), creationChildren(tasks), creationChildren(rewards))
 
-    @JvmStatic fun updateTask(level: ServerLevel, id: String, data: CompoundTag) = QuestGraphApi.updateTask(level, id, data)
-    @JvmStatic fun updateReward(level: ServerLevel, id: String, data: CompoundTag) = QuestGraphApi.updateReward(level, id, data)
+    @JvmStatic fun updateTask(level: ServerLevel, id: String, data: Any?) = QuestGraphApi.updateTask(level, id, changes(data))
+    @JvmStatic fun updateReward(level: ServerLevel, id: String, data: Any?) = QuestGraphApi.updateReward(level, id, changes(data))
     @JvmStatic fun deleteTask(level: ServerLevel, id: String) = QuestGraphApi.deleteTask(level, id)
     @JvmStatic fun deleteReward(level: ServerLevel, id: String) = QuestGraphApi.deleteReward(level, id)
 
@@ -262,10 +285,10 @@ object ContactKubeJSPlugin {
         KubeJSObjectEditors.resetQuestTextSaved(level, id, locale)
 
     @JvmStatic @JvmOverloads fun editQuestDescriptionSaved(level: ServerLevel, id: Any, desc: Any? = null, locale: String = "zh_cn"): Boolean =
-        KubeJSObjectEditors.editQuestDescriptionSaved(level, id, normalizeRhinoValue(desc), locale)
+        KubeJSObjectEditors.editQuestDescriptionSaved(level, id, ScriptValues.plain(desc), locale)
 
     @JvmStatic @JvmOverloads fun editQuestDescription(id: Any, desc: Any? = null, locale: String = "zh_cn"): Boolean =
-        KubeJSObjectEditors.editQuestDescription(id, normalizeRhinoValue(desc), locale)
+        KubeJSObjectEditors.editQuestDescription(id, ScriptValues.plain(desc), locale)
 
     @JvmStatic @JvmOverloads fun editQuestTitleSaved(level: ServerLevel, id: Any, title: String? = null, locale: String = "zh_cn"): Boolean =
         KubeJSObjectEditors.editQuestTitleSaved(level, id, title, locale)

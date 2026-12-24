@@ -62,11 +62,7 @@ internal object KubeJSMailHelper {
 
     fun openQuest(player: ServerPlayer, questIdStr: String) {
         try {
-            val id = try {
-                java.lang.Long.parseUnsignedLong(questIdStr, 16)
-            } catch (_: NumberFormatException) {
-                questIdStr.toLong()
-            }
+            val id = KubeJSQuestSync.parseId(questIdStr) ?: error("'$questIdStr' is neither a key nor an ID")
             // 玩家登录过程中 FTB 可能仍在执行增量同步并持有临时锁，跳过不存在的任务对象以避免触发无关提示弹窗。
             val file = ServerQuestFile.INSTANCE ?: return
             if (file.get(id) == null) return

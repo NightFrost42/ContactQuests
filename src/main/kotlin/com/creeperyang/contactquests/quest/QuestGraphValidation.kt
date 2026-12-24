@@ -23,15 +23,25 @@ import net.minecraft.nbt.Tag
 import java.util.Locale
 
 internal object QuestGraphValidation {
-    fun dependsOn(obj: QuestObject, target: Quest, visited: MutableSet<Long>): Boolean {
-        if (!visited.add(obj.id)) return false
-        if (obj === target) return true
-        return when (obj) {
-            is Quest -> obj.streamDependencies().anyMatch { dependsOn(it, target, visited) }
-            is Task -> dependsOn(obj.quest, target, visited)
-            is Chapter -> obj.quests.any { dependsOn(it, target, visited) }
-            else -> false
+    /** 从 [from] 沿前置能走到 [target] 时，返回途经的对象。前置可以是子任务（算它的任务）或章节（算里面全部任务）。 */
+    fun dependencyPath(from: QuestObject, target: Long): List<QuestObject>? {
+        val cameFrom = hashMapOf<Long, QuestObject?>(from.id to null)
+        val pending = ArrayDeque(listOf(from))
+        while (pending.isNotEmpty()) {
+            val current = pending.removeLast()
+            if (current.id == target) return generateSequence(current) { cameFrom[it.id] }.toList().asReversed()
+            val next = when (current) {
+                is Quest -> current.streamDependencies().toList()
+                is Task -> listOf(current.quest)
+                is Chapter -> current.quests
+                else -> emptyList()
+            }
+            next.forEach { if (it.id !in cameFrom) {
+                cameFrom[it.id] = current
+                pending.add(it)
+            } }
         }
+        return null
     }
 
     fun validate(obj: QuestObjectBase) {

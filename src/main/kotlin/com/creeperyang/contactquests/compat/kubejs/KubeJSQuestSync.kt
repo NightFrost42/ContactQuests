@@ -3,6 +3,7 @@ package com.creeperyang.contactquests.compat.kubejs
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
 import com.creeperyang.contactquests.quest.QuestGraphSync
+import com.creeperyang.contactquests.quest.QuestKeys
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
@@ -50,17 +51,10 @@ internal object KubeJSQuestSync {
         }
     }
 
-    fun parseId(idStr: String): Long? {
-        return try {
-            java.lang.Long.parseUnsignedLong(idStr, 16)
-        } catch (_: Exception) {
-            try {
-                idStr.toLong()
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
+    /** 键名或 ID。对象不存在时仍返回写明的 ID。 */
+    fun parseId(idStr: String): Long? =
+        ServerQuestFile.INSTANCE?.let { QuestKeys.find(it, idStr, *QuestKeys.Kind.entries.toTypedArray()) }?.id
+            ?: QuestKeys.parse(idStr) ?: idStr.toLongOrNull()
 
     fun resolveId(id: Any): Long? =
         if (id is Number) id.toLong() else parseId(id.toString())

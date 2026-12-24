@@ -2,16 +2,74 @@ package com.creeperyang.contactquests.quest
 
 import dev.ftb.mods.ftblibrary.config.Tristate
 import dev.ftb.mods.ftbquests.quest.*
+import dev.ftb.mods.ftbquests.quest.reward.Reward
+import dev.ftb.mods.ftbquests.quest.task.Task
 import net.minecraft.nbt.*
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
 
 /** 基于固定版本（2001.4.22）FTB 编辑器字段构造校验后的图谱属性快照，构造过程绝不直接修改线上图谱。 */
-enum class TextKey { TITLE, QUEST_SUBTITLE, CHAPTER_SUBTITLE, QUEST_DESC }
 
 object QuestGraphSettings {
-    data class Prepared(val data: CompoundTag, val locale: String, val text: Map<TextKey, Any>)
+    /** 校验后的目标状态。[texts] 只含写明的文字，[locales] 只有 [QuestTexts.locale] 一种。 */
+    internal class Prepared(val data: CompoundTag, val texts: Map<QuestTexts.Entry, Any>, val locales: Set<String>)
+
+    /** 引用其他任务的设置，以及它们存盘时的字段。 */
+    internal val references = setOf("dependencies", "dependencyControlPoints", "mutex", "mutexMode", "mutexCount")
+    internal val referenceData = setOf("dependencies", "dep_control_pts", "dep_line_visibility", "cq_mutex_ids", "cq_mutex_mode", "cq_mutex_count")
+
+    internal fun filename(chapterId: Long) = "cq_" + java.lang.Long.toHexString(chapterId)
+
+    internal fun write(obj: QuestObjectBase, @Suppress("UNUSED_PARAMETER") level: ServerLevel) = CompoundTag().also(obj::writeData)
+
+    /** 改写线上的对象。批次里会先记下原样，出错时才能恢复。 */
+    internal fun read(obj: QuestObjectBase, data: CompoundTag, level: ServerLevel) {
+        QuestGraphBatch.active?.journal?.touch(obj)
+        obj.readData(data)
+        obj.clearCachedData()
+    }
+
+    /** 从旧章节移除并加入新章节。 */
+    internal fun move(quest: Quest, chapter: Chapter) {
+        if (quest.chapter !== chapter) quest.onMoved(quest.x, quest.y, chapter.id)
+    }
+
+    /** 从直接所属的对象开始，由近及远。 */
+    internal fun owners(obj: QuestObjectBase): List<QuestObjectBase> = when (obj) {
+        is Quest -> listOf(obj.chapter)
+        is Task -> listOf(obj.quest, obj.quest.chapter)
+        is Reward -> listOf(obj.quest, obj.quest.chapter)
+        else -> emptyList()
+    }
+
+    internal fun children(quest: Quest, kind: QuestKeys.Kind): List<QuestObjectBase> =
+        if (kind == QuestKeys.Kind.TASK) quest.tasks.toList() else quest.rewards.toList()
+
+    /** 前置与互斥可以指向任务、子任务或整个章节。 */
+    internal fun reference(file: BaseQuestFile, reference: String): QuestObject =
+        (QuestKeys.require(file, reference, QuestKeys.Kind.QUEST, QuestKeys.Kind.TASK, QuestKeys.Kind.CHAPTER) as? QuestObject)
+            ?.takeUnless { it is BaseQuestFile } ?: error("'$reference' is not a quest, task or chapter")
+
+    internal fun focus(chapter: Chapter, value: Any): String {
+        val id = string("autofocusId", value)
+        if (id.isEmpty()) return ""
+        val quest = QuestKeys.require(chapter.questFile, id, QuestKeys.Kind.QUEST)
+        require(quest is Quest && quest.chapter === chapter) { "autofocusId must be a quest in this chapter" }
+        return quest.codeString
+    }
+
+    /** 把互斥设置补成存盘时的写法，方便和现有任务比较。 */
+    internal fun canonicalMutex(data: CompoundTag) {
+        val rules = CompoundTag().also { out -> QuestRules().apply { load(data) }.save(out) }
+        referenceData.filter { it.startsWith("cq_") }.forEach { copyField(rules, data, it) }
+    }
+
+    /** 让 [to] 的这个字段和 [from] 一致，包括没有这个字段的情况。 */
+    internal fun copyField(from: CompoundTag, to: CompoundTag, field: String) {
+        val value = from[field]
+        if (value == null) to.remove(field) else to.put(field, value.copy())
+    }
 
     fun creationDefaults(options: Map<String, Any?>): Map<String, Any?> = options.filterValues {
         it != null && !(it is String && it.isBlank())
@@ -40,17 +98,18 @@ object QuestGraphSettings {
         "hideQuestUntilDepsVisible" to "hide_quest_until_deps_visible", "hideTextUntilComplete" to "hide_text_until_complete",
         "defaultRepeatable" to "default_repeatable_quest", "requireSequentialTasks" to "require_sequential_tasks")
 
-    fun quest(level: ServerLevel, quest: Quest, supplied: Map<String, Any?>, resolve: (String) -> Long, creating: Boolean = false): Prepared {
-        val allowed = questBooleans.keys + questTristates.keys + questIntegers.keys + setOf(
-            "title", "subtitle", "description", "locale", "icon", "tags", "customId", "x", "y", "shape", "size",
-            "iconScale", "preset", "guidePage", "progressionMode", "requiredTags", "tagMode", "mutex", "mutexMode",
-            "mutexCount", "dependencies", "dependencyRequirement", "dependencyControlPoints")
-        require(supplied.keys.all { it in allowed }) { "Unknown graph settings: ${supplied.keys - allowed}" }
-        val options = if (creating) creationDefaults(supplied) else supplied
-        checkKeys(options, allowed)
-        val tag = CompoundTag().also { quest.writeData(it) }
-        val locale = locale(options, "en_us")
-        val text = text(options, false)
+    val questFields = questBooleans.keys + questTristates.keys + questIntegers.keys + setOf(
+        "title", "subtitle", "description", "locale", "icon", "tags", "customId", "x", "y", "shape", "size",
+        "iconScale", "preset", "guidePage", "progressionMode", "requiredTags", "tagMode", "mutex", "mutexMode",
+        "mutexCount", "dependencies", "dependencyRequirement", "dependencyControlPoints")
+    val chapterFields = chapterBooleans.keys + setOf("title", "subtitle", "locale", "icon", "tags", "customId",
+        "defaultQuestShape", "defaultQuestSize", "defaultMinWidth", "defaultPreset", "progressionMode", "consumeItems", "autofocusId")
+
+    /** [tag] 是修改的起点，默认是 [quest] 现在的样子。 */
+    internal fun quest(level: ServerLevel, quest: Quest, supplied: Map<String, Any?>, creating: Boolean = false,
+        tag: CompoundTag = write(quest, level)): Prepared {
+        val options = usable(supplied, questFields, creating)
+        val file = quest.questFile
         // 无论脚本传参属性顺序如何，必须先解析前置依赖任务 ID，再解析依赖折线控制点。
         for ((key, nullable) in options.entries.sortedBy { if (it.key == "dependencies") 0 else if (it.key == "dependencyControlPoints") 2 else 1 }) {
             val value = nullable!!
@@ -62,7 +121,7 @@ object QuestGraphSettings {
                 "size" -> tag.putDouble("size", number(key, value, 0.0, 8.0))
                 "iconScale" -> tag.putDouble("icon_scale", number(key, value, 0.1, 2.0))
                 "shape" -> tag.putString("shape", shape(value))
-                "preset" -> tag.putString("preset", preset(quest.questFile, value))
+                "preset" -> tag.putString("preset", preset(file, value))
                 "guidePage" -> tag.putString("guide_page", string(key, value))
                 "progressionMode" -> tag.putString("progression_mode", enum(key, value, ProgressionMode.NAME_MAP.keys))
                 "requiredTags" -> tag.put("cq_req_tags", list(strings(key, value).distinct()))
@@ -71,11 +130,13 @@ object QuestGraphSettings {
                 "mutexCount" -> tag.putInt("cq_mutex_count", integer(key, value, 1))
                 "mutex", "dependencies" -> {
                     val ids = strings(key, value).map { reference ->
-                        val obj = quest.questFile.get(resolve(reference)) ?: error("Missing $key object: $reference")
-                        require(obj !== quest && obj.id != quest.id && obj !in quest.tasks && obj !is BaseQuestFile && obj !== quest.chapter) {
-                            "Invalid self/parent $key reference"
+                        val obj = reference(file, reference)
+                        require(obj.id != quest.id && owners(obj).none { it.id == quest.id } && obj !== quest.chapter) {
+                            "a quest cannot use itself, its own task or its own chapter ('$reference')"
                         }
-                        if (key == "dependencies") require(!dependsOn(obj, quest.id, mutableSetOf())) { "Dependency cycle" }
+                        if (key == "dependencies") QuestGraphValidation.dependencyPath(obj, quest.id)?.let { path ->
+                            error("the dependencies form a circle: " + (listOf(quest) + path).joinToString(" -> ") { QuestKeys.name(it) })
+                        }
                         obj.codeString
                     }.distinct()
                     tag.put(if (key == "mutex") "cq_mutex_ids" else "dependencies", list(ids))
@@ -86,8 +147,7 @@ object QuestGraphSettings {
                     val compound = CompoundTag()
                     val dependencies = tag.getList("dependencies", Tag.TAG_STRING.toInt()).map { it.asString }
                     points.forEach { (id, pointList) ->
-                        val obj = quest.questFile.get(resolve(string("dependency ID", id ?: error("Null dependency ID"))))
-                            ?: error("Missing dependency control-point object")
+                        val obj = reference(file, string("dependency ID", id ?: error("Null dependency ID")))
                         require(obj.codeString in dependencies) { "Control points need a configured dependency" }
                         val coordinates = pointList as? Collection<*> ?: error("Control points must be a list")
                         require(coordinates.size == 2) { "A native dependency curve requires two control points" }
@@ -105,16 +165,12 @@ object QuestGraphSettings {
             }
         }
         // 绝不要在临时草稿 Quest 对象上调用 readData：原生 addDependency 会产生副作用去修改线上关联任务的 dependants 列表。
-        return Prepared(tag, locale, text)
+        return prepared(tag, options, QuestTexts.quest, file)
     }
 
-    fun chapter(level: ServerLevel, chapter: Chapter, supplied: Map<String, Any?>, resolve: (String) -> Long, creating: Boolean = false): Prepared {
-        val allowed = chapterBooleans.keys + setOf("title", "subtitle", "locale", "icon", "tags", "customId",
-            "defaultQuestShape", "defaultQuestSize", "defaultMinWidth", "defaultPreset", "progressionMode", "consumeItems", "autofocusId")
-        require(supplied.keys.all { it in allowed }) { "Unknown graph settings: ${supplied.keys - allowed}" }
-        val options = if (creating) creationDefaults(supplied) else supplied
-        checkKeys(options, allowed)
-        val tag = CompoundTag().also { chapter.writeData(it) }
+    internal fun chapter(level: ServerLevel, chapter: Chapter, supplied: Map<String, Any?>, creating: Boolean = false): Prepared {
+        val options = usable(supplied, chapterFields, creating)
+        val tag = write(chapter, level)
         for ((key, nullable) in options) {
             val value = nullable!!
             when (key) {
@@ -125,40 +181,16 @@ object QuestGraphSettings {
                 "defaultPreset" -> tag.putString("preset", preset(chapter.questFile, value))
                 "progressionMode" -> tag.putString("progression_mode", enum(key, value, ProgressionMode.NAME_MAP.keys))
                 "consumeItems" -> tristate(tag, "consume_items", value)
-                "autofocusId" -> {
-                    val id = string(key, value)
-                    if (id.isNotEmpty()) require(chapter.questFile.getQuest(resolve(id))?.chapter === chapter) {
-                        "autofocusId must be a quest in this chapter"
-                    }
-                    tag.putString("autofocus_id", id)
-                }
+                "autofocusId" -> tag.putString("autofocus_id", focus(chapter, value))
                 else -> common(tag, key, value, level)
             }
         }
         Chapter(chapter.id, chapter.questFile, chapter.group, tag.getString("filename"))
             .readData(tag.copy())
-        return Prepared(tag, locale(options, "en_us"), text(options, true))
+        return prepared(tag, options, QuestTexts.chapter, chapter.questFile)
     }
 
-    fun applyText(obj: QuestObjectBase, prepared: Prepared) {
-        prepared.text.forEach { (key, value) ->
-            when (key) {
-                TextKey.TITLE -> obj.setRawTitle(value as String)
-                TextKey.QUEST_SUBTITLE -> (obj as Quest).setRawSubtitle(value as String)
-                TextKey.QUEST_DESC -> {
-                    val data = CompoundTag().also { obj.writeData(it) }
-                    data.put("description", list(strings(key.name, value)))
-                    obj.readData(data)
-                }
-                TextKey.CHAPTER_SUBTITLE -> {
-                    val data = CompoundTag().also { obj.writeData(it) }
-                    data.put("subtitle", list(strings(key.name, value)))
-                    obj.readData(data)
-                }
-            }
-        }
-        obj.clearCachedData()
-    }
+    internal fun applyText(obj: QuestObjectBase, prepared: Prepared) = prepared.texts.forEach { (entry, value) -> QuestTexts.set(obj, entry, value) }
 
     private fun common(tag: CompoundTag, key: String, value: Any, level: ServerLevel) {
         when (key) {
@@ -197,6 +229,7 @@ object QuestGraphSettings {
 
     fun toTag(value: Any): Tag = when (value) {
         is Tag -> value.copy()
+        is ItemStack -> if (value.isEmpty) CompoundTag() else value.save(CompoundTag())
         is String -> StringTag.valueOf(value)
         is Boolean -> ByteTag.valueOf(value)
         is Byte -> ByteTag.valueOf(value)
@@ -263,28 +296,30 @@ object QuestGraphSettings {
     private fun preset(file: BaseQuestFile, value: Any): String = string("preset", value).also {
         require(it.isEmpty() || false) { "Visual presets are unavailable in FTB Quests 2001.4.22" }
     }
-    private fun locale(options: Map<String, Any?>, fallback: String): String =
-        options["locale"]?.let { string("locale", it) }?.also {
-            require(it.matches(Regex("[a-z]{2,3}_[a-z0-9]{2,8}"))) { "Invalid locale" }
-        } ?: fallback
-    private fun text(options: Map<String, Any?>, chapter: Boolean): Map<TextKey, Any> = buildMap {
-        options["title"]?.let { put(TextKey.TITLE, string("title", it)) }
-        options["subtitle"]?.let { put(if (chapter) TextKey.CHAPTER_SUBTITLE else TextKey.QUEST_SUBTITLE,
-            if (chapter) strings("subtitle", it) else string("subtitle", it)) }
-        options["description"]?.let { put(TextKey.QUEST_DESC, strings("description", it)) }
+    internal fun locale(value: String): String = value.also {
+        require(it.matches(Regex("[a-z]{2,3}_[a-z0-9]{2,8}"))) { "'$it' is not a language code such as zh_cn or en_us" }
     }
-    private fun checkKeys(options: Map<String, Any?>, allowed: Set<String>) {
-        require(options.keys.all { it in allowed }) { "Unknown graph settings: ${options.keys - allowed}" }
-        require(options.values.none { it == null }) { "Settings cannot be null" }
-    }
-    private fun dependsOn(obj: QuestObject, target: Long, visited: MutableSet<Long>): Boolean {
-        if (obj.id == target) return true
-        if (!visited.add(obj.id)) return false
-        return when (obj) {
-            is Quest -> obj.streamDependencies().anyMatch { dependsOn(it, target, visited) }
-            is dev.ftb.mods.ftbquests.quest.task.Task -> dependsOn(obj.quest, target, visited)
-            is Chapter -> obj.quests.any { dependsOn(it, target, visited) }
-            else -> false
+
+    /** 文字可以直接写，也可以按语言写成 `{ zh_cn: '…', en_us: '…' }`，这时只用其中一种，见 [QuestTexts.pick]。 */
+    private fun prepared(data: CompoundTag, options: Map<String, Any?>, keys: List<QuestTexts.Key>, file: BaseQuestFile): Prepared {
+        val wanted = options["locale"]?.let { locale(string("locale", it)) }
+        val only = QuestTexts.locale(file)
+        val texts = linkedMapOf<QuestTexts.Entry, Any>()
+        for (key in keys) {
+            val value = options[key.field] ?: continue
+            fun checked(text: Any?): Any = if (!key.list) string(key.field, text ?: "")
+                else strings(key.field, if (text is String) text.split('\n') else text ?: emptyList<String>())
+            val text = if (value is Map<*, *>) QuestTexts.pick(value.entries.associate { locale(it.key.toString()) to checked(it.value) }, wanted)
+                else checked(value)
+            if (text != null) texts[QuestTexts.Entry(only, key)] = text
         }
+        return Prepared(data, texts, setOf(only))
+    }
+
+    private fun usable(supplied: Map<String, Any?>, allowed: Set<String>, creating: Boolean): Map<String, Any?> {
+        QuestKeys.requireKnown("setting", supplied.keys, allowed)
+        val options = if (creating) creationDefaults(supplied) else supplied
+        require(options.values.none { it == null }) { "Settings cannot be null" }
+        return options
     }
 }

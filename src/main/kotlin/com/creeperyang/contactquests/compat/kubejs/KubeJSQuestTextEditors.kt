@@ -18,6 +18,7 @@ import net.minecraft.server.level.ServerLevel
 /** 编辑任务标题、副标题与描述，使用原生 NBT 处理全局文本及按存档覆写。 */
 internal object KubeJSQuestTextEditors {
     private fun editQuestTextInternal(id: Any, content: Any?, locale: String, type: Int, saveGlobal: Boolean): Boolean {
+        KubeJSObjectEditors.requireNoBatch()
         val longId = resolveId(id) ?: return false
         val quest = getQuest(longId) ?: return false
         val normalized: Any? = if (type == 2) (content as? List<*>)?.map { it.toString() } else content as? String
