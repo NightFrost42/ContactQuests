@@ -9,16 +9,25 @@ import dev.ftb.mods.ftbquests.net.SyncEditorPermissionMessage
 import dev.ftb.mods.ftbquests.net.SyncQuestsMessage
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
+import java.util.UUID
+import net.minecraft.server.level.ServerPlayer
 import net.minecraftforge.fml.ModList
 
 /**
- * 任务图谱改动的统一出口。缓存和索引立即刷新，写盘与全服同步合并到 tick 末一次，
- * 脚本一次改几百个任务也只写一次文件、发一次包。
+ * 任务图谱改动的统一出口。缓存和索引立即刷新，写盘与同步合并到 tick 末一次，
+ * 脚本一次改几百个任务也只写一次文件。改得少时只发改动的对象，改得多时整份发一次。
  */
 object QuestGraphSync {
     private var file: ServerQuestFile? = null
     private var save = false
     private var broadcast = false
+    private var pending = QuestGraphChanges()
+    /** 这个 tick 里进来的玩家。整份任务可能是在改动之前也可能是在之后发给他们的，逐个发送会漏掉或重复。 */
+    private val joined = hashSetOf<UUID>()
+
+    /** 改动记在这里。批次撤回时，它自己的那一份直接丢掉。 */
+    internal val changes: QuestGraphChanges get() = QuestGraphBatch.active?.changes ?: pending
+
 
     /** 按现有对象重建 ID 表。 */
     internal fun refreshIds(file: ServerQuestFile) = ((file as Any) as QuestFileAccessor).`contactQuests$refreshIdMap`()
@@ -26,6 +35,7 @@ object QuestGraphSync {
     /** 把刚加进来的 [obj] 登记到 ID 表，之后才能按 ID 找到它。 */
     internal fun index(file: ServerQuestFile, obj: QuestObjectBase) {
         ((file as Any) as QuestFileAccessor).`contactQuests$objects`().put(obj.id, obj)
+        changes.created(obj)
     }
 
     /** 增删了任务对象，需要重建 ID 表、收件人索引与进度缓存。 */
@@ -38,12 +48,20 @@ object QuestGraphSync {
         schedule(changed, saveToDisk = true, sync = true)
     }
 
-    /** 只登记后续动作，由调用方负责刷新所改对象的缓存。[saveToDisk] 为 false 表示改动只属于当前存档。 */
+    /**
+     * 只登记后续动作，由调用方负责刷新所改对象的缓存，并在 [changes] 里记下改了什么；没有记录时整份发送。
+     * [saveToDisk] 为 false 表示改动只属于当前存档。
+     */
     fun schedule(changed: ServerQuestFile, saveToDisk: Boolean, sync: Boolean) {
-        if (file !== changed) clear()
+        if (file != null && file !== changed) clear()
         file = changed
         save = save || saveToDisk
         broadcast = broadcast || sync
+    }
+
+    @JvmStatic
+    fun joined(player: ServerPlayer) {
+        joined += player.uuid
     }
 
     /** 立即写盘，不发同步包。另有存档需要和任务文件同时落盘时使用，停服前也会调用。 */
@@ -59,7 +77,7 @@ object QuestGraphSync {
     /** 每个服务端 tick 末调用一次。 */
     @JvmStatic
     fun flush() {
-        val current = file ?: return
+        val current = file ?: return clear()
         try {
             if (current !== ServerQuestFile.INSTANCE) return
             saveNow()
@@ -76,14 +94,21 @@ object QuestGraphSync {
         file = null
         save = false
         broadcast = false
+        pending = QuestGraphChanges()
+        joined.clear()
     }
 
     private fun broadcast(file: ServerQuestFile) {
-        val players = file.server.playerList.players
-        if (players.isEmpty()) return
-        SyncQuestsMessage(file).sendToAll(file.server)
+        if (file.server.playerList.players.isEmpty()) return
+        // FTB 改了这些消息的话，退回整份发送，那是它登录时也要用的。
+        val updates = runCatching { pending.messages(file) }.onFailure { ContactQuests.error("Failed to send single quest changes; sending all quests", it) }.getOrNull()
+        val (everything, single) = file.server.playerList.players.partition { updates == null || it.uuid in joined }
+        single.forEach { player -> updates?.forEach { send -> send(player) } }
+        if (everything.isEmpty()) return
+        val message = SyncQuestsMessage(file)
         // 全量同步会重建客户端的任务文件，编辑权限和按存档覆写的文本都要随后补发。
-        players.forEach {
+        everything.forEach {
+            message.sendTo(it)
             SyncEditorPermissionMessage(PermissionsHelper.hasEditorPermission(it, false)).sendTo(it)
             if (ModList.get().isLoaded("kubejs")) ContactKubeJSPlugin.syncAllOverridesToPlayer(it)
         }

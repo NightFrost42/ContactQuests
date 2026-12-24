@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.bridge.IQuestExtension
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.compat.ftb.FtbCompat
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import com.creeperyang.contactquests.utils.QuestObjectText
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
@@ -114,6 +115,7 @@ object EventHandler {
     fun onPlayerLoggedIn(event: PlayerEvent.PlayerLoggedInEvent) {
         val player = event.entity
         if (player is ServerPlayer) {
+            QuestGraphSync.joined(player)
             syncTeam(player)
             ContactCompat.guard.notifyAdmin(player)
             FtbCompat.guard.notifyAdmin(player)

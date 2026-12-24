@@ -26,13 +26,16 @@ object QuestGraphSettings {
     /** 改写线上的对象。批次里会先记下原样，出错时才能恢复。 */
     internal fun read(obj: QuestObjectBase, data: CompoundTag, level: ServerLevel) {
         QuestGraphBatch.active?.journal?.touch(obj)
+        QuestGraphSync.changes.edited(obj)
         obj.readData(data)
         obj.clearCachedData()
     }
 
     /** 从旧章节移除并加入新章节。 */
     internal fun move(quest: Quest, chapter: Chapter) {
-        if (quest.chapter !== chapter) quest.onMoved(quest.x, quest.y, chapter.id)
+        if (quest.chapter === chapter) return
+        quest.onMoved(quest.x, quest.y, chapter.id)
+        QuestGraphSync.changes.everything()
     }
 
     /** 从直接所属的对象开始，由近及远。 */

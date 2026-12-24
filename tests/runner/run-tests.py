@@ -20,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ("client-smoke.json", "client-parcel-autofill.json",
              "client-red-packet-autofill.json", "client-postcard-autofill.json")
 FOCUSED_CLIENT_SCENARIOS = ("client-jade-mailbox.json", "client-autofill-lifecycle.json")
-INTEGRATED_SERVER_UI_ACTIONS = frozenset(("ui_navigation", "mailbox_binding_ui", "additional_ui", "jade_mailbox", "autofill_lifecycle"))
-INTEGRATED_SERVER_UI_CASE_PREFIXES = ("client.navigation.", "client.mailbox.binding_ui.", "client.additional_ui.", "client.jade.mailbox.", "client.autofill.lifecycle.")
+INTEGRATED_SERVER_UI_ACTIONS = frozenset(("ui_navigation", "mailbox_binding_ui", "additional_ui", "jade_mailbox", "autofill_lifecycle", "local_sync"))
+INTEGRATED_SERVER_UI_CASE_PREFIXES = ("client.navigation.", "client.mailbox.binding_ui.", "client.additional_ui.", "client.jade.mailbox.", "client.autofill.lifecycle.",
+                                       "client.local_sync.")
 
 
 def real_llm_settings():

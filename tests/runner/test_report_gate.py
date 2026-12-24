@@ -608,7 +608,8 @@ class ReportGateTests(unittest.TestCase):
         self.assertEqual([entry["id"] for entry in original["scenarios"]],
                          [entry["id"] for entry in manifest["scenarios"]])
         for before, after in zip(original["scenarios"], manifest["scenarios"], strict=True):
-            if before["id"].startswith(("client.navigation.", "client.mailbox.binding_ui.", "client.additional_ui.", "client.jade.mailbox.", "client.autofill.lifecycle.")):
+            if before["id"].startswith(("client.navigation.", "client.mailbox.binding_ui.", "client.additional_ui.", "client.jade.mailbox.", "client.autofill.lifecycle.",
+                                             "client.local_sync.")):
                 self.assertEqual({key: value for key, value in before.items() if key != "phases"},
                                  {key: value for key, value in after.items() if key != "phases"})
                 self.assertEqual([phase for phase in before["phases"]

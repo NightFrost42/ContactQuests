@@ -189,6 +189,12 @@ public final class ContactQuestsClientTestController {
                         waitTicks = 5;
                     }
                 }
+                case "local_sync" -> {
+                    if (!ContactQuestsLocalSyncClientAssertions.run()) {
+                        stepIndex--;
+                        waitTicks = 1;
+                    }
+                }
                 case "wait_ticks" -> waitTicks = step.get("ticks").getAsInt();
                 case "assert_level_loaded" -> assertCondition(
                         Minecraft.getInstance().level != null,

@@ -23,6 +23,7 @@ internal object KubeJSQuestSync {
         file.clearCachedData()
         file.clearCachedProgress()
         if (saveToConfig) file.markDirty()
+        QuestGraphSync.changes.edited(obj)
         QuestGraphSync.schedule(file, saveToConfig, sync = true)
     }
 

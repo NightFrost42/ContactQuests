@@ -49,6 +49,7 @@ internal object QuestTexts {
     fun set(obj: QuestObjectBase, entry: Entry, value: Any?) {
         QuestGraphBatch.active?.journal?.touch(obj)
         write(obj, entry, value)
+        QuestGraphSync.changes.edited(obj)
         if (obj is Quest) clearOverrides(obj, entry.key)
     }
 
@@ -66,11 +67,13 @@ internal object QuestTexts {
     private fun clearOverrides(quest: Quest, key: Key) {
         QuestOverrideSavedData.get((quest.questFile as ServerQuestFile).server.overworld()).clearOverride(quest.id, key.field)
         val extension = (quest as Any) as? IQuestExtension ?: return
-        when (key) {
+        val overrides = when (key) {
             Key.TITLE -> extension.`contactQuests$getTitleOverrides`()
             Key.SUBTITLE -> extension.`contactQuests$getSubtitleOverrides`()
             else -> extension.`contactQuests$getDescriptionOverrides`()
-        }.clear()
+        }
+        overrides.keys.forEach { QuestGraphSync.changes.text(quest, Entry(it, key)) }
+        overrides.clear()
         quest.clearCachedData()
     }
 

@@ -61,6 +61,7 @@ object QuestGraphService {
         if (existing != null) return chapter
         QuestGraphSettings.read(chapter, prepared.data, level)
         file.defaultChapterGroup.addChapter(chapter)
+        QuestGraphSync.index(file, chapter)
         QuestGraphSettings.applyText(chapter, prepared)
         persist(file)
         return chapter
@@ -86,6 +87,7 @@ object QuestGraphService {
         if (existing != null) return quest
         QuestGraphSettings.read(quest, prepared.data, level)
         chapter.addQuest(quest)
+        QuestGraphSync.index(file, quest)
         QuestGraphSettings.applyText(quest, prepared)
         persist(file)
         return quest
@@ -160,8 +162,12 @@ object QuestGraphService {
         if (existing != null) return existing
         checkRewards(children.mapNotNull { it.first as? Reward })
         QuestGraphSettings.read(quest, prepared.data, level)
-        children.forEach { (child, _) -> if (child is Task) quest.addTask(child) else quest.addReward(child as Reward) }
         chapter.addQuest(quest)
+        QuestGraphSync.index(file, quest)
+        children.forEach { (child, _) ->
+            if (child is Task) quest.addTask(child) else quest.addReward(child as Reward)
+            QuestGraphSync.index(file, child)
+        }
         QuestGraphSettings.applyText(quest, prepared)
         children.forEach { (child, built) -> QuestObjectSettings.text(child, built.input) }
         persist(file)
@@ -211,6 +217,7 @@ object QuestGraphService {
         if (existing != null) change(level, existing, built)
         else {
             if (draft is Task) quest.addTask(draft) else quest.addReward(draft as Reward)
+            QuestGraphSync.index(file, draft)
             QuestObjectSettings.text(draft, built.input)
         }
         persist(file)
@@ -276,8 +283,13 @@ object QuestGraphService {
             if (value is QuestObject) value.children.toList().forEach(::collect)
         }
         objects.forEach(::collect)
-        val roots = objects.filter { obj -> QuestGraphSettings.owners(obj).none { it.id in removed } }
-        roots.forEach { file.deleteObject(it.id) }
+        val roots = objects.filter { obj -> QuestGraphSettings.owners(obj).none { it.id in removed } }.map { it.id }
+        val quests = file.allChapters.flatMap { it.quests }.filter { it.id !in removed }
+        // 客户端不会自己断开指向已删除对象的前置，重新读取一遍这些任务才会。
+        quests.filter { quest -> quest.streamDependencies().anyMatch { it.id in removed } }.forEach(QuestGraphSync.changes::edited)
+        // 这个版本的 FTB 每删一个就立即通知所有玩家。
+        roots.forEach(file::deleteObject)
+        QuestGraphSync.changes.removed(roots)
         val overrides = QuestOverrideSavedData.get(level)
         removed.keys.forEach { deleted ->
             overrides.clearOverride(deleted)
@@ -288,8 +300,9 @@ object QuestGraphService {
             }
         }
         // FTB 原生只清理标准前置依赖引用；此处额外剔除 Contact 互斥引用，避免 ALL 互斥规则残留已删除的任务 ID。
-        file.allChapters.flatMap { it.quests }.forEach { quest ->
-            ((quest as Any) as? IQuestExtension)?.`contactQuests$getRules`()?.mutexIds?.removeIf { QuestKeys.parse(it) in removed }
+        quests.forEach { quest ->
+            val rules = ((quest as Any) as? IQuestExtension)?.`contactQuests$getRules`() ?: return@forEach
+            if (rules.mutexIds.removeIf { QuestKeys.parse(it) in removed }) QuestGraphSync.changes.edited(quest)
         }
     }
 

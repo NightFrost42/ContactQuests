@@ -147,6 +147,7 @@ object ContactQuests {
         if (file !== ServerQuestFile.INSTANCE || !file.server.isReady) return
         DataManager.invalidateTargets()
         DataManager.ensureTargetsFresh()
+        QuestGraphSync.changes.everything()
         loadScriptData(file.server)
     }
 
