@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.mixin;
 
 import com.creeperyang.contactquests.bridge.IMailboxTeamAccessor;
+import com.creeperyang.contactquests.compat.contact.ContactCompat;
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding;
 import com.flechazo.contact.common.block.MailboxBlock;
 import com.flechazo.contact.common.block.DoubleHorizontalBlock;
@@ -18,7 +19,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -42,8 +42,7 @@ public abstract class MailboxBlockMixin extends DoubleHorizontalBlock {
     private void checkTeamBinding(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
                                   BlockHitResult hit, CallbackInfoReturnable<InteractionResult> cir) {
         if (!(level instanceof ServerLevel serverLevel)) return;
-        BlockPos top = state.getValue(DoubleHorizontalBlock.HALF) == DoubleBlockHalf.LOWER ? pos.above() : pos;
-        UUID teamId = TeamMailboxBinding.refresh(serverLevel, top);
+        UUID teamId = TeamMailboxBinding.refresh(serverLevel, TeamMailboxBinding.upperHalf(state, pos));
         if (teamId == null) return;
         Team team = FTBTeamsAPI.api().getManager().getTeamByID(teamId).orElse(null);
         Team playerTeam = FTBTeamsAPI.api().getManager().getTeamForPlayerID(player.getUUID()).orElse(null);
@@ -67,14 +66,7 @@ public abstract class MailboxBlockMixin extends DoubleHorizontalBlock {
             return false;
         }
 
-        BlockPos topPos;
-        if (state.hasProperty(DoubleHorizontalBlock.HALF) &&
-                state.getValue(DoubleHorizontalBlock.HALF) == DoubleBlockHalf.LOWER) {
-            topPos = pos.above();
-        } else {
-            topPos = pos;
-        }
-
+        BlockPos topPos = TeamMailboxBinding.upperHalf(state, pos);
         BlockEntity be = level.getBlockEntity(topPos);
 
         UUID currentPlayerTeamID = null;
@@ -90,7 +82,8 @@ public abstract class MailboxBlockMixin extends DoubleHorizontalBlock {
             UUID storedTeamId = accessor.contactQuests$getTeamId();
             if (storedTeamId != null) {
                 return storedTeamId.equals(currentPlayerTeamID)
-                        && storedTeamId.equals(PlatformHelper.getMailboxOwner(level.dimension(), topPos));
+                        && storedTeamId.equals(ContactCompat.attempt(ContactCompat.Feature.MAILBOX, ownerUuidObj,
+                                () -> PlatformHelper.getMailboxOwner(level.dimension(), topPos)));
             }
         }
 

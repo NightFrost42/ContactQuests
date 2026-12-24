@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.data
 
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ChoiceTemplateConfig
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
 import com.creeperyang.contactquests.utils.ContactMailNbt
@@ -292,8 +293,10 @@ class ChoiceRewardSavedData : SavedData() {
         private const val CARD_TAG = "ContactQuestsChoice"
         // Sender 标签存在时（即使为空字符串），Contact 也将明信片视作已寄出的只读卡片。
         @JvmStatic
-        fun isEditablePostcard(card: ItemStack): Boolean =
-            !card.isEmpty && card.item is PostcardItem && !ContactMailNbt.hasSender(card)
+        fun isEditablePostcard(card: ItemStack): Boolean = !card.isEmpty &&
+            ContactCompat.attempt(ContactCompat.Feature.CARDS, false) {
+                card.item is PostcardItem && !ContactMailNbt.hasSender(card)
+            }
 
         @JvmStatic
         fun hasChoiceMarker(card: ItemStack): Boolean = card.tag?.contains(CARD_TAG) == true

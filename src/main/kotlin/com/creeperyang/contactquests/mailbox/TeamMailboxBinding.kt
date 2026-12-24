@@ -3,7 +3,6 @@ package com.creeperyang.contactquests.mailbox
 import com.creeperyang.contactquests.bridge.IMailboxTeamAccessor
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.flechazo.contact.common.handler.MailboxManager
-import com.flechazo.contact.common.tileentity.MailboxBlockEntity
 import com.flechazo.contact.platform.PlatformHelper
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import dev.ftb.mods.ftbteams.api.event.TeamEvent
@@ -12,6 +11,9 @@ import net.minecraft.core.GlobalPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import java.util.UUID
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
 
 /** 负责维护 Contact 真实邮箱归属数据与客户端可见队伍标记（TEAM_ID）之间的一致性。 */
 object TeamMailboxBinding {
@@ -51,9 +53,16 @@ object TeamMailboxBinding {
         return effective
     }
 
+    /** 邮箱占上下两格，归属与标记都记在上半格。 */
+    @JvmStatic
+    fun upperHalf(state: BlockState, pos: BlockPos): BlockPos {
+        val half = state.getOptionalValue(BlockStateProperties.DOUBLE_BLOCK_HALF).orElse(null)
+        return if (half == DoubleBlockHalf.LOWER) pos.above() else pos
+    }
+
     fun updateMarker(level: Level, pos: BlockPos, id: UUID?) {
         val be = level.getBlockEntity(pos)
-        if (be is MailboxBlockEntity && be is IMailboxTeamAccessor) {
+        if (be is IMailboxTeamAccessor) {
             be.`contactQuests$setTeamId`(id)
             be.setChanged()
             level.sendBlockUpdated(pos, be.blockState, be.blockState, 3)
