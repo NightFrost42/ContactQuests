@@ -30,6 +30,7 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
     }
 
     internal val journal = QuestGraphJournal(level, file)
+    internal val changes = QuestGraphChanges()
     private val errors = linkedSetOf<String>()
     private val defined = hashSetOf<Long>()
     private val created = linkedSetOf<QuestObjectBase>()
@@ -147,6 +148,9 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
         if (before != wanted) {
             before.forEach { if (it is Task) quest.removeTask(it) else quest.removeReward(it as Reward) }
             wanted.forEach { if (it is Task) quest.addTask(it) else quest.addReward(it as Reward) }
+            // 客户端只会把新的加在最后，所以调换了先后，或者同一个键名换了类型时，要整份重发。
+            val kept = after.filter { it in before }
+            if (after != before.filter { it in after } + (after - kept.toSet()) || after.any { new -> new !in kept && before.any { it.id == new.id } }) changes.everything()
             mark(quest)
         }
     }
@@ -285,6 +289,7 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
     private operator fun CompoundTag.contains(key: String) = contains(key)
 
     private fun commit() {
+        QuestGraphSync.changes.add(changes)
         replaced.forEach { old -> file.allTeamData.forEach { it.resetProgress(old) } }
         if (removed.isNotEmpty()) QuestGraphService.deleteNow(level, file, removed.values)
         if (changed || created.isNotEmpty() || updated.isNotEmpty() || removed.isNotEmpty()) QuestGraphSync.graphChanged(file)
@@ -359,8 +364,12 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
                 keep = !checkOnly && batch.errors.isEmpty()
                 return Result(batch.created.size, batch.updated.size, batch.removed.size, batch.errors.toList())
             } finally {
-                active = null
-                if (keep) batch.commit() else batch.journal.rollback()
+                try {
+                    if (!keep) batch.journal.rollback()
+                } finally {
+                    active = null
+                }
+                if (keep) batch.commit()
             }
         }
     }

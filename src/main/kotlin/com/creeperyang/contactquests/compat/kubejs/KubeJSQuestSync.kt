@@ -20,6 +20,7 @@ internal object KubeJSQuestSync {
     fun syncObject(obj: QuestObjectBase, saveToConfig: Boolean = true) {
         obj.clearCachedData()
         if (saveToConfig) ServerQuestFile.INSTANCE.markDirty()
+        QuestGraphSync.changes.edited(obj)
         QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToConfig, sync = true)
     }
 

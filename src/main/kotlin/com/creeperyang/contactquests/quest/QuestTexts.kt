@@ -32,6 +32,7 @@ internal object QuestTexts {
     fun set(obj: QuestObjectBase, entry: Entry, value: Any?) {
         QuestGraphBatch.active?.journal?.text(obj, entry)
         write(obj, entry, value)
+        if (value == null) QuestGraphSync.changes.everything() else QuestGraphSync.changes.text(obj, entry)
         if (obj is Quest) clearOverride(obj, entry)
     }
 

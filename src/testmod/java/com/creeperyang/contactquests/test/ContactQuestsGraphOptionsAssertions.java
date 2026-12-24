@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.ftb.mods.ftblibrary.snbt.SNBT;
+import dev.ftb.mods.ftblibrary.util.NetworkHelper;
+import dev.ftb.mods.ftbquests.net.EditObjectResponseMessage;
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.Chapter;
 import dev.ftb.mods.ftbquests.quest.Quest;
@@ -93,6 +95,8 @@ public final class ContactQuestsGraphOptionsAssertions {
         file.readData(registered, player.registryAccess());
         require(tag(file, player.registryAccess()).equals(registered), "Registering native presets changed other root settings");
         file.clearCachedData(); file.markDirty(); file.saveNow();
+        // 直接改 FTB 的整体设置时，和它的编辑器一样要自己通知玩家。
+        NetworkHelper.sendToAll(player.server, new EditObjectResponseMessage(file));
     }
 
     public static void createdIds(ServerPlayer player) {

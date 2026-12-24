@@ -154,11 +154,13 @@ public final class ContactQuestsQuestBatchGameTests {
             same(helper, before, state(level), "Running the same definition again changed the quests");
             Files.writeString(path, saved + "\n");
             QuestGraphSync.INSTANCE.flush();
-            helper.assertTrue(recorder.quests() == 0 && Files.readString(path).equals(saved + "\n"), "An unchanged batch was saved or sent");
+            helper.assertTrue(recorder.updates() == 0 && Files.readString(path).equals(saved + "\n"), "An unchanged batch was saved or sent");
 
             // 重启后从文件读回的任务也要算作没有变化。
             ServerQuestFile.INSTANCE.load();
             expect(helper, run(level, false, guild(id, npc, 4)), 0, 0, 0);
+            QuestGraphSync.INSTANCE.flush();
+            int sent = recorder.updates();
 
             var team = ServerQuestFile.INSTANCE.getOrCreateTeamData(player);
             team.setProgress(task(id + "/a", 0), 3);
@@ -167,7 +169,7 @@ public final class ContactQuestsQuestBatchGameTests {
             helper.assertTrue(task(id + "/a", 0) == kept && ((ParcelTask) kept).getCount() == 9 && team.getProgress(kept) == 3,
                     "Changing an amount replaced the task or lost progress");
             QuestGraphSync.INSTANCE.flush();
-            helper.assertTrue(recorder.quests() == 1 && Files.readString(ContactQuestsGraphSyncGameTests.chapterFile(kept)).contains("count: 9L"),
+            helper.assertTrue(recorder.updates() == sent + 1 && recorder.edited() == 1 && Files.readString(ContactQuestsGraphSyncGameTests.chapterFile(kept)).contains("count: 9L"),
                     "A changed batch was not saved and sent once");
         } finally {
             everyone.remove(player);

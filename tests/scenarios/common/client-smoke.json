@@ -877,6 +877,9 @@
       "phase": "first"
     },
     {
+      "action": "local_sync"
+    },
+    {
       "action": "close_screen"
     },
     {

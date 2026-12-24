@@ -6026,6 +6026,16 @@
       ]
     },
     {
+      "id": "gametest.largeOrUnclearChangesSendEveryQuest",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Up to 32 changes per tick are sent as single objects; larger, moved, removed-text, unrecorded changes and players who just joined get the whole quest file, and undone batches leave nothing to send",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,
@@ -6211,6 +6221,26 @@
       "required": true,
       "implementation": "implemented",
       "description": "Verify ValidParcel/RedPacket/PostcardItemsScreen submit WidgetType and tooltips, JEI ingredient hover extraction, reward hideContents guard and JEI showRecipes",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.local_sync.open_book",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Changing a quest while its page is open keeps the page, shows the change and keeps progress",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.local_sync.matches_full",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "60 random rounds of script changes: every client quest object, order, text, rule and override equals the server, and a full sync changes nothing",
       "phases": [
         "client-smoke"
       ]

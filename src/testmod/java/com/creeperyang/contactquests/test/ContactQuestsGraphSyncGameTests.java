@@ -8,6 +8,9 @@ import com.creeperyang.contactquests.quest.QuestGraphSync;
 import com.creeperyang.contactquests.quest.reward.ParcelReward;
 import com.creeperyang.contactquests.quest.task.PostcardTask;
 import com.creeperyang.contactquests.quest.task.RedPacketTask;
+import dev.ftb.mods.ftbquests.net.CreateObjectResponseMessage;
+import dev.ftb.mods.ftbquests.net.DeleteObjectResponseMessage;
+import dev.ftb.mods.ftbquests.net.EditObjectResponseMessage;
 import dev.ftb.mods.ftbquests.net.SyncEditorPermissionMessage;
 import dev.ftb.mods.ftbquests.net.SyncQuestsMessage;
 import dev.ftb.mods.ftbquests.quest.Quest;
@@ -67,7 +70,14 @@ public final class ContactQuestsGraphSyncGameTests {
             return Collections.frequency(packets, type.id().toString());
         }
 
+        /** 收到整份任务的次数。 */
         int quests() { return count(SyncQuestsMessage.TYPE); }
+
+        int created() { return count(CreateObjectResponseMessage.TYPE); }
+        int edited() { return count(EditObjectResponseMessage.TYPE); }
+        int deleted() { return count(DeleteObjectResponseMessage.TYPE); }
+        /** 与任务内容有关的消息总数。 */
+        int updates() { return quests() + created() + edited() + deleted(); }
     }
 
     @SuppressWarnings("unchecked")
@@ -99,22 +109,20 @@ public final class ContactQuestsGraphSyncGameTests {
             for (int count = 11; count <= 15; count++) helper.assertTrue(ContactKubeJSPlugin.editParcelTask(id, null, count, null), "Edit was rejected");
             var added = quest(level, "sync-added" + player.getUUID());
             helper.assertTrue(task.getCount() == 15 && ServerQuestFile.INSTANCE.get(added.id) == added, "Edits must be usable immediately");
-            helper.assertTrue(recorder.quests() == 0 && !Files.readString(path).contains("count: 15L"),
+            helper.assertTrue(recorder.updates() == 0 && !Files.readString(path).contains("count: 15L"),
                     "Each edit was still saved or sent on its own: " + recorder.packets);
             QuestGraphSync.INSTANCE.flush();
-            helper.assertTrue(recorder.quests() == 1 && Files.readString(path).contains("count: 15L"),
-                    "One tick of edits must produce one save and one sync: " + recorder.packets);
+            helper.assertTrue(recorder.quests() == 0 && recorder.created() == 1 && recorder.edited() == 1 && Files.readString(path).contains("count: 15L"),
+                    "One tick of edits must produce one save and one small update: " + recorder.packets);
             chapterFile(added);
-            // 客户端收到全量同步后会忘记编辑权限，不补发的话正在编辑的管理员要重新登录才能继续。
-            helper.assertTrue(recorder.count(SyncEditorPermissionMessage.TYPE) == 1, "Editor permission was not restored after the sync");
             QuestGraphSync.INSTANCE.flush();
-            helper.assertTrue(recorder.quests() == 1, "A tick without edits still sent the quest file");
+            helper.assertTrue(recorder.updates() == 2, "A tick without edits still sent quests");
 
             // 只属于当前存档的修改要同步给玩家，但不写共享的任务文件。
             var before = Files.getLastModifiedTime(path);
             helper.assertTrue(ContactKubeJSPlugin.editParcelTaskSaved(level, id, null, 21, null), "World edit was rejected");
             QuestGraphSync.INSTANCE.flush();
-            helper.assertTrue(recorder.quests() == 2 && Files.getLastModifiedTime(path).equals(before),
+            helper.assertTrue(recorder.edited() == 2 && recorder.updates() == 3 && Files.getLastModifiedTime(path).equals(before),
                     "A per-world edit was not synced or rewrote the shared quest file");
         } finally {
             everyone.remove(player);
@@ -128,6 +136,72 @@ public final class ContactQuestsGraphSyncGameTests {
             }
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void largeOrUnclearChangesSendEveryQuest(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel();
+        var player = player(level);
+        String id = "cqtest:partial/" + player.getUUID();
+        var graph = com.creeperyang.contactquests.quest.QuestGraphService.INSTANCE;
+        graph.createChapter(level, id, "Partial");
+        graph.createChapter(level, id + "/other", "Other");
+        for (int i = 0; i < 40; i++) graph.createQuest(level, id, id + "/" + i, "Quest " + i, java.util.Map.of("description", List.of("Text")));
+        QuestGraphSync.INSTANCE.flush();
+        var recorder = new Recorder(player);
+        var everyone = players(player);
+        everyone.add(player);
+        try {
+            record Case(String name, boolean everything, Runnable change) {}
+            var cases = List.of(
+                    new Case("32 edits", false, () -> { for (int i = 0; i < 32; i++) graph.updateQuest(level, id + "/" + i, java.util.Map.of("x", 40 + i)); }),
+                    new Case("33 edits", true, () -> { for (int i = 0; i < 33; i++) graph.updateQuest(level, id + "/" + i, java.util.Map.of("x", 80 + i)); }),
+                    new Case("a new task", false, () -> graph.addTask(level, id + "/0", id + "/task", "checkmark", new CompoundTag())),
+                    new Case("removing a quest others need", false, () -> {
+                        graph.updateQuest(level, id + "/3", java.util.Map.of("dependencies", List.of(id + "/4"), "mutex", List.of(id + "/4")));
+                        QuestGraphSync.INSTANCE.flush();
+                        graph.deleteQuest(level, id + "/4");
+                    }),
+                    new Case("moving to another chapter", true, () -> graph.moveQuest(level, id + "/5", id + "/other")),
+                    new Case("removing a text", true, () -> com.creeperyang.contactquests.quest.QuestGraphBatch.Companion.run(level, false, batch -> {
+                        batch.quest(id, id + "/6", java.util.Map.of("title", "Quest 6"));
+                        return kotlin.Unit.INSTANCE;
+                    })),
+                    new Case("an unrecorded change", true, () -> QuestGraphSync.INSTANCE.graphChanged(ServerQuestFile.INSTANCE)),
+                    new Case("a player who just joined", true, () -> {
+                        QuestGraphSync.joined(player);
+                        graph.updateQuest(level, id + "/7", java.util.Map.of("x", 7));
+                    }),
+                    new Case("the tick after joining", false, () -> graph.updateQuest(level, id + "/7", java.util.Map.of("x", 8))));
+            for (var test : cases) {
+                test.change.run();
+                recorder.packets.clear();
+                QuestGraphSync.INSTANCE.flush();
+                helper.assertTrue(recorder.quests() == (test.everything ? 1 : 0) && (test.everything || recorder.updates() > 0),
+                        test.name + " was sent the wrong way: " + recorder.packets);
+                // 客户端收到全量同步后会忘记编辑权限，不补发的话正在编辑的管理员要重新登录才能继续。
+                helper.assertTrue(recorder.count(SyncEditorPermissionMessage.TYPE) == recorder.quests(), test.name + ": editor permission was not restored");
+            }
+            graph.deleteQuest(level, id + "/8");
+            graph.createQuest(level, id, id + "/8", "Again");
+            graph.createQuest(level, id, id + "/brief", "Brief");
+            graph.deleteQuest(level, id + "/brief");
+            recorder.packets.clear();
+            QuestGraphSync.INSTANCE.flush();
+            helper.assertTrue(recorder.quests() == 0 && recorder.deleted() == 1 && recorder.created() == 1 && recorder.packets.indexOf(DeleteObjectResponseMessage.TYPE.id().toString())
+                    < recorder.packets.indexOf(CreateObjectResponseMessage.TYPE.id().toString()), "A replaced quest was not removed before it was added: " + recorder.packets);
+            com.creeperyang.contactquests.quest.QuestGraphBatch.Companion.run(level, true, batch -> {
+                batch.quest(id + "/other", id + "/9");
+                return kotlin.Unit.INSTANCE;
+            });
+            graph.updateQuest(level, id + "/9", java.util.Map.of("x", 9));
+            recorder.packets.clear();
+            QuestGraphSync.INSTANCE.flush();
+            helper.assertTrue(recorder.updates() == 1 && recorder.edited() == 1, "Undone work changed what was sent: " + recorder.packets);
+        } finally {
+            everyone.remove(player);
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
