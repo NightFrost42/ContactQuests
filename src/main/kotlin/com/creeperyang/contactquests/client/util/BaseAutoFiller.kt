@@ -27,7 +27,7 @@ abstract class BaseAutoFiller<T> {
     protected open val checkContainerId: Boolean = true
 
     fun schedule(data: T) {
-        ContactQuests.debug("${this.javaClass.simpleName}: 任务已调度 -> $data")
+        ContactQuests.debug("${this.javaClass.simpleName}: 任务已调度")
         this.taskData = data
         this.isTaskScheduled = true
         this.actionDelay = 0

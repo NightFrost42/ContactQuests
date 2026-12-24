@@ -345,28 +345,25 @@ class ChoiceRewardSavedData : SavedData() {
         }
 
         fun load(tag: CompoundTag): ChoiceRewardSavedData = ChoiceRewardSavedData().apply {
-            tag.getList("Requests", Tag.TAG_COMPOUND.toInt()).forEach { raw ->
-                val r = raw as CompoundTag
-                runCatching {
-                    requests[r.getString("key")] = Request(
-                        r.getUUID("token"),
-                        r.getUUID("player"),
-                        r.getUUID("team"),
-                        r.getLong("reward"),
-                        r.getInt("option"),
-                        r.getLong("completed"),
-                        r.getString("fingerprint"),
-                        r.getString("recipient"),
-                        r.getString("template"),
-                        r.getString("text"),
-                        r.getBoolean("accepted"),
-                        r.getInt("ticks").coerceAtLeast(0),
-                        r.getBoolean("delivered"),
-                        if (r.contains("card")) ItemStack.of(r.getCompound("card")) else ItemStack.EMPTY,
-                        r.getBoolean("granted"),
-                        r.getBoolean("cancelled")
-                    )
-                }
+            tag.getList("Requests", Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_choice_requests") { r ->
+                requests[r.getString("key")] = Request(
+                    r.getUUID("token"),
+                    r.getUUID("player"),
+                    r.getUUID("team"),
+                    r.getLong("reward"),
+                    r.getInt("option"),
+                    r.getLong("completed"),
+                    r.getString("fingerprint"),
+                    r.getString("recipient"),
+                    r.getString("template"),
+                    r.getString("text"),
+                    r.getBoolean("accepted"),
+                    r.getInt("ticks").coerceAtLeast(0),
+                    r.getBoolean("delivered"),
+                    if (r.contains("card")) ItemStack.of(r.getCompound("card")) else ItemStack.EMPTY,
+                    r.getBoolean("granted"),
+                    r.getBoolean("cancelled")
+                )
             }
             requests.values.forEach { request ->
                 if (request.accepted && !request.delivered && !request.cancelled) inFlight[request.token] = request

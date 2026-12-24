@@ -69,7 +69,7 @@ abstract class ParcelRewardBase(id: Long, quest: Quest) : Reward(id, quest) {
         try {
             CollectionSavedData.get(player.server.overworld()).returnReward(player, targetAddressee, isEnder)
         } catch (exception: Exception) {
-            ContactQuests.error("Failed to return stored items for $targetAddressee: $exception")
+            ContactQuests.error("Failed to return stored items for %s: %s", targetAddressee, exception)
         }
     }
 
@@ -78,7 +78,13 @@ abstract class ParcelRewardBase(id: Long, quest: Quest) : Reward(id, quest) {
 
         val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null) ?: return originalCount
 
-        return (originalCount * team.members.size * teamRewardMultiplier).toInt()
+        // 用双精度计算后再收窄：Int 相乘会溢出成负数，倍率小于 1 时也至少发出 1 个。
+        val scaled = originalCount.toDouble() * team.members.size * teamRewardMultiplier
+        return scaled.toLong().coerceIn(1L, maxOf(originalCount, MAX_MULTIPLIED_COUNT).toLong()).toInt()
+    }
+
+    companion object {
+        private const val MAX_MULTIPLIED_COUNT = 1_000_000
     }
 
     override fun writeData(nbt: CompoundTag) {

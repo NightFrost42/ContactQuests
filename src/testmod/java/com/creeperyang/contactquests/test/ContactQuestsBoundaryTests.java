@@ -50,24 +50,24 @@ import java.util.*;
 public final class ContactQuestsBoundaryTests {
     private ContactQuestsBoundaryTests() {}
 
-    private static ServerPlayer player(ServerLevel level) {
+    static ServerPlayer player(ServerLevel level) {
         ServerPlayer player = FakePlayerFactory.get(level,
                 new GameProfile(UUID.randomUUID(), "CQ" + UUID.randomUUID().toString().substring(0, 8)));
         ((TeamManagerImpl) FTBTeamsAPI.api().getManager()).playerLoggedIn(null, player.getUUID(), player.getGameProfile().getName());
         return player;
     }
 
-    private static PartyTeam party(ServerPlayer owner) throws Exception {
+    static PartyTeam party(ServerPlayer owner) throws Exception {
         return (PartyTeam) FTBTeamsAPI.api().getManager().createPartyTeam(owner,
                 "CQ" + owner.getUUID().toString().substring(0, 8), "isolated regression team", Color4I.WHITE);
     }
 
-    private static void join(PartyTeam party, ServerPlayer owner, ServerPlayer member) throws Exception {
+    static void join(PartyTeam party, ServerPlayer owner, ServerPlayer member) throws Exception {
         party.invite(owner, List.of(member.getGameProfile()));
         party.join(member);
     }
 
-    private static BlockPos mailbox(GameTestHelper helper, int x) {
+    static BlockPos mailbox(GameTestHelper helper, int x) {
         ServerLevel level = helper.getLevel();
         BlockPos lower = helper.absolutePos(new BlockPos(x, 2, 2));
         var base = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState();
@@ -76,7 +76,7 @@ public final class ContactQuestsBoundaryTests {
         return lower.above();
     }
 
-    private static InteractionResult bind(ServerPlayer player, BlockPos upper) {
+    static InteractionResult bind(ServerPlayer player, BlockPos upper) {
         var binder = (TeamBindingItem) com.creeperyang.contactquests.registry.ModItems.INSTANCE.getTEAM_BINDING_CARD().get();
         player.setShiftKeyDown(true);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(binder));
@@ -90,13 +90,13 @@ public final class ContactQuestsBoundaryTests {
                 new BlockHitResult(Vec3.atCenterOf(upper), Direction.UP, upper, false));
     }
 
-    private static Quest quest(ServerLevel level, String suffix) {
+    static Quest quest(ServerLevel level, String suffix) {
         var api = QuestGraphApi.INSTANCE;
         Chapter chapter = api.createChapter(level, "cqtest:" + suffix + "/chapter", "Boundary chapter");
         return api.createQuest(level, chapter.getCodeString(), "cqtest:" + suffix + "/quest", "Boundary quest");
     }
 
-    private static ParcelTask task(ServerLevel level, Quest quest, String suffix, int count) {
+    static ParcelTask task(ServerLevel level, Quest quest, String suffix, int count) {
         ParcelTask task = new ParcelTask(ServerQuestFile.INSTANCE.newID(), quest)
                 .setStackAndCount(new ItemStack(Items.DIAMOND), count);
         task.setTargetAddressee("CQBoundary_" + suffix);
@@ -115,7 +115,7 @@ public final class ContactQuestsBoundaryTests {
         DataManager.INSTANCE.matchParcelTaskItem(player, mail, task.getTargetAddressee());
     }
 
-    private static int items(UUID owner, Item item) {
+    static int items(UUID owner, Item item) {
         var contents = PlatformHelper.getMailboxContents(owner);
         int total = 0;
         for (int slot = 0; slot < contents.getContainerSize(); slot++) {

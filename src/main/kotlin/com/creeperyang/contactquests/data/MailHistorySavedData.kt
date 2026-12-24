@@ -79,11 +79,10 @@ class MailHistorySavedData : SavedData() {
         fun load(tag: CompoundTag): MailHistorySavedData {
             val data = MailHistorySavedData()
             val rows = tag.getList("History", Tag.TAG_COMPOUND.toInt())
-            for (i in rows.indices) {
-                val n = rows.getCompound(i)
-                if (!n.hasUUID("Player")) continue
-                val kind = MailKind.entries.find { it.name == n.getString("Kind") } ?: continue
-                val state = MailState.entries.find { it.name == n.getString("State") } ?: continue
+            rows.forEachRecord("contactquests_mail_history") { n ->
+                if (!n.hasUUID("Player")) return@forEachRecord
+                val kind = MailKind.entries.find { it.name == n.getString("Kind") } ?: return@forEachRecord
+                val state = MailState.entries.find { it.name == n.getString("State") } ?: return@forEachRecord
                 data.record(n.getUUID("Player"), if (n.hasUUID("Team")) n.getUUID("Team") else null,
                     MailRecord(kind, state, n.getString("Peer"), n.getLong("Amount"), time = n.getLong("Time"),
                         item = n.getString("Item")))

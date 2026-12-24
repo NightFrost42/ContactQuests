@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.llm
 
+import com.creeperyang.contactquests.data.forEachRecord
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.Tag
@@ -34,7 +35,9 @@ class NpcLlmSavedData : SavedData() {
         var resolved: Boolean = false,
         val pendingTools: MutableList<ToolState> = mutableListOf(),
         var toolReplyText: String = "",
-        var toolMailPolicy: String = ""
+        var toolMailPolicy: String = "",
+        // 寄存物本身不记录来源；队伍解散时退给最后一位寄件人。
+        var lastPlayer: UUID? = null
     ) {
         // An already resolved keep can yield the head of the inbox without surrendering its items.
         val heldMail = mutableListOf<Mail>()
@@ -59,6 +62,45 @@ class NpcLlmSavedData : SavedData() {
 
     fun all(): List<Conversation> = conversations.values.toList()
 
+    fun remove(conversation: Conversation) {
+        if (conversations.remove(conversation.key, conversation)) setDirty()
+    }
+
+    /** 把玩家个人的对话连同寄存物移到新队伍；目标对话也有信件在处理时返回 false，稍后再试。 */
+    fun moveToTeam(c: Conversation, team: UUID): Boolean {
+        val key = "${c.npc}|$team|${c.owner}"
+        val existing = conversations[key]
+        if (existing?.pendingId != null && c.pendingId != null) return false
+        val target = existing ?: Conversation(key, c.npc, team, c.owner)
+        target.turns.addAll(c.turns)
+        c.published.forEach { (id, quest) -> target.published.putIfAbsent(id, quest) }
+        target.inbox.addAll(c.inbox)
+        target.heldMail.addAll(c.heldMail)
+        target.keptItems.addAll(c.keptItems)
+        c.rewardItems.forEach { escrow ->
+            target.rewardItems.firstOrNull { it.playerId == escrow.playerId }?.items?.addAll(escrow.items)
+                ?: target.rewardItems.add(escrow)
+        }
+        target.lastTick = maxOf(target.lastTick, c.lastTick)
+        target.lastPlayer = c.lastPlayer ?: target.lastPlayer
+        if (c.pendingId != null) {
+            target.pendingId = c.pendingId
+            target.pendingPlayer = c.pendingPlayer
+            target.pendingText = c.pendingText
+            target.replyText = c.replyText
+            target.retryAfterTick = c.retryAfterTick
+            target.mailPolicy = c.mailPolicy
+            target.resolved = c.resolved
+            target.pendingTools.addAll(c.pendingTools)
+            target.toolReplyText = c.toolReplyText
+            target.toolMailPolicy = c.toolMailPolicy
+        }
+        conversations.remove(c.key)
+        conversations[key] = target
+        setDirty()
+        return true
+    }
+
     fun history(npc: String, team: UUID, player: UUID, scope: String): List<Turn> =
         conversation(npc, team, player, scope).turns.toList()
 
@@ -77,6 +119,7 @@ class NpcLlmSavedData : SavedData() {
                     c.owner?.let { putUUID("owner", it) }
                     c.pendingId?.let { putUUID("pending", it) }
                     c.pendingPlayer?.let { putUUID("player", it) }
+                    c.lastPlayer?.let { putUUID("last_player", it) }
                     putLong("last_tick", c.lastTick)
                     putString("pending_text", c.pendingText)
                     putString("reply", c.replyText)
@@ -97,16 +140,12 @@ class NpcLlmSavedData : SavedData() {
                     })
                     put("inbox", encodeMail(c.inbox))
                     if (c.heldMail.isNotEmpty()) put("held_mail", encodeMail(c.heldMail))
-                    put("kept_items", ListTag().apply {
-                        c.keptItems.forEach { add(it.save(CompoundTag())) }
-                    })
+                    put("kept_items", encodeItems(c.keptItems))
                     put("reward_items", ListTag().apply {
                         c.rewardItems.forEach { escrow ->
                             add(CompoundTag().apply {
                                 putUUID("player", escrow.playerId)
-                                put("items", ListTag().apply {
-                                    escrow.items.forEach { add(it.save(CompoundTag())) }
-                                })
+                                put("items", encodeItems(escrow.items))
                             })
                         }
                     })
@@ -130,27 +169,31 @@ class NpcLlmSavedData : SavedData() {
     companion object {
         private const val DATA_NAME = "contactquests_npc_llm"
 
+        private fun encodeItems(items: List<ItemStack>) = ListTag().apply {
+            items.forEach { if (!it.isEmpty) add(it.save(CompoundTag())) }
+        }
+
+        private fun decodeItems(t: CompoundTag, key: String) =
+            t.getList(key, Tag.TAG_COMPOUND.toInt()).map { ItemStack.of(it as CompoundTag) }.filter { !it.isEmpty }
+
         private fun encodeMail(mails: List<Mail>) = ListTag().apply {
             mails.forEach { mail ->
                 add(CompoundTag().apply {
                     putUUID("id", mail.id)
                     putUUID("player", mail.playerId)
                     putString("text", mail.text)
-                    put("items", ListTag().apply { mail.items.forEach { add(it.save(CompoundTag())) } })
+                    put("items", encodeItems(mail.items))
                 })
             }
         }
 
         private fun decodeMail(t: CompoundTag, key: String, target: MutableList<Mail>) {
-            t.getList(key, Tag.TAG_COMPOUND.toInt()).forEach { raw ->
-                val mail = raw as CompoundTag
+            t.getList(key, Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_npc_llm/$key") { mail ->
                 target.add(Mail(
                     mail.getUUID("id"),
                     mail.getUUID("player"),
                     mail.getString("text"),
-                    mail.getList("items", Tag.TAG_COMPOUND.toInt())
-                        .map { ItemStack.of(it as CompoundTag) }
-                        .filter { !it.isEmpty }
+                    decodeItems(mail, "items")
                 ))
             }
         }
@@ -161,55 +204,51 @@ class NpcLlmSavedData : SavedData() {
         }
 
         fun load(tag: CompoundTag): NpcLlmSavedData = NpcLlmSavedData().apply {
-            tag.getList("Conversations", Tag.TAG_COMPOUND.toInt()).forEach { raw ->
-                val t = raw as CompoundTag
-                runCatching {
-                    val c = Conversation(
-                        t.getString("key"),
-                        t.getString("npc"),
-                        t.getUUID("team"),
-                        if (t.hasUUID("owner")) t.getUUID("owner") else null
-                    )
-                    t.getList("turns", Tag.TAG_COMPOUND.toInt()).forEach {
-                        c.turns.add(Turn((it as CompoundTag).getString("role"), it.getString("text")))
-                    }
-                    t.getCompound("published").let { p -> p.allKeys.forEach { c.published[it] = p.getString(it) } }
-                    c.lastTick = t.getLong("last_tick")
-                    c.pendingText = t.getString("pending_text")
-                    c.replyText = t.getString("reply")
-                    c.retryAfterTick =
-                        if (t.contains("retry_after_tick")) t.getLong("retry_after_tick") else Long.MIN_VALUE
-                    c.mailPolicy = t.getString("mail_policy")
-                    c.resolved = t.getBoolean("resolved")
-                    c.toolReplyText = t.getString("tool_reply")
-                    c.toolMailPolicy = t.getString("tool_mail_policy")
-                    t.getList("pending_tools", Tag.TAG_COMPOUND.toInt()).forEach { rawTool ->
-                        val tool = rawTool as CompoundTag
-                        c.pendingTools.add(ToolState(
-                            tool.getString("id"),
-                            tool.getString("name"),
-                            tool.getString("arguments"),
-                            if (tool.contains("result")) tool.getString("result") else null
-                        ))
-                    }
-                    decodeMail(t, "inbox", c.inbox)
-                    decodeMail(t, "held_mail", c.heldMail)
-                    t.getList("kept_items", Tag.TAG_COMPOUND.toInt()).forEach {
-                        c.keptItems.add(ItemStack.of(it as CompoundTag))
-                    }
-                    t.getList("reward_items", Tag.TAG_COMPOUND.toInt()).forEach { rawEscrow ->
-                        val escrow = rawEscrow as CompoundTag
-                        if (escrow.hasUUID("player")) {
-                            val items = escrow.getList("items", Tag.TAG_COMPOUND.toInt()).map {
-                                ItemStack.of(it as CompoundTag)
-                            }.filter { !it.isEmpty }.toMutableList()
-                            if (items.isNotEmpty()) c.rewardItems.add(RewardEscrow(escrow.getUUID("player"), items))
-                        }
-                    }
-                    if (t.hasUUID("pending")) c.pendingId = t.getUUID("pending")
-                    if (t.hasUUID("player")) c.pendingPlayer = t.getUUID("player")
-                    conversations[c.key] = c
+            tag.getList("Conversations", Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_npc_llm") { t ->
+                val c = Conversation(
+                    t.getString("key"),
+                    t.getString("npc"),
+                    t.getUUID("team"),
+                    if (t.hasUUID("owner")) t.getUUID("owner") else null
+                )
+                t.getList("turns", Tag.TAG_COMPOUND.toInt()).forEach {
+                    c.turns.add(Turn((it as CompoundTag).getString("role"), it.getString("text")))
                 }
+                t.getCompound("published").let { p ->
+                    p.allKeys.forEach { c.published[it] = p.getString(it) }
+                }
+                c.lastTick = t.getLong("last_tick")
+                c.pendingText = t.getString("pending_text")
+                c.replyText = t.getString("reply")
+                c.retryAfterTick =
+                    if (t.contains("retry_after_tick")) t.getLong("retry_after_tick") else Long.MIN_VALUE
+                c.mailPolicy = t.getString("mail_policy")
+                c.resolved = t.getBoolean("resolved")
+                c.toolReplyText = t.getString("tool_reply")
+                c.toolMailPolicy = t.getString("tool_mail_policy")
+                t.getList("pending_tools", Tag.TAG_COMPOUND.toInt()).forEach { rawTool ->
+                    val tool = rawTool as CompoundTag
+                    c.pendingTools.add(ToolState(
+                        tool.getString("id"),
+                        tool.getString("name"),
+                        tool.getString("arguments"),
+                        if (tool.contains("result")) tool.getString("result") else null
+                    ))
+                }
+                decodeMail(t, "inbox", c.inbox)
+                decodeMail(t, "held_mail", c.heldMail)
+                c.keptItems.addAll(decodeItems(t, "kept_items"))
+                t.getList("reward_items", Tag.TAG_COMPOUND.toInt()).forEach { rawEscrow ->
+                    val escrow = rawEscrow as CompoundTag
+                    if (escrow.hasUUID("player")) {
+                        val items = decodeItems(escrow, "items").toMutableList()
+                        if (items.isNotEmpty()) c.rewardItems.add(RewardEscrow(escrow.getUUID("player"), items))
+                    }
+                }
+                if (t.hasUUID("pending")) c.pendingId = t.getUUID("pending")
+                if (t.hasUUID("player")) c.pendingPlayer = t.getUUID("player")
+                if (t.hasUUID("last_player")) c.lastPlayer = t.getUUID("last_player")
+                conversations[c.key] = c
             }
         }
     }

@@ -58,6 +58,7 @@ object EventHandler {
         com.creeperyang.contactquests.data.RewardDistributionManager.onServerTick(level)
         com.creeperyang.contactquests.data.TaskDeliverySavedData[level].sync(level)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(level).applyLimit()
+        com.creeperyang.contactquests.quest.QuestStateEvents.finishInterrupted()
     }
 
 

@@ -45,6 +45,7 @@ object QuestStateEvents {
     )
 
     private val transactions = java.util.IdentityHashMap<TeamData, Transaction>()
+    private val mutations = ThreadLocal.withInitial { java.util.ArrayDeque<Runnable>() }
     private val actors = ThreadLocal<ServerPlayer?>()
     private val actorIds = ThreadLocal<UUID?>()
     private val causes = ThreadLocal<String?>()
@@ -83,6 +84,39 @@ object QuestStateEvents {
     @JvmStatic
     fun removeListener(listener: Consumer<Change>) {
         listeners.remove(listener)
+    }
+
+    /** 与 [endMutation] 成对使用；结束时要恢复开始时的操作者身份。 */
+    @JvmStatic
+    fun beginMutation(team: TeamData, playerId: UUID?, player: ServerPlayer?, cause: String) {
+        withIdentity(playerId, player, cause) { begin(team, cause) }
+        mutations.get().push(Runnable { withIdentity(playerId, player, cause) { end(team) } })
+    }
+
+    @JvmStatic
+    fun endMutation() {
+        mutations.get().poll()?.run()
+    }
+
+    /**
+     * 每个服务端 tick 末调用。注入点只在原方法正常返回时执行，原方法抛出异常会留下没有结束的记录，
+     * 不清理的话该队伍之后不再产生任何状态事件。
+     */
+    @JvmStatic
+    fun finishInterrupted() {
+        mutations.remove()
+        if (transactions.isEmpty()) return
+        ContactQuests.warn("Finishing %d quest state changes interrupted by an error", transactions.size)
+        try {
+            transactions.keys.toList().forEach { team ->
+                transactions[team]?.depth = 1
+                end(team)
+            }
+        } catch (e: Exception) {
+            ContactQuests.error("Failed to report interrupted quest state changes", e)
+        } finally {
+            transactions.clear()
+        }
     }
 
     @JvmStatic

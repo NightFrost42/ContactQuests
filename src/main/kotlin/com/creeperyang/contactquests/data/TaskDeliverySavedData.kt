@@ -99,7 +99,8 @@ class TaskDeliverySavedData : SavedData() {
             val result = completeDelivery(level, parcel, notifiedThisTick)
             update(ticket, false)
             if (result != null) {
-                MailHistorySavedData.get(level).record(parcel.playerUUID, parcel.teamId,
+                val team = DisbandedTeams.replacement(parcel.teamId, parcel.playerUUID)?.id ?: parcel.teamId
+                MailHistorySavedData.get(level).record(parcel.playerUUID, team,
                     MailRecord(MailKind.TASK, result, parcel.target, parcel.amount, time = level.gameTime, item = parcel.item))
                 null
             } else {
@@ -125,20 +126,22 @@ class TaskDeliverySavedData : SavedData() {
         }
 
         if (team == null) {
-            ContactQuests.warn("未找到玩家UUID的队伍：${parcel.playerUUID}")
+            // 队伍连同任务进度一起解散后，这份进度已无处可记；继续保留只会永远重试。
+            if (DisbandedTeams.replacement(parcel.teamId, parcel.playerUUID) != null) {
+                ContactQuests.warn("Dropping a task delivery for %s: team %s was disbanded", parcel.target, parcel.teamId)
+                return MailState.CANCELLED
+            }
+            if (!parcel.blocked) ContactQuests.warn("未找到玩家UUID的队伍：${parcel.playerUUID}")
             return null
         }
-
         val questFile = ServerQuestFile.INSTANCE
         if (questFile == null) {
-            ContactQuests.warn("ServerQuestFile 还没加载。")
+            if (!parcel.blocked) ContactQuests.warn("ServerQuestFile 还没加载。")
             return null
         }
-
         val teamData = questFile.getNullableTeamData(team.id)
-
         if (teamData == null) {
-            ContactQuests.warn("任务 Team未找到团队数据：${team.id}")
+            if (!parcel.blocked) ContactQuests.warn("任务 Team未找到团队数据：${team.id}")
             return null
         }
 
@@ -211,14 +214,12 @@ class TaskDeliverySavedData : SavedData() {
 
         fun load(tag: CompoundTag): TaskDeliverySavedData {
             val data = TaskDeliverySavedData()
-            val list = tag.getList("PendingParcels", Tag.TAG_COMPOUND.toInt())
-            for (i in 0 until list.size) {
-                val pTag = list.getCompound(i)
+            tag.getList("PendingParcels", Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_deliveries") { pTag ->
                 // 旧存档未记录单包裹实际提交数量；按 1 个保守记账，防止错误放大为 task.count 导致刷进度。
                 val amount = if (pTag.contains("amount", Tag.TAG_ANY_NUMERIC.toInt())) pTag.getLong("amount") else 1L
                 if (amount <= 0 || !pTag.hasUUID("uuid")) {
                     ContactQuests.warn("Skipping an invalid pending task delivery")
-                    continue
+                    return@forEachRecord
                 }
                 if (!pTag.contains("amount")) {
                     ContactQuests.warn("Legacy task delivery ${pTag.getLong("taskId")} has no quantity; crediting one unit")

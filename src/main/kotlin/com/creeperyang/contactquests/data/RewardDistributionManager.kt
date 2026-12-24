@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.data
 
+import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.compat.kubejs.KubeJSMailQueueSavedData
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.NpcConfigManager
@@ -51,8 +52,12 @@ object RewardDistributionManager {
     private fun processBuffer(level: ServerLevel) {
         if (buffer.isEmpty()) return
 
-        buffer.forEach { (recipient, keyMap) ->
-            keyMap.forEach { (key, items) ->
+        val recipients = buffer.entries.iterator()
+        while (recipients.hasNext()) {
+            val (recipient, keyMap) = recipients.next()
+            val batches = keyMap.entries.iterator()
+            while (batches.hasNext()) {
+                val (key, items) = batches.next()
                 val parcels = packItems(items, key.isEnder, key.sender)
 
                 val delayTicks =
@@ -63,8 +68,16 @@ object RewardDistributionManager {
                     RewardDeliverySavedData.get(level).addPendingReward(recipient.playerId, parcelStack,
                         delayTicks, key.sender, recipient.teamId, key.preserveSender)
                 }
+                // 逐批移除：后面的批次出错时，已经入队的批次不会在下一 tick 重复发放。
+                batches.remove()
             }
+            recipients.remove()
         }
+    }
+
+    /** 停服后清空，避免单人游戏切换存档时把奖励带进另一个世界。 */
+    fun clear() {
+        if (buffer.isNotEmpty()) ContactQuests.warn("Dropping %s unflushed reward batches after server stop", buffer.size)
         buffer.clear()
     }
 

@@ -1,6 +1,5 @@
 package com.creeperyang.contactquests.network
 
-import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
 import net.minecraft.network.FriendlyByteBuf
@@ -127,10 +126,6 @@ class SyncTeamExtensionMessage {
 
                     ext.`contactQuests$setAllPostcardTexts`(postcardData)
                     ext.`contactQuests$setAllRedPacketBlessings`(redPacketData)
-
-                    if (postcardData.isNotEmpty()) {
-                        ContactQuests.info("[Debug] Applied postcard texts: $postcardData")
-                    }
 
                     file.refreshGui()
                 }

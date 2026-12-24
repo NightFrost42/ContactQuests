@@ -49,8 +49,15 @@ class RewardDeliverySavedData : SavedData() {
         val notified = mutableSetOf<Pair<UUID, MailState>>()
         if (queue.tick { ticket ->
             val entry = ticket.mail
-            val result = tryDeliver(level, entry)
-            if (result == MailState.DELIVERED) {
+            // 原队伍已解散：改投收件人当前的队伍，否则这份奖励永远送不出去。
+            val replacement = DisbandedTeams.replacement(entry.teamId, entry.playerUUID)
+            val result = if (replacement == null) tryDeliver(level, entry) else {
+                enqueue(entry.copy(ticksLeft = 0, teamId = replacement.id, state = MailState.TRANSIT))
+                null
+            }
+            if (result == null) {
+                null
+            } else if (result == MailState.DELIVERED) {
                 MailHistorySavedData.get(level).record(entry.playerUUID, entry.teamId,
                     MailRecord(MailKind.REWARD, result, entry.sender, time = level.gameTime))
                 null
@@ -145,11 +152,9 @@ class RewardDeliverySavedData : SavedData() {
             tag.getList("MigratedDimensions", Tag.TAG_STRING.toInt()).forEach {
                 data.migratedDimensions.add(it.asString)
             }
-            val list = tag.getList("PendingRewards", Tag.TAG_COMPOUND.toInt())
-            for (i in 0 until list.size) {
-                val pTag = list.getCompound(i)
+            tag.getList("PendingRewards", Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_pending_rewards") { pTag ->
                 val stack = ItemStack.of(pTag.getCompound("parcel"))
-                if (!stack.isEmpty && pTag.hasUUID("uuid")) {
+                if (!stack.isEmpty) {
                     data.enqueue(
                         PendingReward(
                             pTag.getUUID("uuid"),
