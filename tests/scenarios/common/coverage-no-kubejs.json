@@ -128,6 +128,16 @@
       ]
     },
     {
+      "id": "client.features.choice_recipient_filled",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Without scripts, a prepared choice postcard fills in its recipient in the real postbox",
+      "phases": [
+        "client-no-kubejs"
+      ]
+    },
+    {
       "id": "client.features.visible_choice_claim_sync",
       "scope": "client",
       "required": true,

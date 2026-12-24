@@ -8,7 +8,6 @@ import com.creeperyang.contactquests.config.ContactClientConfig;
 import com.creeperyang.contactquests.config.NpcConfigManager;
 import com.creeperyang.contactquests.mailbox.MailArrivals;
 import com.creeperyang.contactquests.quest.QuestGraphBatch;
-import com.creeperyang.contactquests.quest.QuestGraphService;
 import com.creeperyang.contactquests.quest.QuestKeys;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
 import com.flechazo.contact.client.gui.screen.NewMailToast;

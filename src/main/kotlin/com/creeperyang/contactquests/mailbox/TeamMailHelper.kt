@@ -3,16 +3,12 @@ package com.creeperyang.contactquests.mailbox
 import com.creeperyang.contactquests.ContactQuests
 import com.flechazo.contact.common.handler.MailboxManager
 import com.flechazo.contact.platform.PlatformHelper
-import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
-import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.registries.BuiltInRegistries
-import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.item.ItemStack
 import java.util.UUID
-import net.minecraft.server.MinecraftServer
 
 /** 负责将任务奖励包裹或回信物品直接投递到指定 FTB 团队绑定的 Contact 邮箱，并通知在线成员。 */
 object TeamMailHelper {
