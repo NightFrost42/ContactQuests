@@ -29,8 +29,8 @@ import java.util.function.Consumer;
 @GameTestHolder(ContactQuestsTestMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class ContactQuestsFeatureGameTests {
-    private record Fixture(ServerLevel level, ServerPlayer player, TeamData data, Chapter chapter, Quest quest) {}
-    private static Fixture fixture(GameTestHelper helper) {
+    record Fixture(ServerLevel level, ServerPlayer player, TeamData data, Chapter chapter, Quest quest) {}
+    static Fixture fixture(GameTestHelper helper) {
         var level = helper.getLevel().getServer().overworld();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "CQNewFeatures"));
         var manager = (dev.ftb.mods.ftbteams.data.TeamManagerImpl) FTBTeamsAPI.api().getManager();
@@ -43,7 +43,7 @@ public final class ContactQuestsFeatureGameTests {
         ContactQuestsTestUtil.refreshIndex(file);
         return new Fixture(level, player, data, chapter, quest);
     }
-    private static ParcelChoiceReward choice(Fixture f) {
+    static ParcelChoiceReward choice(Fixture f) {
         var file = ServerQuestFile.INSTANCE;
         var reward = new ParcelChoiceReward(file.newID(), f.quest);
         var table = new RewardTable(file.newID(), file);

@@ -37,7 +37,7 @@ import static com.creeperyang.contactquests.test.ContactQuestsReliabilityGameTes
 public final class ContactQuestsLlmSettingsGameTests {
     private ContactQuestsLlmSettingsGameTests() {}
 
-    private static final class Listener extends FakePlayer {
+    static final class Listener extends FakePlayer {
         final List<String> messages = new ArrayList<>();
         Listener(ServerLevel level) { super(level, new GameProfile(UUID.randomUUID(), "CQ" + UUID.randomUUID().toString().substring(0, 8))); }
         @Override public void sendSystemMessage(Component message) {
@@ -45,7 +45,7 @@ public final class ContactQuestsLlmSettingsGameTests {
         }
     }
 
-    private static Listener listener(ServerLevel level) {
+    static Listener listener(ServerLevel level) {
         var player = new Listener(level);
         ((TeamManagerImpl) FTBTeamsAPI.api().getManager()).playerLoggedIn(null, player.getUUID(), player.getGameProfile().getName());
         return player;

@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.item
 
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.bridge.IMailboxTeamAccessor
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
 import com.flechazo.contact.common.block.MailboxBlock
 import com.flechazo.contact.common.handler.MailboxManager
@@ -24,7 +25,16 @@ import java.util.UUID
 
 class TeamBindingItem(properties: Properties) : Item(properties) {
 
-    override fun useOn(context: UseOnContext): InteractionResult {
+    override fun useOn(context: UseOnContext): InteractionResult =
+        ContactCompat.call(ContactCompat.Feature.MAILBOX, null) { bindClickedMailbox(context) } ?: run {
+            // 队伍邮箱的归属检查没有生效时，绑定后反而谁都打不开，因此直接拒绝。
+            val player = context.player
+            if (player != null && player.isShiftKeyDown && !context.level.isClientSide) {
+                player.sendSystemMessage(ContactCompat.unavailable(listOf(ContactCompat.Feature.MAILBOX)))
+            }
+            InteractionResult.PASS
+        }
+    private fun bindClickedMailbox(context: UseOnContext): InteractionResult {
         val level = context.level
         val player = context.player
         val pos = context.clickedPos

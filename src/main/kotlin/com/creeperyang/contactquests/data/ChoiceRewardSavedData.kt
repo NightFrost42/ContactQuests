@@ -19,6 +19,7 @@ import net.minecraft.world.level.saveddata.SavedData
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.UUID
+import net.minecraft.network.chat.MutableComponent
 
 class ChoiceRewardSavedData : SavedData() {
     data class Request(
@@ -152,6 +153,22 @@ class ChoiceRewardSavedData : SavedData() {
         }
     }
 
+    /** 自选卡没有被受理时说明原因。已经失效的标记会去掉，之后可当普通明信片寄出。 */
+    fun explainRejection(player: ServerPlayer, card: ItemStack, address: String): MutableComponent {
+        if (!hasChoiceMarker(card)) return Component.translatable("contactquests.choice.needs_card", address)
+        val teamId = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null)?.id
+        val token = cardToken(card)
+        val request = requests.values.firstOrNull {
+            it.token == token && it.playerId == player.uuid && it.teamId == teamId && !it.accepted && !it.delivered && !it.cancelled
+        }
+        val reward = request?.let { ServerQuestFile.INSTANCE?.getReward(it.rewardId) as? ParcelChoiceReward }
+        val data = request?.let { ServerQuestFile.INSTANCE?.getNullableTeamData(it.teamId) }
+        if (reward != null && data != null && !request.recipient.equals(address, true) && valid(request, reward, data, player)) {
+            return Component.translatable("contactquests.choice.wrong_recipient", request.recipient)
+        }
+        unbindCard(card)
+        return Component.translatable("contactquests.choice.expired")
+    }
     fun active(player: UUID, team: UUID?) = inFlight.values.asSequence()
         .filter { it.playerId == player && it.teamId == team && !it.cancelled && !it.delivered }
         .map { MailRecord(MailKind.CHOICE, MailState.CONFIRMING, it.recipient, ticks = it.ticks) }
@@ -279,12 +296,11 @@ class ChoiceRewardSavedData : SavedData() {
             !card.isEmpty && card.item is PostcardItem && !ContactMailNbt.hasSender(card)
 
         @JvmStatic
-        fun hasChoiceMarker(card: ItemStack): Boolean = card.orCreateTag.contains(CARD_TAG)
+        fun hasChoiceMarker(card: ItemStack): Boolean = card.tag?.contains(CARD_TAG) == true
 
         @JvmStatic
         fun cardToken(card: ItemStack): UUID? = runCatching {
-            val marker = card.orCreateTag.getCompound(CARD_TAG)
-            if (marker.hasUUID("request")) marker.getUUID("request") else null
+            card.tag?.getCompound(CARD_TAG)?.takeIf { it.hasUUID("request") }?.getUUID("request")
         }.getOrNull()
 
         @JvmStatic
@@ -294,6 +310,11 @@ class ChoiceRewardSavedData : SavedData() {
             data.put(CARD_TAG, CompoundTag().apply { putUUID("request", request.token) })
         }
 
+        private fun unbindCard(card: ItemStack) {
+            val data = card.tag ?: return
+            data.remove(CARD_TAG)
+            if (data.isEmpty) card.tag = null
+        }
         private var active: Request? = null
         private var authorizationUsed = false
 

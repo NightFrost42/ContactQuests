@@ -13,18 +13,12 @@
     "QuestProgressMutationMixin",
     "QuestSyncMixin",
     "ServerQuestFileMixin",
-    "TeamDataMixin",
-    "MailboxBlockEntityMixin",
-    "MailboxBlockMixin",
-    "NetworkHelperMixin",
-    "PlayerMailboxDataMixin"
+    "TeamDataMixin"
   ],
   "client": [
     "GuiProvidersMixin",
     "MailRewardPresentationMixin",
     "OtherButtonsPanelTopMixin",
-    "PostcardEditScreenAccessor",
-    "RedPacketEnvelopeScreenAccessor",
     "RewardButtonMixin",
     "TaskButtonMixin"
   ],

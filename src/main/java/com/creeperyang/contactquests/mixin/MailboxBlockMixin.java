@@ -8,7 +8,6 @@ import com.flechazo.contact.platform.PlatformHelper;
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
 import dev.ftb.mods.ftbteams.api.Team;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
@@ -30,7 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** 拦截邮箱方块的破坏与交互事件，维护 FTB 队伍专属邮箱归属及跨队访问隔离。 */
+/** 拦截邮箱方块的交互，让同队成员共用队伍邮箱，并挡住其他队伍。 */
 @Mixin(MailboxBlock.class)
 public abstract class MailboxBlockMixin extends DoubleHorizontalBlock {
 
@@ -38,16 +37,6 @@ public abstract class MailboxBlockMixin extends DoubleHorizontalBlock {
         super(properties);
     }
 
-    @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moved) {
-        if (!level.isClientSide && state.getBlock() != replacement.getBlock()) {
-            BlockPos upper = state.getValue(DoubleHorizontalBlock.HALF) == DoubleBlockHalf.LOWER ? pos.above() : pos;
-            // 原版 Contact 的 playerWillDestroy 无法捕获爆炸、支撑方块脱落或脚本替换导致的销毁；只要物理方块移除就需同步清理绑定数据与视觉标记。
-            PlatformHelper.removeMailboxData(GlobalPos.of(level.dimension(), upper));
-            TeamMailboxBinding.INSTANCE.updateMarker(level, upper, null);
-        }
-        super.onRemove(state, level, pos, replacement, moved);
-    }
 
     @Inject(method = "use", at = @At("HEAD"), cancellable = true)
     private void checkTeamBinding(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
@@ -73,8 +62,7 @@ public abstract class MailboxBlockMixin extends DoubleHorizontalBlock {
             require = 1
     )
     private boolean interceptOwnerCheck(Object ownerUuidObj, Object playerUuidObj,
-                                        BlockState state, Level level, BlockPos pos,
-                                        Player player, InteractionHand hand, BlockHitResult hit) {
+                                        BlockState state, Level level, BlockPos pos) {
         if (!(playerUuidObj instanceof UUID playerUUID)) {
             return false;
         }

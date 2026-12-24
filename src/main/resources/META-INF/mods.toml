@@ -38,6 +38,10 @@ description = '''${mod_description}'''
 [[mixins]]
 config = "${mod_id}.mixins.json"
 
+# Contact 相关的注入单独成组并允许失败，Contact 更新后游戏仍能启动。
+[[mixins]]
+config = "${mod_id}.contact.mixins.json"
+
 # The [[accessTransformers]] block allows you to declare where your AT file is.
 # If this block is omitted, a fallback attempt will be made to load an AT from META-INF/accesstransformer.cfg
 #[[accessTransformers]]
@@ -77,6 +81,13 @@ side = "BOTH"
 modId = "contact"
 mandatory = true
 versionRange = "[1.2.3,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies."${mod_id}"]]
+modId = "ftbteams"
+mandatory = true
+versionRange = "${ftbteams_version_range}"
 ordering = "AFTER"
 side = "BOTH"
 

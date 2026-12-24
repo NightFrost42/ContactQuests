@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.data
 
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactConfig
 import com.flechazo.contact.common.handler.MailboxManager
 import com.flechazo.contact.platform.PlatformHelper
@@ -51,7 +52,9 @@ class RewardDeliverySavedData : SavedData() {
             val entry = ticket.mail
             // 原队伍已解散：改投收件人当前的队伍，否则这份奖励永远送不出去。
             val replacement = DisbandedTeams.replacement(entry.teamId, entry.playerUUID)
-            val result = if (replacement == null) tryDeliver(level, entry) else {
+            val result = if (replacement == null) {
+                ContactCompat.call(ContactCompat.Feature.DELIVERY, entry.state) { tryDeliver(level, entry) }
+            } else {
                 enqueue(entry.copy(ticksLeft = 0, teamId = replacement.id, state = MailState.TRANSIT))
                 null
             }

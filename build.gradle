@@ -117,6 +117,7 @@ sourceSets {
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
+    config "${mod_id}.contact.mixins.json"
 
     debug.verbose = true
     debug.export = true
@@ -265,6 +266,7 @@ tasks.named('processResources', ProcessResources).configure {
             mod_id                  : mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
             mod_authors             : mod_authors, mod_description: mod_description,
             ftbquests_version_range : ftbquests_version_range,
+            ftbteams_version_range  : ftbteams_version_range,
             ftblibrary_version_range: ftblibrary_version_range,
     ]
     inputs.properties replaceProperties
@@ -284,7 +286,7 @@ jar {
                 "Implementation-Version"  : project.jar.archiveVersion,
                 "Implementation-Vendor"   : mod_authors,
                 "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
-                "MixinConfigs"            : "${mod_id}.mixins.json"
+                "MixinConfigs"            : "${mod_id}.mixins.json,${mod_id}.contact.mixins.json"
         ])
     }
 }

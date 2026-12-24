@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests
 
 import com.creeperyang.contactquests.command.ModCommands
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.data.CollectionSavedData
@@ -118,6 +119,7 @@ object ContactQuests {
     }
 
     fun onCommonSetup(event: FMLCommonSetupEvent) {
+        ContactCompat.check()
         NpcConfigManager.initFile()
         com.creeperyang.contactquests.config.ChoiceTemplateConfig.reload()
         com.creeperyang.contactquests.llm.NpcLlmConfig.reload()

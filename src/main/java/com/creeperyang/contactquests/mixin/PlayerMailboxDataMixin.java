@@ -5,7 +5,6 @@ import com.flechazo.contact.common.storage.PlayerMailboxData;
 import com.flechazo.contact.platform.PlatformHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.server.ServerLifecycleHooks;
@@ -21,7 +20,7 @@ import java.util.Objects;
 import java.util.Map;
 import java.util.UUID;
 
-/** 保护已绑定邮箱不被他人覆写归属，并在数据变更或读盘时同步清理旧迁移别名与方块视觉标记。 */
+/** 保护已绑定邮箱不被他人覆写归属，并在归属变更时同步方块上的队伍标记。 */
 @Mixin(PlayerMailboxData.class)
 public abstract class PlayerMailboxDataMixin {
     @Shadow(remap = false)
@@ -29,8 +28,6 @@ public abstract class PlayerMailboxDataMixin {
 
     @Shadow(remap = false) @Final
     private Map<UUID, GlobalPos> uuidToLocation;
-    @Shadow(remap = false) @Final
-    private Map<GlobalPos, UUID> locationToPlayer;
 
     @Unique
     private GlobalPos contactQuests$previousLocation;
@@ -71,10 +68,4 @@ public abstract class PlayerMailboxDataMixin {
         if (level != null && level.hasChunkAt(pos.pos())) TeamMailboxBinding.refresh(level, pos.pos());
     }
 
-    @Inject(method = "readFromNBT", at = @At("TAIL"), remap = false)
-    private void removeLegacyAliases(CompoundTag tag, CallbackInfo ci) {
-        // 旧版本可能留下个人与队伍同时指向同一邮箱的双向别名；读盘时仅保留 Contact 真实反向拥有者（邮件内容不受影响）。
-        uuidToLocation.entrySet().removeIf(entry ->
-                !Objects.equals(locationToPlayer.get(entry.getValue()), entry.getKey()));
-    }
 }

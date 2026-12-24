@@ -3,6 +3,7 @@ package com.creeperyang.contactquests
 import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin
 import com.creeperyang.contactquests.bridge.IQuestExtension
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.utils.QuestObjectText
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
@@ -53,8 +54,10 @@ object EventHandler {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return
         val level = event.server.overworld()
         com.creeperyang.contactquests.data.TaskDeliverySavedData[level].tick(level)
-        com.creeperyang.contactquests.data.ChoiceRewardSavedData.get(level).tick(level)
-        com.creeperyang.contactquests.llm.NpcLlmService.tick(level)
+        ContactCompat.call(ContactCompat.Feature.CHOICE, Unit) {
+            com.creeperyang.contactquests.data.ChoiceRewardSavedData.get(level).tick(level)
+        }
+        ContactCompat.call(ContactCompat.Feature.REPLIES, Unit) { com.creeperyang.contactquests.llm.NpcLlmService.tick(level) }
         com.creeperyang.contactquests.data.RewardDistributionManager.onServerTick(level)
         com.creeperyang.contactquests.data.TaskDeliverySavedData[level].sync(level)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(level).applyLimit()
@@ -111,7 +114,10 @@ object EventHandler {
     @SubscribeEvent
     fun onPlayerLoggedIn(event: PlayerEvent.PlayerLoggedInEvent) {
         val player = event.entity
-        if (player is ServerPlayer) syncTeam(player)
+        if (player is ServerPlayer) {
+            syncTeam(player)
+            ContactCompat.notifyAdmin(player)
+        }
         if (player is ServerPlayer && ServerQuestFile.INSTANCE != null && ModList.get().isLoaded("kubejs")) {
             ContactKubeJSPlugin.updatePlayerTaskCache(player)
             ContactKubeJSPlugin.syncAllOverridesToPlayer(player)
