@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.data
 
+import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ChoiceTemplateConfig
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
 import com.flechazo.contact.common.item.PostcardItem
@@ -298,8 +299,10 @@ class ChoiceRewardSavedData : SavedData() {
         private const val CARD_TAG = "ContactQuestsChoice"
         // 只要明信片带有 postcard_sender 组件（哪怕为空字符串），Contact 都会将其视作只读已寄明信片打开。
         @JvmStatic
-        fun isEditablePostcard(card: ItemStack): Boolean =
-            !card.isEmpty && card.item is PostcardItem && !card.has(ContactDataComponents.POSTCARD_SENDER.get())
+        fun isEditablePostcard(card: ItemStack): Boolean = !card.isEmpty &&
+            ContactCompat.attempt(ContactCompat.Feature.CARDS, false) {
+                card.item is PostcardItem && !card.has(ContactDataComponents.POSTCARD_SENDER.get())
+            }
         @JvmStatic
         fun hasChoiceMarker(card: ItemStack): Boolean =
             card.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().contains(CARD_TAG)

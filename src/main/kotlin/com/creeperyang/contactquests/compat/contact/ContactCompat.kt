@@ -62,14 +62,16 @@ object ContactCompat {
 
     /** 调用会用到 Contact 的代码。Contact 的类或方法已经改变时停用该功能并返回 [fallback]，不让错误中断服务器。 */
     @JvmStatic
-    inline fun <T> call(feature: Feature, fallback: T, action: () -> T): T {
-        if (!isAvailable(feature)) return fallback
-        return try {
-            action()
-        } catch (error: LinkageError) {
-            disable(feature, error)
-            fallback
-        }
+    inline fun <T> call(feature: Feature, fallback: T, action: () -> T): T =
+        if (isAvailable(feature)) attempt(feature, fallback, action) else fallback
+
+    /** 与 [call] 相同，但功能停用后仍会执行。用于清理归属、拒收未知收件人这类停用后也不能省的步骤。 */
+    @JvmStatic
+    inline fun <T> attempt(feature: Feature, fallback: T, action: () -> T): T = try {
+        action()
+    } catch (error: LinkageError) {
+        disable(feature, error)
+        fallback
     }
 
     fun disable(feature: Feature, cause: Throwable) {

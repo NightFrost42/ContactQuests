@@ -17,6 +17,7 @@ public abstract class PostboxSendMixin {
     private static void contactQuests$routeMail(ServerPlayer player, String recipientName, int deliveryTicks, CallbackInfo ci) {
         boolean handled = ContactCompat.call(ContactCompat.Feature.SENDING, false, () -> PostboxRouting.intercept(player, recipientName));
         // Contact 会给未知收件人写入空 UUID，之后整份邮箱存档都无法保存。
-        if (handled || PlatformHelper.getNameToUUID().get(recipientName) == null) ci.cancel();
+        if (handled || ContactCompat.attempt(ContactCompat.Feature.SENDING, false,
+                () -> PlatformHelper.getNameToUUID().get(recipientName) == null)) ci.cancel();
     }
 }

@@ -220,6 +220,10 @@ public final class ContactQuestsContactCompatGameTests {
                             && Arrays.stream(Feature.values()).filter(f -> f != Feature.DELIVERY).allMatch(ContactCompat::isAvailable),
                     "A changed Contact method escaped or disabled unrelated features: " + disabled());
             helper.assertTrue(ContactCompat.call(Feature.DELIVERY, "skipped", () -> "called again").equals("skipped"), "A disabled feature kept calling Contact");
+            var attempts = new ArrayList<String>();
+            ContactCompat.attempt(Feature.DELIVERY, null, () -> attempts.add("cleanup"));
+            String recovered = ContactCompat.attempt(Feature.DELIVERY, "recovered", () -> { throw new NoSuchFieldError("MailboxBlock.HALF"); });
+            helper.assertTrue(attempts.size() == 1 && recovered.equals("recovered"), "Cleanup was skipped or a changed Contact field escaped after the feature was off");
             boolean propagated = false;
             try { ContactCompat.call(Feature.CHOICE, "", () -> { throw new IllegalStateException("not a Contact change"); }); }
             catch (IllegalStateException expected) { propagated = true; }

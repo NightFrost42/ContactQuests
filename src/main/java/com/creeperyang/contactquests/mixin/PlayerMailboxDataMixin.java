@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.mixin;
 
+import com.creeperyang.contactquests.compat.contact.ContactCompat;
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding;
 import com.flechazo.contact.common.storage.PlayerMailboxData;
 import com.flechazo.contact.platform.PlatformHelper;
@@ -47,7 +48,7 @@ public abstract class PlayerMailboxDataMixin {
     @Inject(method = "setMailboxData", at = @At("TAIL"), remap = false)
     private void syncSetMarker(UUID owner, ResourceKey<Level> dimension, BlockPos pos, CallbackInfo ci) {
         var server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null || (Object) this != PlatformHelper.data()) return;
+        if (server == null || !contactQuests$isInUse()) return;
         GlobalPos previous = contactQuests$previousLocation;
         contactQuests$previousLocation = null;
         if (previous != null && !previous.equals(GlobalPos.of(dimension, pos))) {
@@ -63,9 +64,15 @@ public abstract class PlayerMailboxDataMixin {
     @Inject(method = "removeMailboxData", at = @At("TAIL"), remap = false)
     private void syncRemovedMarker(GlobalPos pos, CallbackInfo ci) {
         var server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null || (Object) this != PlatformHelper.data()) return;
+        if (server == null || !contactQuests$isInUse()) return;
         var level = server.getLevel(pos.dimension());
         if (level != null && level.hasChunkAt(pos.pos())) TeamMailboxBinding.refresh(level, pos.pos());
+    }
+
+    /** 读盘时可能存在临时对象，只处理当前世界正在使用的那一份。 */
+    @Unique
+    private boolean contactQuests$isInUse() {
+        return (Object) this == ContactCompat.attempt(ContactCompat.Feature.MAILBOX, null, PlatformHelper::data);
     }
 
 }
