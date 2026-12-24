@@ -1,22 +1,21 @@
 package com.creeperyang.contactquests.quest
 
+import com.creeperyang.contactquests.bridge.IQuestExtension
+import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.compat.ftb.FtbCompat
 import com.creeperyang.contactquests.compat.kubejs.QuestOverrideSavedData
+import com.creeperyang.contactquests.quest.QuestKeys.Kind
 import dev.ftb.mods.ftbquests.quest.*
 import dev.ftb.mods.ftbquests.quest.reward.Reward
-import dev.ftb.mods.ftbquests.quest.reward.RewardType
 import dev.ftb.mods.ftbquests.quest.task.Task
-import dev.ftb.mods.ftbquests.quest.task.TaskType
-import dev.ftb.mods.ftbquests.quest.translation.TranslationKey
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerLevel
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 
-/** 仅允许在服务端主线程调用的任务图谱持久化操作服务，为脚本/AI 工具提供确定且稳定的 64 位对象 ID。 */
+/**
+ * 脚本与 AI NPC 修改任务的统一入口，只能在服务端主线程调用。
+ * 所有 ID 参数都可以写键名，例如 `guild/job_1`，也可以写 FTB 的 16 位 ID。
+ */
 object QuestGraphService {
-    private val keyPattern = Regex("[a-z0-9][a-z0-9_./:-]{0,127}")
-
     private fun file(level: ServerLevel): ServerQuestFile {
         val file = ServerQuestFile.INSTANCE ?: error("FTB Quests has not loaded yet")
         require(file.server === level.server && level.server.isSameThread) {
@@ -25,30 +24,25 @@ object QuestGraphService {
         return file
     }
 
-    private fun editable(level: ServerLevel): ServerQuestFile {
+    internal fun editable(level: ServerLevel): ServerQuestFile {
         check(FtbCompat.isAvailable(FtbCompat.Feature.SCRIPT_QUESTS)) {
             "Scripts cannot edit quests because FTB Quests has changed; update ContactQuests"
         }
         return file(level)
     }
 
-    private fun stableId(kind: String, key: String): Long {
-        require(keyPattern.matches(key)) { "Use a lowercase stable key, for example pack:chapter/start" }
-        val bytes = MessageDigest.getInstance("SHA-256")
-            .digest("contactquests:$kind:$key".toByteArray(StandardCharsets.UTF_8))
-        var id = 0L
-        for (i in 0 until 8) id = (id shl 8) or (bytes[i].toLong() and 255)
-        // 保留正数且高半字节为 6 的非零稳定区间；JS 调用方始终通过十六进制字符串传递完整 64 位 ID，避免双精度浮点数截断精度。
-        return (id and 0x0fffffffffffffffL) or 0x6000000000000000L
+    /** 批次里先不写盘、不同步，等整批成功后再一起处理。 */
+    private fun persist(file: ServerQuestFile) {
+        val batch = QuestGraphBatch.active ?: return QuestGraphSync.graphChanged(file)
+        batch.markChanged()
+        QuestGraphSync.refreshIds(file)
     }
 
-    private fun resolve(value: String): Long {
-        val code = value.removePrefix("0x")
-        return runCatching { java.lang.Long.parseUnsignedLong(code, 16) }.getOrNull()
-            ?: error("Invalid FTB Quests ID: $value; use the returned codeString")
-    }
+    private fun chapter(file: ServerQuestFile, id: String): Chapter =
+        QuestKeys.require(file, id, Kind.CHAPTER) as? Chapter ?: error("'$id' is not a chapter")
 
-    private fun persist(file: ServerQuestFile) = QuestGraphSync.graphChanged(file)
+    private fun quest(file: ServerQuestFile, id: String): Quest =
+        QuestKeys.require(file, id, Kind.QUEST) as? Quest ?: error("'$id' is not a quest")
 
     @JvmOverloads
     fun createChapter(
@@ -58,16 +52,14 @@ object QuestGraphService {
         options: Map<String, Any?> = emptyMap()
     ): Chapter {
         val file = editable(level)
-        val id = stableId("chapter", key)
+        val id = QuestKeys.stableId(Kind.CHAPTER, key)
         val existing = file.getBase(id)
         require(existing == null || existing is Chapter) { "ID belongs to another object type" }
-        val chapter = existing as? Chapter ?: Chapter(
-            id, file, file.defaultChapterGroup, "cq_" + java.lang.Long.toHexString(id)
-        )
-        val prepared = QuestGraphSettings.chapter(level, chapter, mapOf("title" to title) + options, ::resolve, true)
+        val chapter = existing ?: Chapter(id, file, file.defaultChapterGroup, QuestGraphSettings.filename(id))
+        val prepared = QuestGraphSettings.chapter(level, chapter, mapOf("title" to title) + options, true)
         // 已存在的章节/任务 Key 保持幂等创建语义；仍校验传入参数合法性，但不隐式覆写已有内容。
         if (existing != null) return chapter
-        chapter.readData(prepared.data, level.registryAccess())
+        QuestGraphSettings.read(chapter, prepared.data, level)
         file.defaultChapterGroup.addChapter(chapter)
         QuestGraphSettings.applyText(chapter, prepared)
         persist(file)
@@ -83,40 +75,40 @@ object QuestGraphService {
         options: Map<String, Any?> = emptyMap()
     ): Quest {
         val file = editable(level)
-        val chapter = file.getChapter(resolve(chapterId)) ?: error("Chapter does not exist")
-        val id = stableId("quest", key)
+        val chapter = chapter(file, chapterId)
+        val id = QuestKeys.stableId(Kind.QUEST, key)
         val existing = file.getBase(id)
         require(existing == null || existing is Quest && existing.chapter === chapter) {
             "Quest key belongs to another object/parent"
         }
-        val quest = existing as? Quest ?: Quest(id, chapter)
-        val prepared = QuestGraphSettings.quest(level, quest, mapOf("title" to title) + options, ::resolve, true)
+        val quest = existing ?: Quest(id, chapter)
+        val prepared = QuestGraphSettings.quest(level, quest, mapOf("title" to title) + options, true)
         if (existing != null) return quest
-        quest.readData(prepared.data, level.registryAccess())
+        QuestGraphSettings.read(quest, prepared.data, level)
         chapter.addQuest(quest)
         QuestGraphSettings.applyText(quest, prepared)
         persist(file)
         return quest
     }
 
-    fun getChapter(level: ServerLevel, id: String): Chapter? = file(level).getChapter(resolve(id))
+    fun getChapter(level: ServerLevel, id: String): Chapter? = QuestKeys.find(file(level), id, Kind.CHAPTER) as? Chapter
 
-    fun getQuest(level: ServerLevel, id: String): Quest? = file(level).getQuest(resolve(id))
+    fun getQuest(level: ServerLevel, id: String): Quest? = QuestKeys.find(file(level), id, Kind.QUEST) as? Quest
 
-    fun getTask(level: ServerLevel, id: String): Task? = file(level).getTask(resolve(id))
+    fun getTask(level: ServerLevel, id: String): Task? = QuestKeys.find(file(level), id, Kind.TASK) as? Task
 
-    fun getReward(level: ServerLevel, id: String): Reward? = file(level).getReward(resolve(id))
+    fun getReward(level: ServerLevel, id: String): Reward? = QuestKeys.find(file(level), id, Kind.REWARD) as? Reward
 
-    fun listChapters(level: ServerLevel): List<Chapter> = file(level).allChapters.toList()
+    fun listChapters(level: ServerLevel): List<Chapter> = present(file(level).allChapters)
 
-    fun listQuests(level: ServerLevel, chapterId: String): List<Quest> =
-        getChapter(level, chapterId)?.quests?.toList() ?: emptyList()
+    fun listQuests(level: ServerLevel, chapterId: String): List<Quest> = present(getChapter(level, chapterId)?.quests)
 
-    fun listTasks(level: ServerLevel, questId: String): List<Task> =
-        getQuest(level, questId)?.tasks?.toList() ?: emptyList()
+    fun listTasks(level: ServerLevel, questId: String): List<Task> = present(getQuest(level, questId)?.tasks)
 
-    fun listRewards(level: ServerLevel, questId: String): List<Reward> =
-        getQuest(level, questId)?.rewards?.toList() ?: emptyList()
+    fun listRewards(level: ServerLevel, questId: String): List<Reward> = present(getQuest(level, questId)?.rewards)
+
+    private fun <T : QuestObjectBase> present(objects: Collection<T>?): List<T> =
+        objects.orEmpty().filter { QuestGraphBatch.active?.removes(it) != true }
 
     /** 在执行图谱写入、保存与同步前先完整构造校验任务及其全部子任务与奖励。 */
     fun publishQuest(
@@ -139,76 +131,39 @@ object QuestGraphService {
         checkRewards: (List<Reward>) -> Unit
     ): Quest {
         val file = editable(level)
-        val chapter = file.getChapter(resolve(chapterId)) ?: error("Chapter does not exist")
+        val chapter = chapter(file, chapterId)
         require(tasks.size <= 128 && rewards.size <= 128) { "Too many quest children" }
-        val id = stableId("quest", key)
+        val id = QuestKeys.stableId(Kind.QUEST, key)
         val existing = file.getBase(id)
         require(existing == null || existing is Quest && existing.chapter === chapter) {
             "Quest key belongs to another object/parent"
         }
         val quest = Quest(id, chapter)
-        val prepared = QuestGraphSettings.quest(level, quest, options, ::resolve, true)
+        val prepared = QuestGraphSettings.quest(level, quest, options, true)
         val ids = mutableSetOf(id)
-        val taskData = tasks.mapIndexed { index, fields ->
-            require(fields.keys.all { it in setOf("key", "type", "data") }) { "Unknown task bundle fields" }
-            val childKey = (fields["key"] as? String)?.takeUnless { it.isBlank() } ?: "$key/task/$index"
-            val type = fields["type"] as? String ?: error("Task type is required")
-            val childId = stableId("task", childKey)
-            require(
-                ids.add(childId)
-                    && (file.getBase(childId) == null
-                        || existing is Quest && file.getTask(childId)?.quest === existing)
-            ) {
-                "Task key collision"
+        fun children(kind: Kind, definitions: List<Map<String, Any?>>) = definitions.mapIndexed { index, fields ->
+            QuestKeys.requireKnown("${kind.id} field", fields.keys, setOf("key", "type", "data"))
+            val childKey = (fields["key"] as? String)?.takeUnless { it.isBlank() } ?: "$key/${kind.id}/$index"
+            val type = fields["type"] as? String ?: error("A ${kind.id} needs a type")
+            val childId = QuestKeys.stableId(kind, childKey)
+            val present = file.getBase(childId)
+            require(ids.add(childId) && (present == null || existing != null && QuestGraphSettings.owners(present).firstOrNull() === existing)) {
+                "The ${kind.id} key '$childKey' already belongs to another object"
             }
-            val task = TaskType.requireCreateTask(childId, quest, type)
-            val input = QuestObjectSettings.prepare(
-                level, task, QuestGraphSettings.creationData(fields["data"]), true
-            )
-            val merged = QuestObjectSettings.merge(level, task, input)
-            NativeObjectSettings.validate(level, task, merged)
-            QuestGraphValidation.validateInput(task, merged)
-            task.readData(merged, level.registryAccess())
-            QuestGraphValidation.validate(task)
-            task to input
+            val child = QuestObjectSettings.create(kind, childId, quest, type)
+            child to QuestObjectSettings.build(level, child, child, QuestGraphSettings.creationData(fields["data"]), true).input
         }
-        val rewardData = rewards.mapIndexed { index, fields ->
-            require(fields.keys.all { it in setOf("key", "type", "data") }) { "Unknown reward bundle fields" }
-            val childKey = (fields["key"] as? String)?.takeUnless { it.isBlank() } ?: "$key/reward/$index"
-            val type = fields["type"] as? String ?: error("Reward type is required")
-            val childId = stableId("reward", childKey)
-            require(
-                ids.add(childId)
-                    && (file.getBase(childId) == null
-                        || existing is Quest && file.getReward(childId)?.quest === existing)
-            ) {
-                "Reward key collision"
-            }
-            val reward = RewardType.createReward(childId, quest, type) ?: error("Unknown reward type")
-            val input = QuestObjectSettings.prepare(
-                level, reward, QuestGraphSettings.creationData(fields["data"]), true
-            )
-            val merged = QuestObjectSettings.merge(level, reward, input)
-            NativeObjectSettings.validate(level, reward, merged)
-            QuestGraphValidation.validateInput(reward, merged)
-            reward.readData(merged, level.registryAccess())
-            QuestGraphValidation.validate(reward)
-            reward to input
-        }
-        rewardData.forEach { (reward, _) ->
-            InlineQuestSettings.entryIds(reward).forEach { entryId ->
-                require(ids.add(entryId)) { "Inline reward ID collides within the quest bundle" }
-            }
-        }
-        if (existing != null) return existing as Quest
-        checkRewards(rewardData.map { it.first })
-        quest.readData(prepared.data, level.registryAccess())
-        taskData.forEach { quest.addTask(it.first) }
-        rewardData.forEach { quest.addReward(it.first) }
+        val children = children(Kind.TASK, tasks) + children(Kind.REWARD, rewards)
+        children.forEach { (child, _) -> InlineQuestSettings.entryIds(child).forEach { entryId ->
+            require(ids.add(entryId)) { "Inline reward ID collides within the quest bundle" }
+        } }
+        if (existing != null) return existing
+        checkRewards(children.mapNotNull { it.first as? Reward })
+        QuestGraphSettings.read(quest, prepared.data, level)
+        children.forEach { (child, _) -> if (child is Task) quest.addTask(child) else quest.addReward(child as Reward) }
         chapter.addQuest(quest)
         QuestGraphSettings.applyText(quest, prepared)
-        taskData.forEach { QuestObjectSettings.text(level, it.first, it.second) }
-        rewardData.forEach { QuestObjectSettings.text(level, it.first, it.second) }
+        children.forEach { (child, input) -> QuestObjectSettings.text(child, input) }
         persist(file)
         return quest
     }
@@ -216,26 +171,10 @@ object QuestGraphService {
     /** 未提供的字段保持原值；传入空列表表示清空；传入 `DEFAULT` 恢复继承原生章设置。 */
     fun updateQuest(level: ServerLevel, id: String, options: Map<String, Any?>): Boolean {
         val file = editable(level)
-        val quest = file.getQuest(resolve(id)) ?: return false
+        val quest = getQuest(level, id) ?: return false
         if (options.isEmpty()) return false
-        val prepared = QuestGraphSettings.quest(level, quest, options, ::resolve)
-        quest.readData(prepared.data, level.registryAccess())
-        val saved = QuestOverrideSavedData.get(level)
-        val ext = (quest as Any) as? com.creeperyang.contactquests.bridge.IQuestExtension
-        prepared.text.forEach { (key, _) ->
-            val field = when (key) {
-                TranslationKey.TITLE -> "title"
-                TranslationKey.QUEST_SUBTITLE -> "subtitle"
-                else -> "description"
-            }
-            saved.getOverride(quest.id)?.getCompound(field)?.remove(prepared.locale)
-            when (key) {
-                TranslationKey.TITLE -> ext?.`contactQuests$setTitleOverride`(prepared.locale, null)
-                TranslationKey.QUEST_SUBTITLE -> ext?.`contactQuests$setSubtitleOverride`(prepared.locale, null)
-                else -> ext?.`contactQuests$setDescriptionOverride`(prepared.locale, null)
-            }
-        }
-        saved.setDirty()
+        val prepared = QuestGraphSettings.quest(level, quest, options)
+        QuestGraphSettings.read(quest, prepared.data, level)
         QuestGraphSettings.applyText(quest, prepared)
         persist(file)
         return true
@@ -243,170 +182,126 @@ object QuestGraphService {
 
     fun updateChapter(level: ServerLevel, id: String, options: Map<String, Any?>): Boolean {
         val file = editable(level)
-        val chapter = file.getChapter(resolve(id)) ?: return false
+        val chapter = getChapter(level, id) ?: return false
         if (options.isEmpty()) return false
-        val prepared = QuestGraphSettings.chapter(level, chapter, options, ::resolve)
-        chapter.readData(prepared.data, level.registryAccess())
+        val prepared = QuestGraphSettings.chapter(level, chapter, options)
+        QuestGraphSettings.read(chapter, prepared.data, level)
         QuestGraphSettings.applyText(chapter, prepared)
         persist(file)
         return true
     }
 
-    fun addTask(level: ServerLevel, questId: String, key: String, type: String, data: CompoundTag): Task {
+    fun addTask(level: ServerLevel, questId: String, key: String, type: String, data: CompoundTag): Task =
+        add(level, questId, key, Kind.TASK, type, data) as Task
+
+    fun addReward(level: ServerLevel, questId: String, key: String, type: String, data: CompoundTag): Reward =
+        add(level, questId, key, Kind.REWARD, type, data) as Reward
+
+    private fun add(level: ServerLevel, questId: String, key: String, kind: Kind, type: String, data: CompoundTag): QuestObjectBase {
         val file = editable(level)
-        val quest = file.getQuest(resolve(questId)) ?: error("Quest does not exist")
-        val id = stableId("task", key)
+        val quest = quest(file, questId)
+        val id = QuestKeys.stableId(kind, key)
         val existing = file.getBase(id)
-        require(
-            existing == null || existing is Task && existing.quest === quest
-                && existing.type.typeForNBT.toString() == type
-        ) {
-            "Stable task key already belongs to another task"
+        val draft = QuestObjectSettings.create(kind, id, quest, type)
+        require(existing == null || QuestGraphSettings.owners(existing).firstOrNull() === quest && existing.objectType == kind.type
+            && QuestObjectSettings.type(existing) === QuestObjectSettings.type(draft)) {
+            "The ${kind.id} key '$key' already belongs to another object"
         }
-        val candidate = TaskType.requireCreateTask(id, quest, type)
-        val input = QuestObjectSettings.prepare(level, candidate, data, true)
-        val merged = QuestObjectSettings.merge(level, existing ?: candidate, input)
-        NativeObjectSettings.validate(level, candidate, merged)
-        QuestGraphValidation.validateInput(candidate, merged)
-        candidate.readData(merged, level.registryAccess())
-        QuestGraphValidation.validate(candidate)
-        val task = existing as? Task ?: candidate.also { quest.addTask(it) }
-        task.readData(merged, level.registryAccess())
-        clearFieldOverrides(level, task.id, input, true)
-        QuestObjectSettings.text(level, task, input)
+        val built = QuestObjectSettings.build(level, draft, existing ?: draft, data, true)
+        if (existing != null) change(level, existing, built)
+        else {
+            if (draft is Task) quest.addTask(draft) else quest.addReward(draft as Reward)
+            QuestObjectSettings.text(draft, built.input)
+        }
         persist(file)
-        return task
+        return existing ?: draft
     }
 
-    fun addReward(level: ServerLevel, questId: String, key: String, type: String, data: CompoundTag): Reward {
-        val file = editable(level)
-        val quest = file.getQuest(resolve(questId)) ?: error("Quest does not exist")
-        val id = stableId("reward", key)
-        val existing = file.getBase(id)
-        require(
-            existing == null || existing is Reward && existing.quest === quest
-                && existing.type.typeForNBT.toString() == type
-        ) {
-            "Stable reward key already belongs to another reward"
-        }
-        val candidate = RewardType.createReward(id, quest, type) ?: error("Unknown reward type: $type")
-        val input = QuestObjectSettings.prepare(level, candidate, data, true)
-        val merged = QuestObjectSettings.merge(level, existing ?: candidate, input)
-        NativeObjectSettings.validate(level, candidate, merged)
-        QuestGraphValidation.validateInput(candidate, merged)
-        candidate.readData(merged, level.registryAccess())
-        QuestGraphValidation.validate(candidate)
-        val reward = existing as? Reward ?: candidate.also { quest.addReward(it) }
-        reward.readData(merged, level.registryAccess())
-        clearFieldOverrides(level, reward.id, input, false)
-        QuestObjectSettings.text(level, reward, input)
-        persist(file)
-        return reward
-    }
+    fun updateTask(level: ServerLevel, id: String, data: CompoundTag): Boolean = update(level, getTask(level, id), Kind.TASK, data)
 
-    fun updateTask(level: ServerLevel, id: String, data: CompoundTag): Boolean {
+    fun updateReward(level: ServerLevel, id: String, data: CompoundTag): Boolean = update(level, getReward(level, id), Kind.REWARD, data)
+
+    private fun update(level: ServerLevel, obj: QuestObjectBase?, kind: Kind, data: CompoundTag): Boolean {
         val file = editable(level)
-        val task = file.getTask(resolve(id)) ?: return false
-        if (data.isEmpty) return false
-        val input = QuestObjectSettings.prepare(level, task, data)
-        val merged = QuestObjectSettings.merge(level, task, input)
-        val candidate = TaskType.requireCreateTask(task.id, task.quest, task.type.typeForNBT.toString())
-        NativeObjectSettings.validate(level, candidate, merged)
-        QuestGraphValidation.validateInput(candidate, merged)
-        candidate.readData(merged, level.registryAccess())
-        QuestGraphValidation.validate(candidate)
-        task.readData(merged, level.registryAccess())
-        clearFieldOverrides(level, task.id, data, true)
-        QuestObjectSettings.text(level, task, input)
+        if (obj == null || data.isEmpty) return false
+        val quest = QuestGraphSettings.owners(obj).first() as Quest
+        val type = if (obj is Task) obj.type.typeId else (obj as Reward).type.typeId
+        change(level, obj, QuestObjectSettings.build(level, QuestObjectSettings.create(kind, obj.id, quest, type.toString()), obj, data, false))
         persist(file)
         return true
     }
 
-    fun updateReward(level: ServerLevel, id: String, data: CompoundTag): Boolean {
-        val file = editable(level)
-        val reward = file.getReward(resolve(id)) ?: return false
-        if (data.isEmpty) return false
-        val input = QuestObjectSettings.prepare(level, reward, data)
-        val merged = QuestObjectSettings.merge(level, reward, input)
-        val candidate = RewardType.createReward(reward.id, reward.quest, reward.type.typeForNBT.toString())!!
-        NativeObjectSettings.validate(level, candidate, merged)
-        QuestGraphValidation.validateInput(candidate, merged)
-        candidate.readData(merged, level.registryAccess())
-        QuestGraphValidation.validate(candidate)
-        reward.readData(merged, level.registryAccess())
-        clearFieldOverrides(level, reward.id, data, false)
-        QuestObjectSettings.text(level, reward, input)
-        persist(file)
-        return true
+    private fun change(level: ServerLevel, obj: QuestObjectBase, built: QuestObjectSettings.Built) {
+        QuestGraphSettings.read(obj, built.data, level)
+        clearFieldOverrides(level, obj, built.input.allKeys)
+        QuestObjectSettings.text(obj, built.input)
     }
 
     fun moveQuest(level: ServerLevel, id: String, chapterId: String): Boolean {
         val file = editable(level)
-        val quest = file.getQuest(resolve(id)) ?: return false
-        val chapter = file.getChapter(resolve(chapterId)) ?: error("Chapter does not exist")
+        val quest = getQuest(level, id) ?: return false
+        val chapter = chapter(file, chapterId)
         if (quest.chapter === chapter) return false
-        quest.chapter.removeQuest(quest)
-        quest.chapter = chapter
-        chapter.addQuest(quest)
+        QuestGraphSettings.move(quest, chapter)
         persist(file)
         return true
     }
 
-    fun deleteQuest(level: ServerLevel, id: String): Boolean = delete(level, id, QuestObjectType.QUEST)
+    fun deleteQuest(level: ServerLevel, id: String): Boolean = delete(level, id, Kind.QUEST)
 
-    fun deleteChapter(level: ServerLevel, id: String): Boolean = delete(level, id, QuestObjectType.CHAPTER)
+    fun deleteChapter(level: ServerLevel, id: String): Boolean = delete(level, id, Kind.CHAPTER)
 
-    fun deleteTask(level: ServerLevel, id: String): Boolean = delete(level, id, QuestObjectType.TASK)
+    fun deleteTask(level: ServerLevel, id: String): Boolean = delete(level, id, Kind.TASK)
 
-    fun deleteReward(level: ServerLevel, id: String): Boolean = delete(level, id, QuestObjectType.REWARD)
+    fun deleteReward(level: ServerLevel, id: String): Boolean = delete(level, id, Kind.REWARD)
 
-    private fun delete(level: ServerLevel, id: String, expected: QuestObjectType): Boolean {
+    private fun delete(level: ServerLevel, id: String, kind: Kind): Boolean {
         val file = editable(level)
-        val obj = file.getBase(resolve(id)) ?: return false
-        require(obj.objectType == expected) { "ID is not a $expected" }
-        val removed = mutableMapOf<Long, QuestObjectBase>()
+        val obj = QuestKeys.find(file, id, kind) ?: return false
+        require(obj.objectType == kind.type) { "'$id' is a ${obj.objectType.id}, not a ${kind.id}" }
+        val batch = QuestGraphBatch.active
+        if (batch != null) batch.removeLater(obj)
+        else {
+            deleteNow(level, file, listOf(obj))
+            persist(file)
+        }
+        return true
+    }
+
+    /** 删除对象和它们的全部内容，并清掉玩家数据、覆写与互斥引用。无法撤回。 */
+    internal fun deleteNow(level: ServerLevel, file: ServerQuestFile, objects: Collection<QuestObjectBase>) {
+        val removed = linkedMapOf<Long, QuestObjectBase>()
         fun collect(value: QuestObjectBase) {
             removed[value.id] = value
             if (value is QuestObject) value.children.toList().forEach(::collect)
         }
-        collect(obj)
-        check(file.deleteObjects(listOf(obj.id))) { "FTB Quests rejected the deletion" }
+        objects.forEach(::collect)
+        val roots = objects.filter { obj -> QuestGraphSettings.owners(obj).none { it.id in removed } }
+        check(file.deleteObjects(roots.map { it.id })) { "FTB Quests rejected the deletion" }
         val overrides = QuestOverrideSavedData.get(level)
         removed.forEach { (deleted, deletedObject) ->
             overrides.clearOverride(deleted)
             file.translationManager.removeAllTranslations(deletedObject)
             file.allTeamData.forEach { team ->
-                val ext = team as? com.creeperyang.contactquests.bridge.ITeamDataExtension
+                val ext = team as? ITeamDataExtension
                 ext?.`contactQuests$unforceQuest`(deleted)
                 ext?.`contactQuests$unblockQuest`(deleted)
             }
         }
         // FTB 原生只清理标准前置依赖引用；此处额外剔除 Contact 互斥引用，避免 ALL 互斥规则残留已删除的任务 ID。
         file.allChapters.flatMap { it.quests }.forEach { quest ->
-            val tag = CompoundTag().also { quest.writeData(it, level.registryAccess()) }
-            val old = tag.getList("cq_mutex_ids", 8).map { it.asString }
-            val retained = old.filter { resolve(it) !in removed }
-            if (retained.size != old.size) {
-                tag.put("cq_mutex_ids", QuestGraphValidation.nbtList(retained))
-                quest.readData(tag, level.registryAccess())
-            }
+            ((quest as Any) as? IQuestExtension)?.`contactQuests$getRules`()?.mutexIds?.removeIf { QuestKeys.parse(it) in removed }
         }
-        persist(file)
-        return true
     }
 
-    private fun clearFieldOverrides(level: ServerLevel, id: Long, changed: CompoundTag, task: Boolean) {
-        val aliases = if (task) mapOf(
-            "TargetAddressee" to "target",
-            "postcard_style" to "style",
-            "postcard_text" to "text"
-        ) else mapOf(
-            "target_addressee" to "target",
-            "postcard_style" to "style",
-            "postcard_text" to "text",
-            "random_bonus" to "randomBonus"
-        )
+    /** 脚本改了共用的任务文件，当前存档对这些字段（[changed] 为存盘字段名）的覆写不再有效。 */
+    internal fun clearFieldOverrides(level: ServerLevel, obj: QuestObjectBase, changed: Collection<String>) {
         val saved = QuestOverrideSavedData.get(level)
-        changed.allKeys.forEach { saved.clearOverride(id, aliases[it] ?: it) }
+        changed.forEach { saved.clearOverride(obj.id, overrideNames[it] ?: it) }
     }
+
+    private val overrideNames = mapOf(
+        "TargetAddressee" to "target", "target_addressee" to "target", "inner_item" to "item",
+        "postcard_style" to "style", "postcard_text" to "text", "random_bonus" to "randomBonus"
+    )
 }

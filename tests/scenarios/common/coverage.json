@@ -5956,6 +5956,76 @@
       ]
     },
     {
+      "id": "gametest.batchDefinesQuestsAndRepeatsQuietly",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "One batch defines a chapter and quests that refer to later quests by key, with shorthand types, fields and per-language titles; running it again (also after reloading the quest file) changes, saves and sends nothing, and a changed amount keeps the task and its progress.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.failedBatchRestoresEverything",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A mistake or script error after creating, updating, moving, rewiring, reordering, removing or older script calls restores the exact quest graph, order, translations, per-world edits and progress; checking never changes anything.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.batchReportsEveryProblem",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A rejected batch lists every problem once with its quest, task and field and suggests the closest key, type, item or field name.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.batchKeepsProgressEditorWorkAndWorldEdits",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Batches keep editor positions, omitted task lists and unrelated per-world edits, place new quests in rows, reorder and remove tasks, and reset progress when a key changes type.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.keysWorkInEveryScriptCall",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Quest graph calls, blockQuest and editParcelTask accept keys; a moved quest is listed once in its new chapter after a reload; removing quests clears every reference to them.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.scriptsDefineQuestsOnReload",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Real Rhino scripts define quests with ContactQuests.batch and ContactEvents.quests, reloads apply edits, and invalid or crashing scripts leave the previous quests untouched.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.questReloadKeepsWorldEdits",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "/ftbquests reload replaces every quest object, but per-world task and text edits, the mail recipient index and player sync are restored immediately and stay out of the shared quest file.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

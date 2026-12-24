@@ -16,6 +16,12 @@ public abstract class ServerQuestFileMixin {
         DataManager.invalidateTargets();
     }
 
+    /** `/ftbquests reload` 会换掉全部任务对象，当前存档的覆写和收件人索引都要重新套用。 */
+    @Inject(method = "load(ZZ)V", at = @At("TAIL"), remap = false)
+    private void contactQuests$afterLoad(boolean quests, boolean progression, CallbackInfo ci) {
+        if (quests) ContactQuests.INSTANCE.onQuestFileLoaded((ServerQuestFile) (Object) this);
+    }
+
     @Inject(method = "saveNow", at = @At("TAIL"), remap = false)
     private void contactQuests$refreshTargets(CallbackInfo ci) {
         if (ServerQuestFile.INSTANCE != null) {

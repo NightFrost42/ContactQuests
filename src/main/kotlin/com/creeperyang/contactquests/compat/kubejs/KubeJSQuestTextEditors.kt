@@ -19,6 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor
 /** 编辑任务标题、副标题与描述，处理全局翻译及按存档文本覆写。 */
 internal object KubeJSQuestTextEditors {
     private fun editQuestTextInternal(id: Any, content: Any?, locale: String, type: Int, saveGlobal: Boolean): Boolean {
+        KubeJSObjectEditors.requireNoBatch()
         val longId = resolveId(id) ?: return false
         val quest = getQuest(longId) ?: return false
         val key = getTranslationKey(type)

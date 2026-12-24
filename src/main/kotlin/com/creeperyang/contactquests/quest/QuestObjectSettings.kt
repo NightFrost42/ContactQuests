@@ -1,20 +1,67 @@
 package com.creeperyang.contactquests.quest
 
+import com.creeperyang.contactquests.quest.QuestKeys.Kind
 import com.creeperyang.contactquests.quest.reward.*
 import com.creeperyang.contactquests.quest.task.*
+import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.reward.Reward
 import dev.ftb.mods.ftbquests.quest.reward.RewardAutoClaim
+import dev.ftb.mods.ftbquests.quest.reward.RewardType
+import dev.ftb.mods.ftbquests.quest.reward.RewardTypes
 import dev.ftb.mods.ftbquests.quest.task.Task
+import dev.ftb.mods.ftbquests.quest.task.TaskType
+import dev.ftb.mods.ftbquests.quest.task.TaskTypes
 import net.minecraft.nbt.*
 import net.minecraft.server.level.ServerLevel
 import java.util.Locale
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.resources.ResourceLocation
 
 /** 先依据真实 NBT 结构校验输入键，防止原生 reader 在解析时默默钳位或丢弃非法字段。 */
 object QuestObjectSettings {
-    fun prepare(level: ServerLevel, obj: QuestObjectBase, input: CompoundTag, creating: Boolean = false): CompoundTag {
-        val tag = input.copy()
-        if (InlineQuestSettings.isInline(obj)) InlineQuestSettings.normalizeText(tag)
+    /** 简写和它在不同类型里对应的字段。 */
+    private val shorthands = mapOf("npc" to listOf("TargetAddressee", "target_addressee"), "text" to listOf("postcard_text", "blessing"),
+        "style" to listOf("postcard_style"), "ender" to listOf("is_ender"))
+    private val counted = Regex("(\\d+)x\\s+(.+)")
+
+    /** 校验过的输入，以及合并到原数据之后的结果。 */
+    internal class Built(val input: CompoundTag, val data: CompoundTag)
+
+    /**
+     * 按 [input] 修改 [base]，把结果读进 [draft]，不碰线上的对象。新建时 [base] 就是 [draft]。
+     * 任何一项不合格都会抛出异常。
+     */
+    internal fun build(level: ServerLevel, draft: QuestObjectBase, base: QuestObjectBase, input: CompoundTag, creating: Boolean): Built {
+        val prepared = prepare(level, base, input, creating)
+        val merged = merge(level, base, prepared)
+        NativeObjectSettings.validate(level, draft, merged)
+        QuestGraphValidation.validateInput(draft, merged)
+        draft.readData(merged, level.registryAccess())
+        QuestGraphValidation.validate(draft)
+        return Built(prepared, merged)
+    }
+
+    /** `parcel`、`postcard`、`red_packet` 等不写命名空间就是本模组的类型，其余按 FTB 自带类型处理。 */
+    internal fun create(kind: Kind, id: Long, quest: Quest, type: String): QuestObjectBase {
+        val task = kind == Kind.TASK
+        val types = if (task) TaskTypes.TYPES.keys else RewardTypes.TYPES.keys
+        val suffix = if (task) "_task" else ""
+        val name = type.trim().lowercase(Locale.ROOT)
+        val options = if (':' in name) listOf(name) else listOf("contactquests:$name$suffix", "contactquests:$name", "ftbquests:$name")
+        val found = options.firstOrNull { option -> ResourceLocation.tryParse(option)?.let { it in types } == true }
+        requireNotNull(found) { "Unknown ${kind.id} type '$type'" + QuestKeys.suggest(name, types.map { when (it.namespace) {
+            "contactquests" -> it.path.removeSuffix(suffix)
+            "ftbquests" -> it.path
+            else -> it.toString()
+        } }) }
+        return if (task) TaskType.requireCreateTask(id, quest, found) else RewardType.createReward(id, quest, found)!!
+    }
+
+    internal fun type(obj: QuestObjectBase): Any = if (obj is Task) obj.type else (obj as Reward).type
+
+    /** [obj] 能填的全部字段。 */
+    internal fun fields(level: ServerLevel, obj: QuestObjectBase): Set<String> {
         val common = setOf("icon", "tags", "custom_id", "title", "locale")
         val native = if (obj is Task) setOf("optional_task", "disable_toast") else setOf(
             "team_reward", "auto", "exclude_from_claim_all", "ignore_reward_blocking", "disable_reward_screen_blur")
@@ -30,17 +77,40 @@ object QuestObjectSettings {
             is ParcelRandomReward -> setOf("table_id", "table_data")
             else -> NativeObjectSettings.fields(obj, level)
         }
-        require(tag.allKeys.all { it in common + native + contact + type + choiceFields(obj) }) {
-            "Unknown ${obj.javaClass.simpleName} fields: ${tag.allKeys - (common + native + contact + type + choiceFields(obj))}"
+        return common + native + contact + type + choiceFields(obj)
+    }
+
+    /** 把简写、驼峰等写法换成 [allowed] 里的字段名。 */
+    private fun rename(tag: CompoundTag, allowed: Set<String>) {
+        fun plain(name: String) = name.replace("_", "").lowercase(Locale.ROOT)
+        tag.allKeys.filter { it !in allowed }.forEach { key ->
+            val name = shorthands[key]?.firstOrNull { it in allowed } ?: allowed.firstOrNull { plain(it) == plain(key) } ?: return@forEach
+            require(!tag.contains(name)) { "'$key' and '$name' are the same field; write only one of them" }
+            tag.put(name, tag[key]!!)
+            tag.remove(key)
         }
+        QuestKeys.requireKnown("field", tag.allKeys, allowed + shorthands.filterValues { names -> names.any { it in allowed } }.keys)
+    }
+
+    fun prepare(level: ServerLevel, obj: QuestObjectBase, input: CompoundTag, creating: Boolean = false): CompoundTag {
+        val tag = input.copy()
+        val inline = InlineQuestSettings.isInline(obj)
+        if (inline) InlineQuestSettings.normalizeText(tag)
+        val allowed = fields(level, obj)
+        rename(tag, allowed)
         if (creating) tag.allKeys.toList().forEach { key ->
             if (tag[key] is StringTag && tag.getString(key).isBlank()) tag.remove(key)
         }
         val strings = setOf("TargetAddressee", "target_addressee", "blessing", "postcard_style", "postcard_text", "title", "locale", "custom_id", "template_group")
-        strings.forEach { key -> if (tag.contains(key)) {
+        val titles = (tag["title"] as? CompoundTag)?.takeUnless { inline }
+        titles?.allKeys?.forEach { locale ->
+            QuestGraphSettings.locale(locale)
+            require(titles[locale] is StringTag && titles.getString(locale).length <= 16384) { "title must be a bounded string" }
+        }
+        strings.forEach { key -> if (tag.contains(key) && !(key == "title" && titles != null)) {
             require(tag[key] is StringTag && tag.getString(key).length <= 16384) { "$key must be a bounded string" }
         } }
-        if (tag.contains("locale")) require(tag.getString("locale").matches(Regex("[a-z]{2,3}_[a-z0-9]{2,8}"))) { "Invalid locale" }
+        if (tag.contains("locale")) QuestGraphSettings.locale(tag.getString("locale"))
         for (key in setOf("optional_task", "disable_toast", "is_ender", "is_team_reward", "hide_contents", "exclude_from_claim_all",
             "ignore_reward_blocking", "disable_reward_screen_blur")) if (tag.contains(key)) {
             val value = tag[key]
@@ -94,8 +164,19 @@ object QuestObjectSettings {
         for (key in listOf("item", "inner_item")) if (tag.contains(key)) {
             val item = tag[key]!!
             require(item is StringTag || item is CompoundTag) { "$key must be an item ID or item NBT" }
-            val parsed = QuestObjectBase.itemOrMissingFromNBT(item, level.registryAccess())
-            require(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(parsed.item).toString() != "ftbquests:missing_item") { "Unknown item" }
+            // 物品自带的数量，例如 `4x minecraft:apple` 或 Item.of('minecraft:apple', 4)；另外写了 count 时以 count 为准。
+            val (amount, id) = (item as? StringTag)?.let { counted.matchEntire(it.asString.trim()) }?.destructured ?.let { (n, name) -> n.toInt() to name }
+                ?: (0 to ((item as? StringTag)?.asString ?: (item as CompoundTag).getString("id")))
+            val parsed = QuestObjectBase.itemOrMissingFromNBT(if (amount > 0) StringTag.valueOf(id) else item, level.registryAccess())
+            require(BuiltInRegistries.ITEM.getKey(parsed.item).toString() != "ftbquests:missing_item") {
+                if (ResourceLocation.tryParse(id)?.let(BuiltInRegistries.ITEM::containsKey) == true) "Invalid data for item '$id'"
+                else "Unknown item '$id'" + QuestKeys.suggest(id, BuiltInRegistries.ITEM.keySet().map { it.toString() })
+            }
+            if ("count" in allowed && !parsed.isEmpty) {
+                val count = if (amount > 0) amount else parsed.count
+                if (count > 1 && !tag.contains("count")) tag.putInt("count", count)
+                parsed.count = 1
+            }
             tag.put(key, if (parsed.isEmpty) CompoundTag() else parsed.save(level.registryAccess()))
         }
         NativeObjectSettings.validate(level, obj, tag)
@@ -124,9 +205,15 @@ object QuestObjectSettings {
     private fun choiceFields(obj: QuestObjectBase): Set<String> =
         if (obj is ParcelChoiceReward) setOf("template_group", "option_labels") else emptySet()
 
-    fun text(level: ServerLevel, obj: QuestObjectBase, input: CompoundTag) {
-        if (input.contains("title")) obj.questFile.translationManager.addTranslation(obj,
-            if (input.contains("locale")) input.getString("locale") else obj.questFile.locale,
-            dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE, input.getString("title"))
+    /** [input] 里写明的标题，可以是一句话，也可以按语言分开写。 */
+    internal fun texts(obj: QuestObjectBase, input: CompoundTag): Map<QuestTexts.Entry, String> {
+        val title = input["title"] ?: return emptyMap()
+        return if (title is CompoundTag) title.allKeys.associate { QuestTexts.Entry(it, QuestTexts.Key.TITLE) to title.getString(it) }
+            else mapOf(QuestTexts.Entry(locale(obj, input), QuestTexts.Key.TITLE) to title.asString)
     }
+
+    internal fun locale(obj: QuestObjectBase, input: CompoundTag): String =
+        if (input.contains("locale")) input.getString("locale") else obj.questFile.locale
+
+    internal fun text(obj: QuestObjectBase, input: CompoundTag) = texts(obj, input).forEach { (entry, value) -> QuestTexts.set(obj, entry, value) }
 }

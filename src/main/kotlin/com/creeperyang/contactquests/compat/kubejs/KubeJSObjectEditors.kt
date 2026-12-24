@@ -6,6 +6,7 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestTextEditors.applyQ
 import com.creeperyang.contactquests.compat.kubejs.KubeJSRewardEditors.applyRewardOverride
 import com.creeperyang.contactquests.compat.kubejs.KubeJSTaskEditors.applyTaskOverride
 import com.creeperyang.contactquests.data.DataManager
+import com.creeperyang.contactquests.quest.QuestGraphBatch
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.reward.Reward
@@ -220,6 +221,11 @@ internal object KubeJSObjectEditors {
         }
     }
 
+    /** 这些接口会立刻改动在线玩家看到的内容，没法跟着整批撤回。 */
+    internal fun requireNoBatch() = check(QuestGraphBatch.active == null) {
+        "editXxx and resetQuestTextSaved cannot be used inside a batch; put the values in the definition instead"
+    }
+
     /** 数量至少为 1，随机加成不能为负。不符合时拒绝整次修改，避免留下无法完成的任务或发不出的奖励。 */
     internal fun acceptCounts(id: Any, count: Number?, randomBonus: Number? = null): Boolean {
         if ((count == null || count.toLong() >= 1) && (randomBonus == null || randomBonus.toLong() >= 0)) return true
@@ -233,10 +239,13 @@ internal object KubeJSObjectEditors {
         lookup: (Long) -> T?,
         applier: (T, EditTracker) -> Unit
     ): Boolean {
+        requireNoBatch()
         check(saveToConfig || FtbCompat.isAvailable(FtbCompat.Feature.SAVED_EDITS)) {
             "Per-save edits are off because FTB Quests has changed; update ContactQuests"
         }
         val longId = resolveId(id) ?: return false
+        // 任务文件重新读取之后，索引里可能还是已经作废的旧对象。
+        DataManager.ensureTargetsFresh()
         val obj = lookup(longId) ?: return false
         val tracker = EditTracker()
 

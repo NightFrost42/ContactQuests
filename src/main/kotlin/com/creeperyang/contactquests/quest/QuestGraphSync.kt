@@ -7,6 +7,7 @@ import com.creeperyang.contactquests.mixin.QuestFileAccessor
 import dev.ftb.mods.ftblibrary.util.NetworkHelper
 import dev.ftb.mods.ftbquests.net.SyncEditorPermissionMessage
 import dev.ftb.mods.ftbquests.net.SyncQuestsMessage
+import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import net.neoforged.fml.ModList
 
@@ -19,9 +20,17 @@ object QuestGraphSync {
     private var save = false
     private var broadcast = false
 
+    /** 按现有对象重建 ID 表。 */
+    internal fun refreshIds(file: ServerQuestFile) = ((file as Any) as QuestFileAccessor).`contactQuests$refreshIdMap`()
+
+    /** 把刚加进来的 [obj] 登记到 ID 表，之后才能按 ID 找到它。 */
+    internal fun index(file: ServerQuestFile, obj: QuestObjectBase) {
+        ((file as Any) as QuestFileAccessor).`contactQuests$objects`().put(obj.id, obj)
+    }
+
     /** 增删了任务对象，需要重建 ID 表、收件人索引与进度缓存。 */
     fun graphChanged(changed: ServerQuestFile) {
-        ((changed as Any) as QuestFileAccessor).`contactQuests$refreshIdMap`()
+        refreshIds(changed)
         changed.clearCachedData()
         changed.clearCachedProgress()
         changed.markDirty()

@@ -4,6 +4,7 @@ import com.creeperyang.contactquests.client.ContactQuestsClient
 import com.creeperyang.contactquests.command.ModCommands
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.compat.ftb.FtbCompat
+import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.data.CollectionSavedData
@@ -24,6 +25,7 @@ import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import java.util.Locale
 import net.minecraft.client.Minecraft
+import net.minecraft.server.MinecraftServer
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.fml.ModList
 import net.neoforged.fml.ModLoadingContext
@@ -146,19 +148,28 @@ object ContactQuests {
             DataManager.init()
             // 在主世界 tick 循环开始前先导入早期按维度分开存储的奖励待派发队列，迁移标记会防止重复导入。
             event.server.allLevels.forEach { RewardDeliverySavedData.get(it) }
-            if (ModList.get().isLoaded("kubejs")) {
-                try {
-                    val clazz = Class.forName("com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin")
-                    val method = clazz.getMethod("loadPersistentData", net.minecraft.server.MinecraftServer::class.java)
-                    method.invoke(null, event.server)
-                } catch (e: Exception) {
-                    LOGGER.error("Failed to load ContactQuests KubeJS persistent data", e)
-                }
-            }
+            loadScriptData(event.server)
         } catch (e: Exception) {
             LOGGER.error("DataManager init failed", e)
         }
+    }
 
+    /** 开服时由 [onServerStarted] 处理，这里只管运行中重新读取。 */
+    fun onQuestFileLoaded(file: ServerQuestFile) {
+        if (file !== ServerQuestFile.INSTANCE || !file.server.isReady) return
+        DataManager.invalidateTargets()
+        DataManager.ensureTargetsFresh()
+        loadScriptData(file.server)
+    }
+
+    /** 执行脚本里的任务定义，并套用当前存档对任务的覆写。 */
+    private fun loadScriptData(server: MinecraftServer) {
+        if (!ModList.get().isLoaded("kubejs")) return
+        try {
+            ContactKubeJSPlugin.loadPersistentData(server)
+        } catch (e: Exception) {
+            LOGGER.error("Failed to load ContactQuests KubeJS persistent data", e)
+        }
     }
 
     @SubscribeEvent
@@ -182,20 +193,12 @@ object ContactQuests {
 
             if (ModList.get().isLoaded("kubejs")) {
                 try {
-                    val clazz = Class.forName("com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin")
-                    val method = clazz.getMethod("reload")
-                    method.invoke(null)
-
-                    val server = ServerLifecycleHooks.getCurrentServer()
-                    if (server != null) {
-                        val loadMethod =
-                            clazz.getMethod("loadPersistentData", net.minecraft.server.MinecraftServer::class.java)
-                        loadMethod.invoke(null, server)
-                    }
+                    ContactKubeJSPlugin.reload()
                 } catch (e: Exception) {
                     LOGGER.error("Failed to reload ContactQuests KubeJS integration", e)
                 }
             }
+            ServerLifecycleHooks.getCurrentServer()?.let(::loadScriptData)
         }
     }
 

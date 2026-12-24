@@ -92,6 +92,13 @@ class QuestOverrideSavedData : SavedData() {
         return overrides[id]
     }
 
+    /** 换回之前的整条覆写，[before] 为 null 时删除。 */
+    internal fun restoreOverride(id: Long, before: CompoundTag?) {
+        if (overrides[id] == before) return
+        if (before == null) overrides.remove(id) else overrides[id] = before
+        setDirty()
+    }
+
     fun clearOverride(id: Long, key: String? = null) {
         if (key == null) {
             overrides.remove(id)

@@ -47,10 +47,10 @@ public final class ContactQuestsGraphSyncGameTests {
     private ContactQuestsGraphSyncGameTests() {}
 
     /** 记录发给该玩家的模组数据包。 */
-    private static final class Recorder extends ServerGamePacketListenerImpl {
+    static final class Recorder extends ServerGamePacketListenerImpl {
         private final List<String> packets = new ArrayList<>();
 
-        private Recorder(ServerPlayer player) {
+        Recorder(ServerPlayer player) {
             super(player.server, new Connection(PacketFlow.SERVERBOUND), player, CommonListenerCookie.createInitial(player.getGameProfile(), false));
         }
 
@@ -67,11 +67,11 @@ public final class ContactQuestsGraphSyncGameTests {
             return Collections.frequency(packets, type.id().toString());
         }
 
-        private int quests() { return count(SyncQuestsMessage.TYPE); }
+        int quests() { return count(SyncQuestsMessage.TYPE); }
     }
 
     @SuppressWarnings("unchecked")
-    private static List<ServerPlayer> players(ServerPlayer player) throws Exception {
+    static List<ServerPlayer> players(ServerPlayer player) throws Exception {
         var field = net.minecraft.server.players.PlayerList.class.getDeclaredField("players");
         field.setAccessible(true);
         return (List<ServerPlayer>) field.get(player.server.getPlayerList());
