@@ -40,6 +40,9 @@ internal object QuestKeys {
         if (!idPattern.matches(key)) stableId(kind, key)
         else parse(key)!!.also { require(it > 1) { "'$key' is not a usable FTB Quests ID" } }
 
+    /** 写法上是不是键名或 16 位 ID。对象不一定存在。 */
+    fun isReference(value: String): Boolean = keyPattern.matches(value) || idPattern.matches(value)
+
     /** 用过的键名，没有就返回 16 位 ID。 */
     fun name(obj: QuestObjectBase): String = names[obj.id] ?: obj.codeString
 

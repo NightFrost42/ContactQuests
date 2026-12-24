@@ -6,16 +6,25 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
+import net.neoforged.fml.ModList
 import net.neoforged.fml.loading.FMLPaths
 
-/** 自带的样板。写到整合包目录供作者查看和修改，已经改过的文件不会覆盖。 */
+/** 自带的任务样板、脚本类型声明和示例脚本。写到整合包目录供作者查看和修改，已经改过的文件不会覆盖。 */
 internal object StarterFiles {
     class Result(val written: List<String>, val kept: List<String>)
+
+    /** 类型声明和示例所在的文件夹，和它们在资源里的位置一致。游戏不会执行这里的脚本，要复制到 `server_scripts` 才生效。 */
+    const val SCRIPTS = "kubejs/contactquests"
+    val examples = listOf("adventurer_guild", "daily_orders", "random_commissions", "story_branch", "faction_reputation", "dynamic_trader", "ai_npc_commission")
 
     /** 记下每个文件写出时的内容，更新模组后才能分清哪些是作者改过的。 */
     private val record: Path get() = FMLPaths.CONFIGDIR.get().resolve("contactquests/.starter_files.json")
 
-    private fun files(): Map<Path, String> = QuestTemplates.bundled.associate { QuestTemplates.folder.resolve("$it.json") to QuestTemplates.bundled(it) }
+    private fun files(): Map<Path, String> = QuestTemplates.bundled.associate { QuestTemplates.folder.resolve("$it.json") to QuestTemplates.bundled(it) } +
+        if (ModList.get().isLoaded("kubejs")) (listOf("contactquests.d.ts") + examples.map { "$it.js" }).associate { FMLPaths.GAMEDIR.get().resolve(SCRIPTS).resolve(it) to script(it) }
+        else emptyMap()
+
+    fun script(name: String): String = StarterFiles::class.java.getResourceAsStream("/contactquests/$SCRIPTS/$name")!!.bufferedReader(Charsets.UTF_8).use { it.readText() }
 
     fun write(): Result {
         val root = FMLPaths.GAMEDIR.get()

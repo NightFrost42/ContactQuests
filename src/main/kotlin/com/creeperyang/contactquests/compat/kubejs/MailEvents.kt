@@ -7,6 +7,10 @@ import com.flechazo.contact.common.item.PostcardItem
 import com.flechazo.contact.common.item.RedPacketItem
 import dev.latvian.mods.kubejs.event.KubeEvent
 import dev.latvian.mods.kubejs.typings.Info
+import dev.latvian.mods.rhino.BaseFunction
+import dev.latvian.mods.rhino.Context
+import dev.latvian.mods.rhino.Scriptable
+import dev.latvian.mods.rhino.util.DefaultValueTypeHint
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
@@ -19,9 +23,24 @@ class MailReceivedEventJS(
     val player: ServerPlayer,
     val recipient: String,
     val items: List<ItemStack>,
-    val isPostcard: Boolean
+    isPostcard: Boolean
 ) : KubeEvent {
     private var intercepted = false
+
+    @Info("Whether the mail is a postcard. Both event.isPostcard and event.isPostcard() work.")
+    @JvmField val isPostcard: Any = Answer(isPostcard)
+    val postcard: Boolean = isPostcard
+
+    /**
+     * 脚本里 `event.isPostcard` 取到的是函数本身，写在 `if` 里永远成立，可文档一直这样写。
+     * 所以交给脚本的是这样一个值：当条件用时按答案判断，当函数调用时返回答案。
+     */
+    private class Answer(private val value: Boolean) : BaseFunction() {
+        override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<Any?>): Any = value
+        override fun avoidObjectDetection(): Boolean = !value
+        override fun getDefaultValue(cx: Context, hint: DefaultValueTypeHint?): Any = value
+        override fun toString(): String = value.toString()
+    }
 
     fun intercept() {
         intercepted = true

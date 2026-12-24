@@ -59,7 +59,8 @@ internal object KubeJSMailHelper {
             val customData = postcardStack.getOrDefault(componentType, CustomData.EMPTY).copyTag()
 
             val tagList = ListTag()
-            unlockTags.forEach { tag -> tagList.add(StringTag.valueOf(tag)) }
+            // 脚本里拼接出来的文字不是 Java 的 String。
+            (unlockTags as List<*>).forEach { tag -> tagList.add(StringTag.valueOf(tag.toString())) }
             customData.put("ContactQuestsUnlockTags", tagList)
 
             postcardStack[componentType] = CustomData.of(customData)

@@ -226,6 +226,7 @@
   "contactquests.command.import.more": "还有 %s 处，完整内容见服务器日志。",
   "contactquests.command.import.missing": "找不到文件 config/contactquests/quests/%s.json",
   "contactquests.command.file_error": "无法处理文件 [%s]：%s",
-  "contactquests.command.setup.success": "已写出或更新 %s 个样板文件。",
-  "contactquests.command.setup.kept": "这些文件你已经改过，没有覆盖：%s"
+  "contactquests.command.setup.success": "已写出或更新 %s 个文件。",
+  "contactquests.command.setup.kept": "这些文件你已经改过，没有覆盖：%s",
+  "contactquests.command.setup.scripts": "示例脚本在 %s 里。把想用的复制到 %s，再执行 /reload。"
 }

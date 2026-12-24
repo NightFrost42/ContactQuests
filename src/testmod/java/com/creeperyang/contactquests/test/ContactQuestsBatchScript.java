@@ -9,6 +9,8 @@ public final class ContactQuestsBatchScript {
 
     /** `ContactEvents.quests` 脚本这次要做什么；空串表示什么都不定义。 */
     public static String phase = "";
+    /** 正在测试的事件对象。 */
+    public static Object event;
     private static final Map<String, Runnable> steps = new HashMap<>();
 
     public static void step(String name, Runnable action) { steps.put(name, action); }

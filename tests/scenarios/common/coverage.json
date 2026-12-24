@@ -6086,6 +6086,76 @@
       ]
     },
     {
+      "id": "gametest.typeDeclarationsMatchTheCode",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "contactquests.d.ts lists exactly the settings, task and reward types, template parameters, functions and events that the code accepts.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.bundledExamplesDefineQuests",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The bundled example scripts run in Rhino, define complete quests, change nothing when repeated, and the story branch closes the other path.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.dailyOrdersExample",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The daily orders example keeps its quests during a day and replaces them the next day.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.dynamicTraderExample",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The dynamic trader example changes its prices over time and stays within the written range.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.randomCommissionsExample",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The random commissions example answers a postcard with a quest only that team can see and hands out one at a time.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.factionReputationExample",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The faction example counts gifts, returns other items and unlocks ranks through its letters.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.mailEventTellsPostcardsApart",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "In a real script event.isPostcard works both as a condition and as a call, for postcards and other mail.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

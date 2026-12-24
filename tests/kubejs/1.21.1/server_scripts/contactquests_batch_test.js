@@ -20,6 +20,12 @@
     if (phase === 'throw') throw new Error('expected test failure')
   })
 
+  Steps.step('mail event', () => {
+    const event = Steps.event, expected = event.items.size() === 1
+    check((event.isPostcard ? true : false) === expected && !event.isPostcard === !expected && event.isPostcard() === expected && event.isPostcard == expected
+      && event.postcard === expected && String(event.isPostcard) === String(expected), 'isPostcard is wrong: ' + event.isPostcard)
+  })
+
   Steps.step('batch', () => {
     const server = Quests.INSTANCE.server, level = server.overworld()
     const npc = 'CQ' + 'Script', shared = { npc: npc, note: undefined }

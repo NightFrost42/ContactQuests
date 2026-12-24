@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.llm
 
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.config.ConfigFiles
+import com.creeperyang.contactquests.quest.QuestKeys
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -212,8 +213,8 @@ object NpcLlmConfig {
         require(npc.cooldownTicks in 0..12000) { "$at.cooldownTicks must be 0..12000" }
         require(npc.tools.all { it in toolNames }) { "$at.tools may only contain $toolNames" }
         require(npc.questPrefix.matches(Regex("[a-z0-9_/-]{1,48}"))) { "$at.questPrefix may only contain a-z, 0-9, _, / and -" }
-        require("publish_quest" !in npc.tools || npc.chapterId.matches(Regex("[0-9a-fA-F]{16}"))) {
-            "$at.chapterId must be a 16-digit chapter ID when publish_quest is enabled"
+        require("publish_quest" !in npc.tools || QuestKeys.isReference(npc.chapterId)) {
+            "$at.chapterId must be the key or the 16-digit ID of a chapter when publish_quest is enabled"
         }
         require(npc.model.length <= 128) { "$at.model must contain at most 128 characters" }
         require(npc.reasoning.isBlank() || npc.reasoning in reasoningLevels) { "$at.reasoning must be one of $reasoningLevels" }

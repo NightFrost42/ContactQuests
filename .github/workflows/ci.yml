@@ -36,6 +36,10 @@ jobs:
         run: bash gradlew --no-daemon --no-configuration-cache build
       - name: Test release validation rules
         run: python3 tests/release/test-release.py
+      - name: Check the script type declarations and examples
+        run: |
+          npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types
+          npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs
       - name: Run server GameTests
         run: python3 tests/runner/run-tests.py server --run-id ci-server
       - uses: actions/upload-artifact@v4
