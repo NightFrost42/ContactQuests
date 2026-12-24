@@ -140,6 +140,8 @@ public final class ContactQuestsIntegrationFixtures {
             file.saveNow();
             ContactQuestsTestServerController.setEditorQuestId(quest.getId());
             new dev.ftb.mods.ftbquests.net.SyncQuestsMessage(file).sendTo(player);
+            // 客户端会整个重建任务，和登录时一样要补发存档文字。
+            com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin.syncAllOverridesToPlayer(player);
             ContactQuestsTestServerController.recordCase("server.editor.prepared", true,
                     "Registered server quest " + Long.toUnsignedString(quest.getId(), 16));
         } catch (Exception error) {

@@ -14,6 +14,7 @@ import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.reward.Reward
 import dev.ftb.mods.ftbquests.quest.task.Task
+import it.unimi.dsi.fastutil.longs.LongSet
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerPlayer
 
@@ -24,6 +25,8 @@ internal class QuestGraphChanges {
     private val edited = linkedSetOf<QuestObjectBase>()
     private val texts = linkedSetOf<Pair<Quest, QuestTexts.Entry>>()
     private val removed = linkedSetOf<Long>()
+    /** 删掉的对象连同它们的内容。 */
+    private val gone = hashSetOf<Long>()
     private var everything = false
 
     fun created(obj: QuestObjectBase) {
@@ -40,8 +43,9 @@ internal class QuestGraphChanges {
     }
 
     /** FTB 删除时自己已经通知玩家，这里只记下有过删除。 */
-    fun removed(ids: Collection<Long>) {
+    fun removed(ids: Collection<Long>, contents: Collection<Long>) {
         removed += ids
+        gone += contents
     }
 
     /** 单个对象的消息表达不了这次改动，例如挪到别的章节、调换先后。 */
@@ -54,7 +58,14 @@ internal class QuestGraphChanges {
         edited += other.edited
         texts += other.texts
         removed += other.removed
+        gone += other.gone
         everything = everything || other.everything
+    }
+
+    /** 从 [before] 到 [now] 增减的对象是否都有记录。脚本或别的模组也可能绕过这里，直接增删任务文件里的对象。 */
+    fun explain(before: LongSet, now: LongSet): Boolean {
+        val new = created.mapTo(hashSetOf()) { it.id }
+        return now.all { it in before || it in new } && before.all { it in now || it in gone }
     }
 
     /** 逐个发送所需的消息。改动太多、说不清或表达不了时返回 null，应当发整份。 */

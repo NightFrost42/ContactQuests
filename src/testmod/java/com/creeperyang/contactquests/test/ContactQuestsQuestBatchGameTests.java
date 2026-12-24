@@ -159,6 +159,8 @@ public final class ContactQuestsQuestBatchGameTests {
             // 重启后从文件读回的任务也要算作没有变化。
             ServerQuestFile.INSTANCE.load();
             expect(helper, run(level, false, guild(id, npc, 4)), 0, 0, 0);
+            // 重新读取文件后要整份发送一次，之后才又能逐个发送。
+            QuestGraphSync.INSTANCE.graphChanged(ServerQuestFile.INSTANCE);
             QuestGraphSync.INSTANCE.flush();
             int sent = recorder.updates();
 

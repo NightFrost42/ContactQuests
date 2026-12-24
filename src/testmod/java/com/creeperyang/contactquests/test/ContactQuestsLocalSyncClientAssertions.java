@@ -167,6 +167,8 @@ final class ContactQuestsLocalSyncClientAssertions {
                                     "dependencies", quest == null ? List.of() : List.of(code)),
                             List.of(Map.of("type", "parcel", "data", Map.of("npc", "CQLocalSync", "item", "minecraft:bread", "count", 2))),
                             List.of(Map.of("type", "item", "data", Map.of("item", "minecraft:diamond"))));
+                    // 旧的编辑接口也会紧接着改刚建好的任务。
+                    if (random.nextBoolean()) ContactKubeJSPlugin.editQuestDescription(key, List.of("Later", key), any(List.of("en_us", "zh_cn")));
                     worldTitle(level, key, key);
                     progress(level, graph.getQuest(level, key).getTasks().iterator().next(), 1);
                 }

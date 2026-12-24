@@ -237,6 +237,7 @@ public final class ContactQuestsDeliveryBoundaryFixtures {
         player.inventoryMenu.broadcastFullState();
         file.saveNow();
         new SyncQuestsMessage(file).sendTo(player);
+        com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin.syncAllOverridesToPlayer(player);
         new SyncTeamDataMessage(data, true).sendTo(player);
         record(s, "prepare", "Real unfinished tasks and exact native " + type + " in inventory slot 18; NPC="
                 + s.npc + ", configured delay=" + DELAY_TICKS + ", quantities=" + s.amounts.values());

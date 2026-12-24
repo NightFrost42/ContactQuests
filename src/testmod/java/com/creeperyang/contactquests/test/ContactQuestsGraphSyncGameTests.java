@@ -164,6 +164,19 @@ public final class ContactQuestsGraphSyncGameTests {
                         return kotlin.Unit.INSTANCE;
                     })),
                     new Case("an unrecorded change", true, () -> QuestGraphSync.INSTANCE.graphChanged(ServerQuestFile.INSTANCE)),
+                    // 别的模组或旧脚本直接改 FTB 的任务文件，没有经过这里的接口。
+                    new Case("a quest added behind our back", true, () -> {
+                        var chapter = graph.getChapter(level, id);
+                        chapter.addQuest(new dev.ftb.mods.ftbquests.quest.Quest(ServerQuestFile.INSTANCE.newID(), chapter));
+                        ContactQuestsTestUtil.refreshIndex(ServerQuestFile.INSTANCE);
+                        graph.updateQuest(level, id + "/7", java.util.Map.of("x", 5));
+                    }),
+                    new Case("a quest removed behind our back", true, () -> {
+                        var quests = graph.getChapter(level, id).getQuests();
+                        quests.get(quests.size() - 1).getChapter().removeQuest(quests.get(quests.size() - 1));
+                        ContactQuestsTestUtil.refreshIndex(ServerQuestFile.INSTANCE);
+                        graph.updateQuest(level, id + "/7", java.util.Map.of("x", 6));
+                    }),
                     new Case("a player who just joined", true, () -> {
                         QuestGraphSync.joined(player);
                         graph.updateQuest(level, id + "/7", java.util.Map.of("x", 7));

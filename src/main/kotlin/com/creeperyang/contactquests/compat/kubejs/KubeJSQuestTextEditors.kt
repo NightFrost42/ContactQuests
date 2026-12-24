@@ -7,6 +7,7 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestSync.LOGGER
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
 import com.creeperyang.contactquests.quest.QuestGraphSync
+import com.creeperyang.contactquests.quest.QuestTexts
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import net.minecraft.nbt.CompoundTag
@@ -27,9 +28,10 @@ internal object KubeJSQuestTextEditors {
         } else {
             applySavedQuestEdit(quest, longId, locale, type, normalized)
         }
-        if (changed) {
+        // 共用的文字和其他任务改动一起在 tick 末发送，那时客户端一定已经有这个任务。
+        if (changed && !saveGlobal) {
             ServerQuestFile.INSTANCE.server?.playerList?.players?.forEach {
-                NetworkHandler.sendToPlayer(SyncQuestTextMessage(longId, locale, type, normalized, saveGlobal), it)
+                NetworkHandler.sendToPlayer(SyncQuestTextMessage(longId, locale, type, normalized, false), it)
             }
         }
         return changed
@@ -57,7 +59,9 @@ internal object KubeJSQuestTextEditors {
         } else data.putString(field, content?.toString().orEmpty())
         quest.readData(data)
         ServerQuestFile.INSTANCE.markDirty()
-        QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToDisk = true, sync = false)
+        QuestGraphSync.changes.edited(quest)
+        QuestGraphSync.changes.text(quest, QuestTexts.Entry(locale, QuestTexts.quest[type]))
+        QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToDisk = true, sync = true)
         quest.clearCachedData()
         return true
     }

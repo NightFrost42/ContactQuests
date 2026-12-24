@@ -289,7 +289,7 @@ object QuestGraphService {
         quests.filter { quest -> quest.streamDependencies().anyMatch { it.id in removed } }.forEach(QuestGraphSync.changes::edited)
         // 这个版本的 FTB 每删一个就立即通知所有玩家。
         roots.forEach(file::deleteObject)
-        QuestGraphSync.changes.removed(roots)
+        QuestGraphSync.changes.removed(roots, removed.keys)
         val overrides = QuestOverrideSavedData.get(level)
         removed.keys.forEach { deleted ->
             overrides.clearOverride(deleted)
