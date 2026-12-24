@@ -5906,6 +5906,46 @@
       ]
     },
     {
+      "id": "gametest.scriptEditsAreSavedAndSyncedOncePerTick",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Many script edits in one tick produce one save and one full sync; per-world edits never rewrite the shared quest file",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.teamTextsSyncOnceAndSurviveScriptErrors",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Dynamic letter texts are sent once per refresh, and a failing or empty placeholder only affects its own task",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.mutexIgnoresDeletedQuests",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Mutually exclusive quests ignore references to deleted quests",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.scriptsCannotCreateUnusableMail",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Script edits reject impossible amounts and invalid postcard styles fall back to the default card",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

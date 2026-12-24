@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.compat.kubejs
 
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.OverrideHelper
+import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.acceptCounts
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.executeEdit
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.getReward
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.saveToNbt
@@ -51,7 +52,7 @@ internal object KubeJSRewardEditors {
         target: String?,
         save: Boolean
     ) =
-        executeEdit(id, save, { getReward(it) as? ParcelReward }) { reward, tracker ->
+        acceptCounts(id, count, randomBonus) && executeEdit(id, save, { getReward(it) as? ParcelReward }) { reward, tracker ->
             tracker.updateItem(reward.item, item) { reward.item = it }
             tracker.update(reward.count, count?.toInt()) { reward.count = it }
             tracker.update(reward.randomBonus, randomBonus?.toInt()) { reward.randomBonus = it }
@@ -103,7 +104,7 @@ internal object KubeJSRewardEditors {
         target: String?,
         save: Boolean
     ) =
-        executeEdit(id, save, { getReward(it) as? RedPacketReward }) { reward, tracker ->
+        acceptCounts(id, count, randomBonus) && executeEdit(id, save, { getReward(it) as? RedPacketReward }) { reward, tracker ->
             tracker.updateItem(reward.item, item) { reward.item = it }
             tracker.update(reward.count, count?.toInt()) { reward.count = it }
             tracker.update(reward.blessing, blessing) { reward.blessing = it }

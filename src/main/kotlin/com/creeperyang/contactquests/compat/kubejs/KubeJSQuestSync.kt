@@ -1,13 +1,12 @@
 package com.creeperyang.contactquests.compat.kubejs
 
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.reward.Reward
 import net.minecraft.nbt.Tag
-import net.minecraft.server.MinecraftServer
-import net.minecraft.server.TickTask
 import net.minecraft.server.level.ServerPlayer
 import net.neoforged.neoforge.network.PacketDistributor
 import org.apache.logging.log4j.LogManager
@@ -19,103 +18,8 @@ internal object KubeJSQuestSync {
 
     fun syncObject(obj: QuestObjectBase, saveToConfig: Boolean = true) {
         obj.clearCachedData()
-        handleConfigState(saveToConfig)
-
-        val server = ServerQuestFile.INSTANCE.server ?: return
-        val message = createSyncPacket() ?: run {
-            fallbackRefresh("创建全量任务同步包失败")
-            return
-        }
-
-        val sent = sendViaNetworkHelper(server, message) || sendViaArchitectury(server, message)
-        if (!sent) {
-            fallbackRefresh("全量任务同步包广播失败")
-        }
-
-        resendAllOverrides()
-    }
-
-    private fun resendAllOverrides() {
-        val server = ServerQuestFile.INSTANCE.server ?: return
-
-        server.tell(TickTask(server.tickCount + 1) {
-            server.playerList.players.forEach { player ->
-                // FTB 全量同步会重置客户端的翻译表，因此需要先恢复原生翻译表再补发按存档覆写的文本。
-                ServerQuestFile.INSTANCE.translationManager.sendTranslationsToPlayer(player)
-                syncAllOverridesToPlayer(player)
-            }
-            LOGGER.info("ContactQuests: 已向 ${server.playerList.playerCount} 名玩家补发原生翻译与存档覆写文本（延迟 1 tick）。")
-        })
-    }
-
-    private fun handleConfigState(saveToConfig: Boolean) {
-        if (saveToConfig) {
-            ServerQuestFile.INSTANCE.markDirty()
-            ServerQuestFile.INSTANCE.saveNow()
-            LOGGER.info("ContactQuests: 全局任务修改已保存到磁盘。")
-        }
-    }
-
-    private fun createSyncPacket(): Any? {
-        val packetClasses = listOf(
-            "dev.ftb.mods.ftbquests.net.SyncQuestsMessage",
-            "dev.ftb.mods.ftbquests.network.SyncQuestsMessage"
-        )
-
-        return packetClasses.firstNotNullOfOrNull { className ->
-            runCatching {
-                val msgClass = Class.forName(className)
-                msgClass.constructors.firstOrNull { ctor ->
-                    ctor.parameterCount == 1 &&
-                        ctor.parameterTypes[0].isAssignableFrom(ServerQuestFile.INSTANCE.javaClass)
-                }?.newInstance(ServerQuestFile.INSTANCE)
-            }.getOrNull()
-        }
-    }
-
-    private fun sendViaNetworkHelper(server: Any, message: Any): Boolean {
-        return runCatching {
-            val helperClass = Class.forName("dev.ftb.mods.ftblibrary.util.NetworkHelper")
-            val sendMethod = helperClass.methods.find { m ->
-                m.name == "sendToAll" &&
-                    m.parameterCount == 2 &&
-                    m.parameterTypes[0] == MinecraftServer::class.java &&
-                    m.parameterTypes[1].isInstance(message)
-            } ?: return false
-
-            sendMethod.invoke(null, server, message)
-            LOGGER.info("ContactQuests: 已通过 NetworkHelper 发送全量同步包。")
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun sendViaArchitectury(server: MinecraftServer, message: Any): Boolean {
-        return runCatching {
-            val netManagerClass = Class.forName("dev.architectury.networking.NetworkManager")
-            val sendMethod = netManagerClass.methods.find { m ->
-                m.name == "sendToPlayer" &&
-                    m.parameterCount == 2 &&
-                    m.parameterTypes[0] == ServerPlayer::class.java
-            } ?: return false
-
-            var sentCount = 0
-            for (player in server.playerList.players) {
-                sendMethod.invoke(null, player, message)
-                sentCount++
-            }
-
-            if (sentCount > 0) {
-                LOGGER.info("ContactQuests: 已通过 NetworkManager 向 $sentCount 名玩家发送全量同步包。")
-                true
-            } else {
-                false
-            }
-        }.getOrDefault(false)
-    }
-
-    private fun fallbackRefresh(reason: String) {
-        ServerQuestFile.INSTANCE.refreshGui()
-        LOGGER.warn("ContactQuests: $reason，已退化为刷新 GUI。")
+        if (saveToConfig) ServerQuestFile.INSTANCE.markDirty()
+        QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToConfig, sync = true)
     }
 
     fun syncAllOverridesToPlayer(player: ServerPlayer) {

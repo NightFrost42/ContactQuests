@@ -36,35 +36,32 @@ object EventHandler {
         val tagsNbt = customData.copyTag().getList("ContactQuestsUnlockTags", 8) // 8 = NBT 字符串类型
         if (tagsNbt.isEmpty()) return
 
+        val file = ServerQuestFile.INSTANCE ?: return
         val team = FTBTeamsAPI.api().manager.getTeamForPlayer(player).orElse(null) ?: return
-        val teamData = ServerQuestFile.INSTANCE.getNullableTeamData(team.id) ?: return
+        val teamData = file.getNullableTeamData(team.id) ?: return
+        val ext = (teamData as Any) as? ITeamDataExtension ?: return
+
+        // 反复右键同一张卡时标签都已解锁，不必扫描任务。
+        val newTags = tagsNbt.map { it.asString }.filterNotTo(linkedSetOf()) { ext.`contactQuests$hasTag`(it) }
+        if (newTags.isEmpty()) return
 
         // 仅在任务状态真实从“锁定”转变为“可开启”时才上报提示；仅解锁单个 Tag 不足以绕过 ALL 标签、原生依赖或互斥规则。
-        val startableBefore = ServerQuestFile.INSTANCE.allChapters.flatMap { it.quests }
-            .associate { it.id to teamData.canStartTasks(it) }
-
-        val newUnlockedTags = mutableListOf<String>()
-
-        if (teamData is ITeamDataExtension) {
-            com.creeperyang.contactquests.quest.QuestStateEvents.withActor(player, "physical_item") {
-                tagsNbt.forEach {
-                    val tagStr = it.asString
-                    if ((teamData as ITeamDataExtension).`contactQuests$unlockTag`(tagStr)) {
-                        newUnlockedTags.add(tagStr)
-                    }
-                }
-            }
+        val lockedQuests = file.allChapters.flatMap { it.quests }.filter { quest ->
+            ((quest as Any) as? IQuestExtension)?.`contactQuests$getRequiredTags`()?.any { it in newTags } == true
+                && !teamData.canStartTasks(quest)
         }
 
-        if (newUnlockedTags.isNotEmpty()) {
-            val tagsStr = newUnlockedTags.joinToString(", ")
-            player.sendSystemMessage(
-                Component.translatable("contactquests.message.tags_unlocked", tagsStr)
-                    .withStyle(ChatFormatting.GREEN)
-            )
-
-            checkAndNotifyQuests(player, newUnlockedTags, startableBefore, teamData)
+        val unlocked = mutableListOf<String>()
+        com.creeperyang.contactquests.quest.QuestStateEvents.withActor(player, "physical_item") {
+            newTags.filterTo(unlocked) { ext.`contactQuests$unlockTag`(it) }
         }
+        if (unlocked.isEmpty()) return
+
+        player.sendSystemMessage(
+            Component.translatable("contactquests.message.tags_unlocked", unlocked.joinToString(", "))
+                .withStyle(ChatFormatting.GREEN)
+        )
+        lockedQuests.filter { teamData.canStartTasks(it) && it.isVisible(teamData) }.forEach { notifyQuest(player, it) }
     }
 
     @SubscribeEvent
@@ -77,47 +74,24 @@ object EventHandler {
         }
     }
 
-    private fun checkAndNotifyQuests(player: ServerPlayer, newTags: List<String>,
-                                     startableBefore: Map<Long, Boolean>, teamData: dev.ftb.mods.ftbquests.quest.TeamData) {
-        val file = ServerQuestFile.INSTANCE
-        val allQuests = file.allChapters.flatMap { it.quests }
-
-        allQuests.forEach { quest: Quest ->
-            val ext = (quest as Any) as? IQuestExtension ?: return@forEach
-
-            val reqTags = ext.`contactQuests$getRequiredTags`()
-
-            if (reqTags.isNotEmpty() && reqTags.any { newTags.contains(it) }
-                && startableBefore[quest.id] == false && teamData.canStartTasks(quest) && quest.isVisible(teamData)) {
-
-                val safeTitle: Component = quest.title
-
-
-                val openComponent = Component.translatable("contactquests.message.click_to_open", safeTitle)
-                    .withStyle { style ->
-                        style.withColor(ChatFormatting.GOLD)
-                            .withUnderlined(true)
-                            .withClickEvent(
-                                ClickEvent(
-                                    ClickEvent.Action.RUN_COMMAND,
-                                    "/contactquests open ${quest.codeString}"
-                                )
-                            )
-                            .withHoverEvent(
-                                HoverEvent(
-                                    HoverEvent.Action.SHOW_TEXT,
-                                    Component.translatable("contactquests.quest.id", quest.codeString)
-                                )
-                            )
-                    }
-
-                player.sendSystemMessage(
-                    Component.translatable(
-                        "contactquests.message.new_quest_found",
-                        openComponent
+    private fun notifyQuest(player: ServerPlayer, quest: Quest) {
+        val openComponent = Component.translatable("contactquests.message.click_to_open", quest.title)
+            .withStyle { style ->
+                style.withColor(ChatFormatting.GOLD)
+                    .withUnderlined(true)
+                    .withClickEvent(
+                        ClickEvent(
+                            ClickEvent.Action.RUN_COMMAND,
+                            "/contactquests open ${quest.codeString}"
+                        )
                     )
-                )
+                    .withHoverEvent(
+                        HoverEvent(
+                            HoverEvent.Action.SHOW_TEXT,
+                            Component.translatable("contactquests.quest.id", quest.codeString)
+                        )
+                    )
             }
-        }
+        player.sendSystemMessage(Component.translatable("contactquests.message.new_quest_found", openComponent))
     }
 }

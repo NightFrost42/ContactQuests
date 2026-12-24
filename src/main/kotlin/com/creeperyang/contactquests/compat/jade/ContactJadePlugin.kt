@@ -51,8 +51,8 @@ object MailboxComponentProvider : IBlockComponentProvider, IServerDataProvider<B
         if (serverData.hasUUID(NBT_KEY_TEAM_ID)) {
             val teamId = serverData.getUUID(NBT_KEY_TEAM_ID)
 
-            val clientManager = FTBTeamsAPI.api().clientManager
-            val team = clientManager.getTeamByID(teamId).orElse(null)
+            // 刚进服时队伍数据可能还没同步过来。
+            val team = FTBTeamsAPI.api().takeIf { it.isClientManagerLoaded }?.clientManager?.getTeamByID(teamId)?.orElse(null)
 
             val textComponent = if (team != null) {
                 Component.translatable("jade.contactquests.team_owner", team.name)

@@ -67,10 +67,10 @@ class SyncTeamExtensionMessage(
 
     fun handle(context: IPayloadContext) {
         context.enqueueWork {
-            val file = ClientQuestFile.INSTANCE
+            val file = ClientQuestFile.INSTANCE ?: return@enqueueWork
+            val teamData = file.selfTeamData ?: return@enqueueWork
 
-            if (file.selfTeamData.teamId == teamId) {
-                val teamData = file.selfTeamData
+            if (teamData.teamId == teamId) {
 
                 if (teamData is ITeamDataExtension) {
                     val ext = teamData as ITeamDataExtension

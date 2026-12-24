@@ -276,24 +276,25 @@ object ContactKubeJSPlugin {
 
     /** `ContactEvents.registerReplacers` 事件上下文，供脚本注册明信片、红包与 NPC 回信的自定义占位符替换器。 */
     class RegisterReplacersEvent : KubeEvent {
-        fun registerPostcardTask(key: String, callback: BiFunction<Player, TeamData, String>) {
-            PostcardTask.PostcardPlaceholderSupport.register(key) { p, t -> callback.apply(p, t) }
+        // 脚本回调可能什么都不返回，所以结果一律按可空处理。
+        fun registerPostcardTask(key: String, callback: BiFunction<Player, TeamData, String?>) {
+            PostcardTask.PostcardPlaceholderSupport.register(key) { p, t -> callback.apply(p, t).orEmpty() }
         }
 
-        fun registerRedPacketReward(callback: BiFunction<String, ServerPlayer, String>) {
-            RedPacketReward.registerReplacer { text, player -> callback.apply(text, player) }
+        fun registerRedPacketReward(callback: BiFunction<String, ServerPlayer, String?>) {
+            RedPacketReward.registerReplacer { text, player -> callback.apply(text, player) ?: text }
         }
 
-        fun registerPostcardReward(callback: BiFunction<String, ServerPlayer, String>) {
-            PostcardReward.registerReplacer { text, player -> callback.apply(text, player) }
+        fun registerPostcardReward(callback: BiFunction<String, ServerPlayer, String?>) {
+            PostcardReward.registerReplacer { text, player -> callback.apply(text, player) ?: text }
         }
 
         fun registerNpcReply(callback: BiFunction<String, CollectionSavedData.ReplacerContext, String?>) {
             CollectionSavedData.registerReplacer { text, ctx -> callback.apply(text, ctx) }
         }
 
-        fun registerRedPacketTask(key: String, callback: BiFunction<Player, TeamData, String>) {
-            RedPacketTask.RedPacketPlaceholderSupport.register(key) { p, t -> callback.apply(p, t) }
+        fun registerRedPacketTask(key: String, callback: BiFunction<Player, TeamData, String?>) {
+            RedPacketTask.RedPacketPlaceholderSupport.register(key) { p, t -> callback.apply(p, t).orEmpty() }
         }
     }
 }

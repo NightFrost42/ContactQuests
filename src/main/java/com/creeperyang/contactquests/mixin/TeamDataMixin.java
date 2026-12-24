@@ -200,7 +200,7 @@ public class TeamDataMixin implements ITeamDataExtension {
     @Unique
     public void contactQuests$setPostcardText(long taskId, String text) {
         if (!Objects.equals(contactQuests$postcardCache.get(taskId), text)) {
-            contactQuests$postcardCache.put(taskId, text);
+            contactQuests$postcardCache.put(taskId, Objects.requireNonNullElse(text, ""));
             contactQuests$operationSync();
         }
     }
@@ -228,7 +228,7 @@ public class TeamDataMixin implements ITeamDataExtension {
     @Unique
     public void contactQuests$setRedPacketBlessing(long taskId, String text) {
         if (!Objects.equals(contactQuests$redPacketCache.get(taskId), text)) {
-            contactQuests$redPacketCache.put(taskId, text);
+            contactQuests$redPacketCache.put(taskId, Objects.requireNonNullElse(text, ""));
             contactQuests$operationSync();
         }
     }
@@ -244,6 +244,15 @@ public class TeamDataMixin implements ITeamDataExtension {
     public void contactQuests$setAllRedPacketBlessings(Map<Long, String> texts) {
         contactQuests$redPacketCache.clear();
         contactQuests$redPacketCache.putAll(texts);
+    }
+
+    @Override
+    @Unique
+    public void contactQuests$updateTexts(Map<Long, String> postcards, Map<Long, String> redPackets) {
+        if (contactQuests$postcardCache.equals(postcards) && contactQuests$redPacketCache.equals(redPackets)) return;
+        contactQuests$setAllPostcardTexts(postcards);
+        contactQuests$setAllRedPacketBlessings(redPackets);
+        contactQuests$operationSync();
     }
 
     @Unique

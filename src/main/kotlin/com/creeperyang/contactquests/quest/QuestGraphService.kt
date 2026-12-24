@@ -1,11 +1,6 @@
 package com.creeperyang.contactquests.quest
 
-import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin
 import com.creeperyang.contactquests.compat.kubejs.QuestOverrideSavedData
-import com.creeperyang.contactquests.data.DataManager
-import com.creeperyang.contactquests.mixin.QuestFileAccessor
-import dev.ftb.mods.ftblibrary.util.NetworkHelper
-import dev.ftb.mods.ftbquests.net.SyncQuestsMessage
 import dev.ftb.mods.ftbquests.quest.*
 import dev.ftb.mods.ftbquests.quest.reward.Reward
 import dev.ftb.mods.ftbquests.quest.reward.RewardType
@@ -14,7 +9,6 @@ import dev.ftb.mods.ftbquests.quest.task.TaskType
 import dev.ftb.mods.ftbquests.quest.translation.TranslationKey
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerLevel
-import net.neoforged.fml.ModList
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
@@ -46,19 +40,7 @@ object QuestGraphService {
             ?: error("Invalid FTB Quests ID: $value; use the returned codeString")
     }
 
-    private fun persist(file: ServerQuestFile) {
-        (file as QuestFileAccessor).`contactQuests$refreshIdMap`()
-        file.clearCachedData()
-        file.clearCachedProgress()
-        file.markDirty()
-        file.saveNow()
-        DataManager.ensureTargetsFresh()
-        NetworkHelper.sendToAll(file.server, SyncQuestsMessage(file))
-        file.server.playerList.players.forEach {
-            file.translationManager.sendTranslationsToPlayer(it)
-            if (ModList.get().isLoaded("kubejs")) ContactKubeJSPlugin.syncAllOverridesToPlayer(it)
-        }
-    }
+    private fun persist(file: ServerQuestFile) = QuestGraphSync.graphChanged(file)
 
     @JvmOverloads
     fun createChapter(

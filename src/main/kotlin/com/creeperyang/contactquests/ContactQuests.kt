@@ -19,6 +19,7 @@ import com.creeperyang.contactquests.quest.task.RedPacketTask
 import com.creeperyang.contactquests.quest.task.TaskRegistry
 import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import java.util.Locale
 import net.minecraft.client.Minecraft
@@ -209,17 +210,20 @@ object ContactQuests {
         RewardDistributionManager.onServerTick(overworld)
         TaskDeliverySavedData[overworld].sync(overworld)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(overworld).applyLimit()
+        QuestGraphSync.flush()
     }
 
     /** 停服前把尚未入队的奖励写进投递存档；此事件早于世界保存。 */
     @SubscribeEvent
     fun onServerStopping(event: ServerStoppingEvent) {
         RewardDistributionManager.flush(event.server.overworld())
+        QuestGraphSync.saveNow()
     }
 
     @SubscribeEvent
     fun onServerStopped(event: ServerStoppedEvent) {
         RewardDistributionManager.clear()
+        QuestGraphSync.clear()
         com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }
 

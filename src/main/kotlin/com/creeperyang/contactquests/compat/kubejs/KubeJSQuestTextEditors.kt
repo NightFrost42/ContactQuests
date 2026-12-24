@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.getQuest
 import com.creeperyang.contactquests.compat.kubejs.KubeJSObjectEditors.resolveId
 import com.creeperyang.contactquests.compat.kubejs.KubeJSQuestSync.LOGGER
 import com.creeperyang.contactquests.network.SyncQuestTextMessage
+import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.translation.TranslationKey
@@ -66,7 +67,7 @@ internal object KubeJSQuestTextEditors {
         }
 
         ServerQuestFile.INSTANCE.markDirty()
-        ServerQuestFile.INSTANCE.saveNow()
+        QuestGraphSync.schedule(ServerQuestFile.INSTANCE, saveToDisk = true, sync = false)
         quest.clearCachedData()
 
         LOGGER.info("ContactQuests: 已静默保存任务 $longId 的全局文本修改")
