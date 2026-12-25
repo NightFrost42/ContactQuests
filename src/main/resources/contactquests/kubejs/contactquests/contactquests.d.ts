@@ -23,8 +23,8 @@ declare namespace ContactQuestsTypes {
   type Key = string
 
   /**
-   * 物品：物品 ID、`'16x minecraft:apple'`，或 `Item.of(...)`。
-   * An item ID, `'16x minecraft:apple'`, or `Item.of(...)`.
+   * 物品：物品 ID、`'16x minecraft:apple'`、和 `/give` 命令一样的写法，或 `Item.of(...)`。
+   * An item ID, `'16x minecraft:apple'`, an item as in the `/give` command, or `Item.of(...)`.
    */
   type ItemValue = string | object
 

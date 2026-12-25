@@ -198,7 +198,7 @@ object QuestObjectSettings {
             // 物品自带的数量，例如 `4x minecraft:apple` 或 Item.of('minecraft:apple', 4)；另外写了 count 时以 count 为准。
             val (amount, id) = (item as? StringTag)?.let { counted.matchEntire(it.asString.trim()) }?.destructured ?.let { (n, name) -> n.toInt() to name }
                 ?: (0 to ((item as? StringTag)?.asString ?: (item as CompoundTag).getString("id")))
-            val parsed = QuestObjectBase.itemOrMissingFromNBT(if (amount > 0) StringTag.valueOf(id) else item, level.registryAccess())
+            val parsed = QuestObjectBase.itemOrMissingFromNBT(QuestValues.given(if (amount > 0) StringTag.valueOf(id) else item, level), level.registryAccess())
             require(BuiltInRegistries.ITEM.getKey(parsed.item).toString() != "ftbquests:missing_item") {
                 if (ResourceLocation.tryParse(id)?.let(BuiltInRegistries.ITEM::containsKey) == true) "Invalid data for item '$id'"
                 else "Unknown item '$id'" + QuestKeys.suggest(id, BuiltInRegistries.ITEM.keySet().map { it.toString() })

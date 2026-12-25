@@ -218,6 +218,45 @@ def stage_examples(folder):
     (folder / "contactquests_examples.js").write_text("".join(parts), encoding="utf-8")
 
 
+def documented_script(block, minecraft):
+    # Short excerpts are completed the way the text around them describes.
+    versions = re.split(r"^// (1\.\d+\.\d+)\n", block, flags=re.M)
+    if len(versions) > 1:
+        excerpt = "rewards: [{ type: 'parcel', npc: 'Docs', item: " + dict(zip(versions[1::2], versions[2::2]))[minecraft] + "}]"
+    else:
+        excerpt = "\n".join(line for line in block.splitlines() if not line.startswith("///")).strip()
+    if "ContactEvents." in excerpt or "ServerEvents." in excerpt:
+        # Do not wait for the rare tick on which the script does something.
+        return re.sub(r"% \d{4,} != 0", "% 1 != 0", excerpt)
+    if excerpt.startswith("{ key:"):
+        return None  # An entry of a bundled example, which check-docs.py compares.
+    if excerpt.startswith("{"):
+        excerpt = f"rewards: [{excerpt}]"
+    if re.match(r"(tasks|rewards): \[", excerpt):
+        excerpt = "b.quest('guild', 'docs/excerpt', {" + excerpt + "})"
+    if excerpt.startswith("b."):
+        return "ContactEvents.quests(b => {\nb.chapter('guild', { title: 'Docs' })\n" + excerpt + "\n})"
+    return "ContactEvents.mailReceived(event => {\nconst player = event.player\n" + excerpt + "\n})" if excerpt else None
+
+
+def stage_documents(game_dir):
+    # The wiki pages live on the main branch only; CQ_WIKI lets the other branch run what they offer to copy.
+    minecraft = re.search(r"^minecraft_version=(\S+)", (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M).group(1)
+    parts = ["const Documents = Java.loadClass('com.creeperyang.contactquests.test.ContactQuestsExampleScripts')\n"]
+    imports = game_dir / "config/contactquests/quests"
+    imports.mkdir(parents=True, exist_ok=True)
+    for page in sorted(Path(os.environ.get("CQ_WIKI") or ROOT / "docs/wiki").glob("*.md")):
+        blocks = re.findall(r"^```(js|json)\n(.*?)^```", page.read_text(encoding="utf-8"), re.S | re.M)
+        for number, (language, block) in enumerate(blocks, 1):
+            name = f"docs_{page.stem}_{number:02}"
+            script = documented_script(block, minecraft) if language == "js" else None
+            if script:
+                parts.append(f"Documents.add({json.dumps(name)}, (ContactEvents, ServerEvents) => {{\n{script}\n}})\n")
+            elif language == "json" and '"chapters"' in block:
+                (imports / f"{name}.json").write_text(block, encoding="utf-8")
+    (game_dir / "kubejs/server_scripts/contactquests_documents.js").write_text("".join(parts), encoding="utf-8")
+
+
 def stage(game_dir, kubejs=True):
     # No recursive deletion. Refuse to reuse paths so old evidence cannot turn a run green.
     game_dir.mkdir(parents=True, exist_ok=False)
@@ -228,6 +267,7 @@ def stage(game_dir, kubejs=True):
         for side in ("server_scripts", "client_scripts"):
             shutil.copytree(ROOT / "tests/kubejs/1.21.1" / side, game_dir / "kubejs" / side)
         stage_examples(game_dir / "kubejs/server_scripts")
+        stage_documents(game_dir)
     (game_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
 
 

@@ -238,7 +238,7 @@ object QuestGraphSettings {
             else -> error("icon must be an item ID, ItemStack or item NBT")
         }
         if (tag is CompoundTag && tag.isEmpty) return tag
-        val parsed = QuestObjectBase.singleItemOrMissingFromNBT(tag, level.registryAccess())
+        val parsed = QuestObjectBase.singleItemOrMissingFromNBT(QuestValues.given(tag, level), level.registryAccess())
         require(!parsed.isEmpty && net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(parsed.item).toString() != "ftbquests:missing_item") {
             "Unknown or invalid icon item"
         }

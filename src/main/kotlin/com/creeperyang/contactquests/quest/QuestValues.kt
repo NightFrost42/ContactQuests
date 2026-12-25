@@ -8,6 +8,8 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
 import com.mojang.brigadier.StringReader
+import com.mojang.brigadier.exceptions.CommandSyntaxException
+import net.minecraft.commands.arguments.item.ItemParser
 import net.minecraft.nbt.ByteTag
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.DoubleTag
@@ -20,6 +22,8 @@ import net.minecraft.nbt.NumericTag
 import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
 import net.minecraft.nbt.TagParser
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.item.ItemStack
 
 /** 存盘数据、定义里的普通值和 JSON 之间的转换。JSON 分不清的数据类型写成 `snbt:` 开头的字符串，读回时一点不差。 */
 internal object QuestValues {
@@ -74,6 +78,16 @@ internal object QuestValues {
 
     /** 整数不带小数点。 */
     fun number(value: Double): Number = if (value == value.toInt().toDouble()) value.toInt() else value
+
+    /** 和 `/give` 命令一样写成一句话的物品，带附加数据时换成完整的物品数据，其余原样返回。 */
+    fun given(value: Tag, level: ServerLevel): Tag {
+        val text = (value as? StringTag)?.asString ?: return value
+        if ('[' !in text && '{' !in text) return value
+        val reader = StringReader(text)
+        val item = try { ItemParser(level.registryAccess()).parse(reader) } catch (e: CommandSyntaxException) { error("Cannot read the item '$text': ${e.message}") }
+        require(!reader.canRead()) { "Cannot read the item '$text': unexpected '${reader.remaining}'" }
+        return ItemStack(item.item, 1, item.components).save(level.registryAccess())
+    }
 
     /** 只有物品 ID 的写成 ID，带附加数据的完整保留。 */
     fun item(value: Tag): Any {
