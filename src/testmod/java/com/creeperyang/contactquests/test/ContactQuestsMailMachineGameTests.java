@@ -310,20 +310,124 @@ public final class ContactQuestsMailMachineGameTests {
         machine = (MailCollectorBlockEntity) level.getBlockEntity(pos);
         helper.assertTrue(party.getId().equals(machine.getTeam()), "A bound block lost its team when a machine placed it");
 
-        // 队伍解散后改归放置者现在的队伍；没有放置者可查时停止工作，由队员重新认领。
+        // 队伍解散后改归放置者现在的队伍。
         machine.bind(party.getId(), member.getUUID());
         party.leave(member.getUUID());
         party.leave(owner.getUUID());
         helper.assertTrue(machine.findTeam() != null && team(member).equals(machine.getTeam()), "The machine did not follow its placer after the team was disbanded");
-        machine.bind(party.getId(), null);
-        helper.assertTrue(machine.run(level).getState() == MachineState.NO_TEAM, "A disbanded team kept working");
-        machine.use(owner);
-        helper.assertTrue(team(owner).equals(machine.getTeam()), "The machine could not be claimed again");
+        helper.succeed();
+    }
 
-        // 个人队伍的主人加入别的队伍后，原来的绑定不再有效。
-        UUID solo = team(owner);
-        party(owner);
-        helper.assertTrue(solo.equals(machine.getTeam()) && machine.run(level).getState() == MachineState.NO_TEAM, "An inactive personal team kept working");
+    /** 物品上的绑定只在绑定的人还是队员时算数，和谁来放无关。 */
+    @GameTest(template = "contactquestsgametests.empty", batch = "mail_machines", timeoutTicks = 200)
+    public static void staleItemBindingsAreIgnored(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        Person owner = new Person(level), member = new Person(level), stranger = new Person(level);
+        ServerPlayer hand = player(level);
+        PartyTeam party = party(owner);
+        UUID team = party.getId();
+        ContactQuestsBoundaryTests.join(party, owner, member);
+        BlockPos upper = mailbox(helper, 1), pos = upper.below().east(), floor = pos.below();
+        bind(owner, upper);
+        PlatformHelper.addMailboxContents(team, mail(ItemRegistry.PARCEL.get(), new ItemStack(Items.DIAMOND, 5)));
+        level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+        Item item = ModMachines.INSTANCE.getCOLLECTOR_ITEM().get();
+        member.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+        click(member, level, floor, true);
+        ItemStack bound = member.getMainHandItem().copy();
+
+        // 队员还在队里：外人和假玩家放下都算这支队伍的。
+        for (ServerPlayer placer : List.of(stranger, hand)) {
+            helper.assertTrue(team.equals(placed(placer, level, floor, bound).getTeam()), "A member's binding did not count for " + placer);
+            level.removeBlock(pos, false);
+        }
+        // 没有记下绑定者的标签不算绑定。
+        ItemStack unsigned = bound.copy();
+        CustomData.update(DataComponents.CUSTOM_DATA, unsigned, data -> data.getCompound("ContactQuestsTeam").remove("by"));
+        helper.assertTrue(placed(hand, level, floor, unsigned).getTeam() == null, "A binding without its author was accepted");
+        level.removeBlock(pos, false);
+
+        // 绑定的人离队后，这个方块不能再碰原队伍的邮件：真人放下归自己的队，假玩家放下保持未绑定。
+        party.leave(member.getUUID());
+        for (Person placer : List.of(member, stranger)) {
+            placer.heard.clear();
+            var machine = placed(placer, level, floor, bound);
+            helper.assertTrue(team(placer).equals(machine.getTeam()) && machine.run(level).getState() == MachineState.OTHER_MAILBOX
+                    && machine.getInventory().isEmpty() && letters(team).size() == 1, "An old binding still reached the mail of the team its author left");
+            helper.assertTrue(placer.heard.toString().contains("contactquests.machine.bound"), "The placer was not told whose machine it is now");
+            level.removeBlock(pos, false);
+        }
+        var loose = placed(hand, level, floor, bound);
+        helper.assertTrue(loose.getTeam() == null && loose.run(level).getState() == MachineState.UNBOUND && letters(team).size() == 1,
+                "A machine placed an old binding and it still counted");
+        level.removeBlock(pos, false);
+        // 换成还在队里的人绑定的，照常取件。
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+        click(owner, level, floor, true);
+        ItemStack fresh = owner.getMainHandItem().copy();
+        var working = placed(stranger, level, floor, fresh);
+        helper.assertTrue(working.run(level).getState() == MachineState.READY && count(working.getInventory(), Items.DIAMOND) == 5 && letters(team).isEmpty(),
+                "A current member's binding did not work");
+        // 队伍解散后跟着绑定的人走，不归放下它的外人；还没放下的方块也一样。
+        party.leave(owner.getUUID());
+        helper.assertTrue(working.findTeam() != null && team(owner).equals(working.getTeam()), "The machine followed whoever placed it instead of its author");
+        working.getInventory().clearContent();
+        level.removeBlock(pos, false);
+        helper.assertTrue(team(owner).equals(placed(hand, level, floor, fresh).getTeam()), "The binding did not follow its author after the team was disbanded");
+        level.removeBlock(pos, false);
+        ContactQuestsExtendedGameTests.cleanupMailbox(team);
+        helper.succeed();
+    }
+
+    private static MailCollectorBlockEntity placed(ServerPlayer player, ServerLevel level, BlockPos floor, ItemStack stack) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack.copyWithCount(1));
+        click(player, level, floor, false);
+        return (MailCollectorBlockEntity) level.getBlockEntity(floor.above());
+    }
+
+    /** 个人队伍的主人加入别的队以后，设备和个人邮箱一样仍然是他的，路人不能连货一起认领走。 */
+    @GameTest(template = "contactquestsgametests.empty", batch = "mail_machines", timeoutTicks = 200)
+    public static void strangersCannotClaimAbandonedMachines(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        Person placer = new Person(level), leader = new Person(level), passer = new Person(level);
+        UUID solo = team(placer);
+        BlockPos upper = mailbox(helper, 1), pos = upper.below().east(), floor = pos.below();
+        bind(placer, upper);
+        level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+        Item item = ModMachines.INSTANCE.getCOLLECTOR_ITEM().get();
+        for (Person claimer : List.of(leader, placer)) {
+            var machine = placed(placer, level, floor, new ItemStack(item));
+            helper.assertTrue(solo.equals(machine.getTeam()), "The machine did not belong to the personal team");
+            machine.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 9));
+            PartyTeam party = party(leader);
+            ContactQuestsBoundaryTests.join(party, leader, placer);
+            PlatformHelper.addMailboxContents(solo, mail(ItemRegistry.PARCEL.get(), new ItemStack(Items.EMERALD, 3)));
+
+            // 停止工作，邮箱和里面的信也还是原主人的。
+            helper.assertTrue(machine.run(level).getState() == MachineState.NO_TEAM && solo.equals(machine.getTeam())
+                    && solo.equals(PlatformHelper.getMailboxOwner(level.dimension(), upper)) && letters(solo).size() == 1, "An inactive personal team kept working");
+            var before = machine.saveWithFullMetadata(level.registryAccess());
+            passer.heard.clear();
+            level.getBlockState(pos).useWithoutItem(level, passer, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+            helper.assertTrue(before.equals(machine.saveWithFullMetadata(level.registryAccess())) && passer.containerMenu == passer.inventoryMenu
+                    && passer.heard.size() == 1 && passer.heard.getFirst().toString().contains("not_yours"), "A passer-by claimed the machine: " + passer.heard);
+            // 存盘重读后规则不变。
+            var restored = (MailCollectorBlockEntity) BlockEntity.loadStatic(pos, machine.getBlockState(), before, level.registryAccess());
+            restored.setLevel(level);
+            restored.use(passer);
+            helper.assertTrue(solo.equals(restored.getTeam()), "A passer-by claimed the machine after a restart");
+
+            machine.use(claimer);
+            helper.assertTrue(party.getId().equals(machine.getTeam()) && count(machine.getInventory(), Items.DIAMOND) == 9,
+                    (claimer == placer ? "The placer" : "A teammate of the placer") + " could not bind the machine again");
+            machine.getInventory().clearContent();
+            level.removeBlock(pos, false);
+            party.leave(placer.getUUID());
+            party.leave(leader.getUUID());
+            ContactQuestsExtendedGameTests.cleanupMailbox(party.getId());
+            PlatformHelper.getMailboxContents(solo).clearContent();
+        }
+        ContactQuestsExtendedGameTests.cleanupMailbox(solo);
         helper.succeed();
     }
 }

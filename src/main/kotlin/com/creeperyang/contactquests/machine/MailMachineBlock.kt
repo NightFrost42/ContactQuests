@@ -52,7 +52,7 @@ abstract class MailMachineBlock(properties: Properties) : BaseEntityBlock(proper
 
     override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
         super.setPlacedBy(level, pos, state, placer, stack)
-        if (!level.isClientSide) (level.getBlockEntity(pos) as? MailMachineBlockEntity)?.placed(MachineTeams.realPlayer(placer), MachineTeams.read(stack)?.team)
+        if (!level.isClientSide) (level.getBlockEntity(pos) as? MailMachineBlockEntity)?.placed(MachineTeams.realPlayer(placer), MachineTeams.read(stack))
     }
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {

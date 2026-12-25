@@ -17,9 +17,10 @@ Look up the recipes in JEI.
 A machine works for the team it is bound to:
 
 - Place it, and it belongs to your team.
-- To let someone else or a machine place it, hold it and **sneak while right-clicking** first.
+- To let someone else or a machine place it, hold it and **sneak while right-clicking** first. This stops counting once you leave that team.
 - Breaking it removes the binding and drops what is inside.
 - Only team members can open and use it.
+- A machine you placed while playing alone stops when you join a team. Right-click it, or let a teammate do it, and it belongs to the new team.
 
 ## Receiving
 
@@ -105,6 +106,6 @@ Right-click it. The top of the screen says what it is waiting for. With Jade, lo
 | More wrapping needed | Add envelopes or wrapping paper |
 | Does not need this right now | The task is done or locked, or enough is already on the way. Take the goods out |
 | Skipped tasks where you can only take one side | Mail one parcel by hand to choose a side. After that it works by itself |
-| The team it was bound to is gone | Right-click to bind it to your current team |
+| Its binding is no longer valid | The player who bound it or a teammate right-clicks it to bind it to their current team |
 
 Servers can turn both machines off, or let the dispatcher work without wrapping. See [Configuration](./Configuration).

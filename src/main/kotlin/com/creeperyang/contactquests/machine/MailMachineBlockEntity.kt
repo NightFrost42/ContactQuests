@@ -38,6 +38,7 @@ abstract class MailMachineBlockEntity(type: BlockEntityType<*>, pos: BlockPos, s
     /** 为 null 时还没有绑定。 */
     var team: UUID? = null
         private set
+    /** 放下它的玩家；方块预先绑定过时，是绑定它的队员。 */
     protected var placer: UUID? = null
         private set
 
@@ -77,10 +78,20 @@ abstract class MailMachineBlockEntity(type: BlockEntityType<*>, pos: BlockPos, s
         setChanged()
     }
 
-    /** 预先绑定过的按物品上的队伍；否则归放置者的队伍。[player] 为 null 时不是真人放的。 */
-    fun placed(player: ServerPlayer?, bound: UUID?) = bind(bound ?: player?.let(MachineTeams::of)?.id, player?.uuid)
+    /** 预先绑定过并且还算数的按物品上的队伍，谁来放都一样；否则归放置者的队伍。[player] 为 null 时不是真人放的。 */
+    internal fun placed(player: ServerPlayer?, binding: MachineTeams.Binding?) {
+        val bound = binding?.let(MachineTeams::find)
+        if (bound != null) return bind(bound.id, binding.by)
+        val own = player?.let(MachineTeams::of)
+        bind(own?.id, player?.uuid)
+        // 物品上写着别的队伍，说明一下现在归谁。
+        if (binding != null && own != null) player.say(Component.translatable("contactquests.machine.bound", own.name).withStyle(ChatFormatting.GREEN))
+    }
 
-    /** 右键。没有绑定，或绑定的队伍已经不在时，归点它的人所在的队伍。 */
+    /** 从来没有绑定过的谁都能认领。绑定失效后只有原来绑定的人和现在的队友可以，和个人邮箱一样不会被路人拿走。 */
+    private fun isClaimable(own: Team) = placer?.let { MachineTeams.of(it)?.id == own.id } ?: (team == null)
+
+    /** 右键打开；没有绑定或绑定已经失效时，绑定到点它的人所在的队伍。 */
     fun use(player: ServerPlayer) {
         val current = findTeam()
         val own = MachineTeams.of(player)
@@ -89,6 +100,7 @@ abstract class MailMachineBlockEntity(type: BlockEntityType<*>, pos: BlockPos, s
                 player.say(Component.translatable("contactquests.machine.other_team", current.name).withStyle(ChatFormatting.RED))
             current != null -> open(player, current)
             own == null -> player.say(Component.translatable("message.contactquests.binding.no_team").withStyle(ChatFormatting.RED))
+            !isClaimable(own) -> player.say(Component.translatable("contactquests.machine.not_yours").withStyle(ChatFormatting.RED))
             else -> {
                 bind(own.id, player.uuid)
                 player.say(Component.translatable("contactquests.machine.bound", own.name).withStyle(ChatFormatting.GREEN))

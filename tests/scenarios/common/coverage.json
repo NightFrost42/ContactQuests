@@ -6501,7 +6501,27 @@
       "scope": "server",
       "required": true,
       "implementation": "implemented",
-      "description": "潜行右键预先绑定，放下归放置者，假玩家放置不绑定，外人不能用，拆除即解绑并掉落物品，队伍解散后可重新认领",
+      "description": "潜行右键预先绑定，放下归放置者，假玩家放置不绑定，外人不能用，拆除即解绑并掉落物品，队伍解散后跟随放置者",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.staleItemBindingsAreIgnored",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "物品上的绑定只在绑定的人仍是队员时算数：队员绑好后外人和假玩家放下都算那支队伍的；绑定的人离队后，真人放下归自己的队，假玩家放下保持未绑定，都不碰原队伍的邮件；没有记下绑定者的标签不算；队伍解散后跟着绑定的人走",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.strangersCannotClaimAbandonedMachines",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "个人队伍的主人加入别的队后，设备停止工作，路人右键只看到说明，绑定、货物和邮箱都不变，存盘重读后也一样；原来绑定的人或他的新队友可以重新绑定，货物保留",
       "phases": [
         "server"
       ]

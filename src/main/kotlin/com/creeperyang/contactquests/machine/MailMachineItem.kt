@@ -38,7 +38,7 @@ class MailMachineItem(block: Block, properties: Properties) : BlockItem(block, p
             player.displayClientMessage(Component.translatable("message.contactquests.binding.no_team").withStyle(ChatFormatting.RED), true)
             return InteractionResult.FAIL
         }
-        MachineTeams.write(stack, team)
+        MachineTeams.write(stack, team, player)
         player.displayClientMessage(Component.translatable("contactquests.machine.bound", team.name).withStyle(ChatFormatting.GREEN), true)
         return InteractionResult.SUCCESS
     }

@@ -38,7 +38,7 @@
 
 | 范围 | 用例 |
 | --- | --- |
-| 绑定与取件台 | `bindingFollowsTheRules`、`collectorOpensOnlyGoodsMail`、`collectorIgnoresOtherTeams`、`collectorKeepsEveryItemWhenFull`、`hopperEmptiesCollector` |
+| 绑定与取件台 | `bindingFollowsTheRules`、`staleItemBindingsAreIgnored`、`strangersCannotClaimAbandonedMachines`、`collectorOpensOnlyGoodsMail`、`collectorIgnoresOtherTeams`、`collectorKeepsEveryItemWhenFull`、`hopperEmptiesCollector` |
 | 寄件台 | `packagesAreSplitIntoParcels`、`looseGoodsAreSentAtTheRightMoment`、`dispatcherExplainsWhyItWaits`、`sealedMailNeedsNoWrapping`、`travellingGoodsAreCounted`、`hopperFeedsDispatcher` |
 | 派件升级 | `strategiesChooseInTheirOrder`、`chosenTaskGetsTheProgress`、`openChoicesAreLeftToPlayers`、`unsuitableTasksAreSkipped`、`onlyWholeTasksAreMailedWhenAsked`、`removingTheUpgradeKeepsTheGoods`、`unaddressedPackagesAreSorted`、`crowdedDispatcherSendsWhatItHas`、`aThousandTasksStayFast` |
 | 真实客户端 | `client.machines.*`、`server.machines.ui_roundtrip`，单机和独立服务器各跑一次；界面截图在 `client.gallery.*` |
