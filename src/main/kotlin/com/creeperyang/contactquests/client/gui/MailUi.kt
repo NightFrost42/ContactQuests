@@ -128,6 +128,46 @@ object MailUi {
         icon.draw(g, x + 2, y + 2, 16, 16)
     }
 
+    /** 物品框右下角的数量，太大的数字缩写成几个字。 */
+    fun amount(g: GuiGraphics, amount: Long, x: Int, y: Int) {
+        val shown = when {
+            amount < 1000 -> amount.toString()
+            amount < 1_000_000 -> "${amount / 1000}K"
+            else -> "${(amount / 1_000_000).coerceAtMost(9999)}M"
+        }
+        val scale = minOf(1f, 18f / font.width(shown))
+        val pose = g.pose()
+        pose.pushPose()
+        pose.translate(x + 20 - font.width(shown) * scale, y + 20 - 8 * scale, 200f)
+        pose.scale(scale, scale, 1f)
+        text(g, shown, 0, 0, 0xFFFFFFFF.toInt())
+        pose.popPose()
+    }
+
+    /** 列表里的一行：深浅相间的底色，左边一条表示状态的颜色。 */
+    fun row(g: GuiGraphics, theme: Theme, x: Int, y: Int, w: Int, h: Int, odd: Boolean, hovered: Boolean, color: Int) {
+        g.fill(x, y, x + w, y + h, when {
+            isDark(theme) -> if (hovered) 0x30FFFFFF else if (odd) 0x55303F50 else 0x55232C39
+            else -> if (hovered) 0x38705030 else if (odd) 0x14705030 else 0x20705030
+        })
+        g.fill(x, y, x + 2, y + h, color)
+    }
+
+    /** 印着名字第一个字的邮票。同一个名字的颜色总是一样，方便在列表里认人。 */
+    fun monogram(g: GuiGraphics, name: String, x: Int, y: Int) {
+        val pose = g.pose()
+        pose.pushPose()
+        pose.translate(x.toFloat(), y.toFloat(), 0f)
+        perforated(g, 0, 0xFFFBF6E6.toInt())
+        g.fill(2, 2, STAMP - 2, STAMP - 2, SEALS[Math.floorMod(name.hashCode(), SEALS.size)])
+        val letter = name.trim().let { if (it.isEmpty()) "?" else String(Character.toChars(it.codePointAt(0))).uppercase() }
+        text(g, letter, (STAMP - font.width(letter) + 1) / 2, 6, 0xFFFFFFFF.toInt())
+        pose.popPose()
+    }
+
+    private val SEALS = intArrayOf(0xFF9C3B34.toInt(), 0xFF3D5C94.toInt(), 0xFF3F7A54.toInt(), 0xFF8A6A2C.toInt(),
+        0xFF6B4A8C.toInt(), 0xFF2F7480.toInt(), 0xFF94506E.toInt(), 0xFF5D6470.toInt())
+
     /** 任务书按钮左上角的邮寄角标。右上角是完成标记，右下角是数量，都不遮挡。 */
     fun badge(g: GuiGraphics, icon: Icon, x: Int, y: Int, h: Int) {
         val size = if (h >= 32) 16 else 10

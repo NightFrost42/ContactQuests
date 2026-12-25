@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.client.gui
 
 import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.client.util.TooltipUtils
+import com.creeperyang.contactquests.data.ContactBook
 import com.creeperyang.contactquests.data.MailKind
 import com.creeperyang.contactquests.data.MailRecord
 import com.creeperyang.contactquests.data.MailState
@@ -12,6 +13,7 @@ import dev.ftb.mods.ftblibrary.icon.ItemIcon
 import dev.ftb.mods.ftblibrary.ui.BaseScreen
 import dev.ftb.mods.ftblibrary.ui.Button
 import dev.ftb.mods.ftblibrary.ui.Panel
+import dev.ftb.mods.ftblibrary.ui.TextBox
 import dev.ftb.mods.ftblibrary.ui.Theme
 import dev.ftb.mods.ftblibrary.ui.WidgetType
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton
@@ -40,20 +42,39 @@ class MailLogButton(panel: Panel) : TabButton(panel, label("title"), ItemIcon.ge
     }
 }
 
+/** 正在投递、历史记录和通讯录。 */
 class MailLogScreen : BaseScreen() {
-    private var recent = false
+    private enum class View(val key: String, val title: String, val tone: MailUi.Tone) {
+        ACTIVE("active", "title", MailUi.Tone.INFO), RECENT("recent", "title", MailUi.Tone.GOOD), CONTACTS("contacts", "contacts", MailUi.Tone.WARN)
+    }
+
+    private var view = last
     private var page = 0
     private var refresh = 0L
+    private val book = ContactBookView()
     lateinit var recentButton: Button
     lateinit var activeButton: Button
+    lateinit var contactsButton: Button
     lateinit var nextButton: Button
     lateinit var binderButton: Button
 
-    private fun request(history: Boolean, number: Int) {
-        recent = history
+    private val recent get() = view == View.RECENT
+
+    private fun request() {
+        refresh = ClientMailStatus.clock + if (view == View.CONTACTS) 40 else 20
+        PacketDistributor.sendToServer(RequestMailPage(recent, if (view == View.CONTACTS) RequestMailPage.CONTACTS else page))
+    }
+
+    private fun turn(number: Int) {
         page = number
-        refresh = ClientMailStatus.clock + 20
-        PacketDistributor.sendToServer(RequestMailPage(history, number))
+        if (view != View.CONTACTS) request()
+    }
+
+    private fun show(target: View) {
+        view = target
+        last = target
+        page = 0
+        refreshWidgets()
     }
 
     private fun button(key: String, x: Int, y: Int, w: Int, enabled: () -> Boolean = { true }, action: () -> Unit): Button {
@@ -65,37 +86,78 @@ class MailLogScreen : BaseScreen() {
 
     override fun addWidgets() {
         setSize(WIDTH, 220)
-        activeButton = tab("active", 10, false)
-        recentButton = tab("recent", 158, true)
-        button("previous", 10, 195, 45, ::hasPrevious) { request(recent, page - 1) }
-        nextButton = button("next_page", 102, 195, 45, ::hasNext) { request(recent, page + 1) }
-        binderButton = button("binder", 152, 195, 92, {
+        activeButton = tab(View.ACTIVE)
+        recentButton = tab(View.RECENT)
+        contactsButton = tab(View.CONTACTS)
+        button("previous", 10, 195, 45, ::hasPrevious) { turn(page - 1) }
+        nextButton = button("next_page", 102, 195, 45, ::hasNext) { turn(page + 1) }
+        if (view == View.CONTACTS) add(SearchBox())
+        else binderButton = button("binder", 152, 195, 92, {
             current()?.records?.any { it.state == MailState.UNBOUND } == true
         }) { PacketDistributor.sendToServer(RequestBinderMessage) }
         button("back", 249, 195, 51) { onBack() }
-        request(recent, page)
+        request()
+    }
+
+    private inner class SearchBox : TextBox(this) {
+        init {
+            ghostText = Component.translatable("contactquests.contacts.search").string
+            setPosAndSize(152, 195, 92, 18)
+            setText(book.query, false)
+        }
+
+        /** 深色主题的输入框没有边线，补上才看得出这里可以输入。 */
+        override fun drawTextBox(g: GuiGraphics, theme: Theme, x: Int, y: Int, w: Int, h: Int) {
+            super.drawTextBox(g, theme, x, y, w, h)
+            if (MailUi.isDark(theme)) g.fill(x, y, x + w, y + h, 0x50000000)
+            g.renderOutline(x, y, w, h, MailUi.Tone.MUTED.color(theme) and 0xFFFFFF or (0x80 shl 24))
+        }
+
+
+        override fun onTextChanged() {
+            book.query = text
+            page = 0
+        }
     }
 
     /** 分类标签，当前的一个保持高亮。 */
-    private fun tab(key: String, x: Int, history: Boolean): Button {
-        val widget = object : MailButton(this, label(key), { recent != history }, { request(history, 0) }) {
-            override fun getWidgetType() = if (recent == history) WidgetType.MOUSE_OVER else super.getWidgetType()
+    private fun tab(target: View): Button {
+        val widget = object : MailButton(this, label(target.key), { view != target }, { show(target) }) {
+            override fun getWidgetType() = if (view == target) WidgetType.MOUSE_OVER else super.getWidgetType()
         }
-        widget.setPosAndSize(x, 21, 142, 18)
+        widget.setPosAndSize(tabX(target), 21, TAB, 18)
         add(widget)
         return widget
     }
 
+    private fun tabX(target: View) = 10 + target.ordinal * (TAB + 4)
+
+    private fun total() = if (view == View.CONTACTS) book.contacts().size else current()?.total ?: 0
     private fun hasPrevious() = page > 0
-    private fun hasNext() = (page + 1) * RequestMailPage.PAGE_SIZE < (current()?.total ?: 0)
+    private fun hasNext() = (page + 1) * RequestMailPage.PAGE_SIZE < total()
 
     /** 滚轮翻页，向下是下一页。 */
     override fun mouseScrolled(mouseX: Double, mouseY: Double, xDelta: Double, yDelta: Double): Boolean {
         val step = if (yDelta < 0) 1 else if (yDelta > 0) -1 else return false
         if (if (step > 0) !hasNext() else !hasPrevious()) return false
-        request(recent, page + step)
+        turn(page + step)
         return true
     }
+
+    /** 点联系人那一行，打开他在等的任务。 */
+    override fun mousePressed(button: MouseButton): Boolean {
+        if (super.mousePressed(button)) return true
+        val contact = hovered() ?: return false
+        if (!button.isLeft || !book.open(contact, mouseX - x - 10)) return false
+        playClickSound()
+        return true
+    }
+
+    /** 鼠标停在第几行；没有停在任何一行时为 -1。 */
+    private fun hoveredRow(): Int = if (isMouseOver(x + 10, y + ROWS, 290, RequestMailPage.PAGE_SIZE * ROW)) (mouseY - y - ROWS) / ROW else -1
+
+    private fun hovered(): ContactBook.Contact? =
+        if (view == View.CONTACTS && hoveredRow() >= 0) book.contacts().getOrNull(page * RequestMailPage.PAGE_SIZE + hoveredRow()) else null
 
     private fun current() = ClientMailStatus.page?.takeIf { it.recent == recent && it.page == page }
     override fun getTheme(): Theme = FTBQuestsTheme.INSTANCE
@@ -107,17 +169,17 @@ class MailLogScreen : BaseScreen() {
         val now = ClientMailStatus.clock
         if (now >= refresh) {
             val response = ClientMailStatus.page
-            if (response != null && response.recent == recent && page > 0 && page * RequestMailPage.PAGE_SIZE >= response.total) page = 0
-            request(recent, page)
+            if (view != View.CONTACTS && response != null && response.recent == recent && page > 0 && page * RequestMailPage.PAGE_SIZE >= response.total) page = 0
+            request()
         }
+        if (view == View.CONTACTS && page > 0 && page * RequestMailPage.PAGE_SIZE >= total()) page = 0
         val data = current()
-        val font = MailUi.font
         MailUi.airmail(g, x + 3, y + 3, w - 6)
-        MailUi.centered(g, label("title"), x + w / 2, y + 10, MailUi.Tone.PLAIN.color(theme))
-        val tabX = x + if (recent) 158 else 10
-        g.fill(tabX, y + 39, tabX + 142, y + 40, (if (recent) MailUi.Tone.GOOD else MailUi.Tone.INFO).color(theme))
-        val pages = ((data?.total ?: 0) + RequestMailPage.PAGE_SIZE - 1) / RequestMailPage.PAGE_SIZE
+        MailUi.centered(g, label(view.title), x + w / 2, y + 10, MailUi.Tone.PLAIN.color(theme))
+        g.fill(x + tabX(view), y + 39, x + tabX(view) + TAB, y + 40, view.tone.color(theme))
+        val pages = (total() + RequestMailPage.PAGE_SIZE - 1) / RequestMailPage.PAGE_SIZE
         MailUi.centered(g, "${page + 1}/${pages.coerceAtLeast(1)}", x + 78, y + 200, MailUi.Tone.PLAIN.color(theme))
+        if (view == View.CONTACTS) return drawContacts(g, theme, x, y)
         if (data == null || data.records.isEmpty()) {
             drawEmpty(g, theme, x, y, when {
                 data == null -> "loading"
@@ -130,10 +192,17 @@ class MailLogScreen : BaseScreen() {
         data.records.forEachIndexed { i, record -> drawRow(g, theme, x + 10, y + ROWS + i * ROW, record, data.now, i) }
     }
 
+    private fun drawContacts(g: GuiGraphics, theme: Theme, x: Int, y: Int) {
+        val rows = book.contacts().drop(page * RequestMailPage.PAGE_SIZE).take(RequestMailPage.PAGE_SIZE)
+        if (rows.isEmpty()) return drawEmpty(g, theme, x, y, if (book.query.isBlank()) "empty_contacts" else "no_match")
+        rows.forEachIndexed { i, contact -> book.draw(g, theme, contact, x + 10, y + ROWS + i * ROW, i % 2 == 1, hoveredRow() == i) }
+    }
+
     private fun drawEmpty(g: GuiGraphics, theme: Theme, x: Int, y: Int, key: String) {
         if (key != "loading") Icon.getIcon("contact:item/postcard").draw(g, x + width / 2 - 16, y + 80, 32, 32)
         MailUi.centered(g, label(key), x + width / 2, y + 118, MailUi.Tone.PLAIN.color(theme))
-        if (key.startsWith("empty")) MailUi.font.split(label("empty_hint"), width - 60).forEachIndexed { index, line ->
+        val hint = if (key == "empty_contacts") label("contacts_hint") else label("empty_hint")
+        if (key.startsWith("empty")) MailUi.font.split(hint, width - 60).forEachIndexed { index, line ->
             MailUi.text(g, line, x + (width - MailUi.font.width(line)) / 2, y + 132 + index * 10, MailUi.Tone.MUTED.color(theme))
         }
     }
@@ -142,12 +211,7 @@ class MailLogScreen : BaseScreen() {
         val font = MailUi.font
         val color = tone(row).color(theme)
         val muted = MailUi.Tone.MUTED.color(theme)
-        val hovered = isMouseOver(x, y, 290, ROW - 2)
-        g.fill(x, y, x + 290, y + ROW - 2, when {
-            MailUi.isDark(theme) -> if (hovered) 0x30FFFFFF else if (index % 2 == 0) 0x55232C39 else 0x55303F50
-            else -> if (hovered) 0x38705030 else if (index % 2 == 0) 0x20705030 else 0x14705030
-        })
-        g.fill(x, y, x + 2, y + ROW - 2, color)
+        MailUi.row(g, theme, x, y, 290, ROW - 2, index % 2 == 1, isMouseOver(x, y, 290, ROW - 2), color)
         MailUi.slot(g, icon(row), x + 6, y + 4)
         val stateText = MailUi.fit(state(row).string, 150)
         val timeText = MailUi.fit(timing(row, now)?.string.orEmpty(), 150)
@@ -165,6 +229,11 @@ class MailLogScreen : BaseScreen() {
 
     override fun addMouseOverText(list: TooltipList) {
         super.addMouseOverText(list)
+        hovered()?.let {
+            book.tooltip(it, mouseX - x - 10, list)
+            TooltipUtils.wrap(list)
+        }
+        if (view == View.CONTACTS) return
         val data = current() ?: return
         val row = data.records.getOrNull((mouseY - y - ROWS).floorDiv(ROW)) ?: return
         if (!isMouseOver(x + 10, y + ROWS, 290, data.records.size * ROW)) return
@@ -212,8 +281,12 @@ class MailLogScreen : BaseScreen() {
 
     private companion object {
         const val WIDTH = 310
+        const val TAB = 94
         const val ROWS = 45
         const val ROW = 29
+
+        /** 上次停在哪一页，下次打开还在那里。 */
+        var last = View.ACTIVE
         val items: Map<String, Item> by lazy {
             BuiltInRegistries.ITEM.filter { it != Items.AIR }.reversed().associateBy { it.descriptionId }
         }
