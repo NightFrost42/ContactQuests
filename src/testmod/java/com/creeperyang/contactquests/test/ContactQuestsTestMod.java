@@ -152,6 +152,11 @@ public final class ContactQuestsTestMod {
                                     ContactQuestsLiveLlmFixtures.seedWithRewardsMail(context.getSource().getPlayerOrException());
                                     return 1;
                                 }))
+                        .then(Commands.literal("contacts")
+                                .then(Commands.argument("phase", StringArgumentType.word()).executes(context -> {
+                                    ContactQuestsContactBookFixtures.run(context.getSource().getPlayerOrException(), StringArgumentType.getString(context, "phase"));
+                                    return 1;
+                                })))
                         .then(Commands.literal("features")
                                 .then(Commands.argument("phase", StringArgumentType.word())
                                         .executes(context -> {

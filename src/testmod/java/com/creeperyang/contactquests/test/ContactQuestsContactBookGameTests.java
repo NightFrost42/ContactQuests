@@ -48,6 +48,35 @@ public final class ContactQuestsContactBookGameTests {
         return map;
     }
 
+    /** 会长、同学、先来现在就能寄；后到、未解锁、秘密、幽灵、寄奖励和旅商要满足各自的条件才会认识。 */
+    static void define(QuestGraphBatch batch, String root, String id, String tag) {
+        batch.chapter(root, Map.of("title", "Contacts"));
+        batch.quest(root, root + "/open", Map.of("tasks", List.of(
+                        mail(root + "/iron", "parcel", "会长" + id, "item", "minecraft:iron_ingot", "count", 64),
+                        mail(root + "/gold", "red_packet", "会长" + id, "item", "minecraft:gold_ingot", "count", 8)),
+                "rewards", List.of(
+                        mail(root + "/sealed", "parcel", "寄奖励" + id, "item", "minecraft:diamond", "count", 1, "hideContents", true),
+                        mail(root + "/choice", "parcel_choice", "旅商" + id, "tableData",
+                                Map.of("rewards", List.of(Map.of("item", "minecraft:diamond", "count", 1)))))));
+        batch.quest(root, root + "/classmate", Map.of("tasks", List.of(
+                mail(root + "/card", "postcard", "同学" + id, "text", "hello"))));
+        batch.quest(root, root + "/ordered", Map.of("requireSequentialTasks", true, "tasks", List.of(
+                mail(root + "/first", "parcel", "先来" + id, "item", "minecraft:coal", "count", 2),
+                mail(root + "/second", "parcel", "后到" + id, "item", "minecraft:coal", "count", 2))));
+        batch.quest(root, root + "/later", Map.of("dependencies", List.of(root + "/open"), "tasks", List.of(
+                mail(root + "/later_task", "parcel", "未解锁" + id, "item", "minecraft:coal", "count", 2))));
+        batch.quest(root, root + "/secret", Map.of("requiredTags", List.of(tag), "hideWithoutTags", true, "tasks", List.of(
+                mail(root + "/secret_task", "parcel", "秘密" + id, "item", "minecraft:coal", "count", 2))));
+        batch.chapter(root + "/hidden", Map.of("title", "Hidden", "alwaysInvisible", true));
+        batch.quest(root + "/hidden", root + "/ghost", Map.of("tasks", List.of(
+                mail(root + "/ghost_task", "parcel", "幽灵" + id, "item", "minecraft:coal", "count", 2))));
+    }
+
+    static void remove(QuestGraphBatch batch, String root) {
+        batch.remove(root);
+        batch.remove(root + "/hidden");
+    }
+
     /** 其他测试也往同一份任务里加东西，只看名字以 [id] 结尾的人。 */
     private static Map<String, ContactBook.Contact> list(ServerPlayer player, String id, Map<Long, Long> pending, List<MailRecord> met) {
         var file = ServerQuestFile.INSTANCE;
@@ -64,26 +93,7 @@ public final class ContactQuestsContactBookGameTests {
         var id = player.getUUID().toString().replace("-", "");
         String root = "cqtest:contacts/" + id, tag = "CQContactTag" + id;
         var created = QuestGraphBatch.Companion.run(level, false, batch -> {
-            batch.chapter(root, Map.of("title", "Contacts"));
-            batch.quest(root, root + "/open", Map.of("tasks", List.of(
-                            mail(root + "/iron", "parcel", "会长" + id, "item", "minecraft:iron_ingot", "count", 64),
-                            mail(root + "/gold", "red_packet", "会长" + id, "item", "minecraft:gold_ingot", "count", 8)),
-                    "rewards", List.of(
-                            mail(root + "/sealed", "parcel", "寄奖励" + id, "item", "minecraft:diamond", "count", 1, "hideContents", true),
-                            mail(root + "/choice", "parcel_choice", "旅商" + id, "tableData",
-                                    Map.of("rewards", List.of(Map.of("item", "minecraft:diamond", "count", 1)))))));
-            batch.quest(root, root + "/classmate", Map.of("tasks", List.of(
-                    mail(root + "/card", "postcard", "同学" + id, "text", "hello"))));
-            batch.quest(root, root + "/ordered", Map.of("requireSequentialTasks", true, "tasks", List.of(
-                    mail(root + "/first", "parcel", "先来" + id, "item", "minecraft:coal", "count", 2),
-                    mail(root + "/second", "parcel", "后到" + id, "item", "minecraft:coal", "count", 2))));
-            batch.quest(root, root + "/later", Map.of("dependencies", List.of(root + "/open"), "tasks", List.of(
-                    mail(root + "/later_task", "parcel", "未解锁" + id, "item", "minecraft:coal", "count", 2))));
-            batch.quest(root, root + "/secret", Map.of("requiredTags", List.of(tag), "hideWithoutTags", true, "tasks", List.of(
-                    mail(root + "/secret_task", "parcel", "秘密" + id, "item", "minecraft:coal", "count", 2))));
-            batch.chapter(root + "/hidden", Map.of("title", "Hidden", "alwaysInvisible", true));
-            batch.quest(root + "/hidden", root + "/ghost", Map.of("tasks", List.of(
-                    mail(root + "/ghost_task", "parcel", "幽灵" + id, "item", "minecraft:coal", "count", 2))));
+            define(batch, root, id, tag);
             return kotlin.Unit.INSTANCE;
         });
         try {
@@ -101,6 +111,9 @@ public final class ContactQuestsContactBookGameTests {
             var chief = known.get("会长");
             helper.assertTrue(chief.getMissing() == 2 && chief.getWants().get(0).getTask() == iron && chief.getWants().get(0).getRemaining() == 40
                     && chief.getWants().get(1).getRemaining() == 8 && chief.getOnTheWay() == 0 && !chief.getChatty(), "Wrong amounts for the guild master");
+            // 有的人来往过，有的人还没有，按最近来往排在一起。
+            var recent = list(player, id, Map.of(iron.id, 14L, card.id, 1L), List.of(new MailRecord(MailKind.TASK, MailState.DELIVERED, "先来" + id, 0, 0, 500, "")));
+            helper.assertTrue(List.copyOf(recent.keySet()).equals(List.of("先来", "会长", "同学")), "The latest contact should come first: " + recent.keySet());
             var classmate = known.get("同学");
             helper.assertTrue(classmate.getMissing() == 0 && classmate.getWants().size() == 1 && classmate.getWants().get(0).getRemaining() == 0,
                     "A postcard that is already on its way is still asked for");
@@ -126,8 +139,7 @@ public final class ContactQuestsContactBookGameTests {
                     && !known.containsKey("后到") && !known.containsKey("幽灵"), "Wrong people after claiming and unlocking: " + known.keySet());
         } finally {
             QuestGraphBatch.Companion.run(level, false, batch -> {
-                batch.remove(root);
-                batch.remove(root + "/hidden");
+                remove(batch, root);
                 return kotlin.Unit.INSTANCE;
             });
         }

@@ -210,6 +210,12 @@ public final class ContactQuestsClientTestController {
                         waitTicks = 1;
                     }
                 }
+                case "contact_book" -> {
+                    if (!ContactQuestsContactBookClientAssertions.run()) {
+                        stepIndex--;
+                        waitTicks = 1;
+                    }
+                }
                 case "wait_ticks" -> waitTicks = step.get("ticks").getAsInt();
                 case "assert_level_loaded" -> assertCondition(
                         Minecraft.getInstance().level != null,
@@ -1421,7 +1427,7 @@ public final class ContactQuestsClientTestController {
         waitTicks = 5;
     }
 
-    private static void sendServerCommand(String command) {
+    static void sendServerCommand(String command) {
         if (Minecraft.getInstance().player == null) {
             finish(false, "cannot send server command without a client player");
             return;

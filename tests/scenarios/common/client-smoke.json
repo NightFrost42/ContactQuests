@@ -886,6 +886,9 @@
       "action": "mail_ui"
     },
     {
+      "action": "contact_book"
+    },
+    {
       "action": "ui_gallery",
       "prefix": "ui-zh",
       "lang": "zh_cn",

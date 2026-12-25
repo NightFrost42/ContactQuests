@@ -88,6 +88,7 @@ final class ContactQuestsUiGallery {
         PAGES.put("contacts", () -> contacts(""));
         PAGES.put("contacts_search", () -> contacts("老"));
         PAGES.put("contacts_no_match", () -> contacts("没有这个人"));
+        PAGES.put("contacts_empty", () -> contacts(""));
         PAGES.put("edit_parcel", () -> edit(task("supply")));
         PAGES.put("edit_letter", () -> edit(task("letter")));
         PAGES.put("edit_reward", () -> edit(choice()));
@@ -306,6 +307,21 @@ final class ContactQuestsUiGallery {
         });
     }
 
+    /** 世界里总有别的任务，清空已经整理好的名单，才能看到一个人都不认识时的样子。 */
+    private static void forgetEveryone() {
+        if (!(Minecraft.getInstance().screen instanceof IScreenWrapper wrapper) || !(wrapper.getGui() instanceof MailLogScreen screen)) return;
+        try {
+            var book = ContactQuestsMailUiAssertions.read(screen, "book");
+            for (var entry : Map.of("shown", List.of(), "due", ClientMailStatus.INSTANCE.getClock() + 10).entrySet()) {
+                var field = book.getClass().getDeclaredField(entry.getKey());
+                field.setAccessible(true);
+                field.set(book, entry.getValue());
+            }
+        } catch (Exception error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
     /** 每个 tick 都把固定的邮件数据送进客户端，盖过服务器的真实回答。 */
     private static void feed() {
         if (stage < 2 || ClientQuestFile.INSTANCE.selfTeamData == null) return;
@@ -333,6 +349,7 @@ final class ContactQuestsUiGallery {
                 row(MailKind.TASK, MailState.FULL, "一个名字特别特别长的旅行商人兼吟游诗人阁下", 3, 0, now - 5200, null),
                 row(MailKind.TASK, MailState.DELIVERED, "铁匠", 0, 0, now - 90000, null));
         status.receivePage(new MailPageMessage(team, true, com.creeperyang.contactquests.network.RequestMailPage.CONTACTS, met.size(), true, now, met));
+        if (index < pages.size() && pages.get(index).equals("contacts_empty")) forgetEveryone();
     }
 
     private static MailRecord row(MailKind kind, MailState state, String peer, long amount, int ticks, long time, net.minecraft.world.item.Item item) {

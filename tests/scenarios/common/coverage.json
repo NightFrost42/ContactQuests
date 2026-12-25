@@ -6816,6 +6816,39 @@
       ]
     },
     {
+      "id": "client.contacts.synced",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "通讯录的名单、还差多少和在途件数都来自服务器同步；没解锁、隐藏、还没轮到的收件人和未领取奖励的寄件人，在名单、悬停说明和搜索里都不出现",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "client.contacts.pages",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "同步来的联系人可以用按钮和滚轮翻页，在第二页点一下打开对应的任务",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "client.contacts.progress",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "通讯录开着时邮件送达、任务完成，数量和名单随之更新，新的人在解锁后才出现",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
       "id": "client.mail_ui.contacts",
       "scope": "client",
       "required": true,
