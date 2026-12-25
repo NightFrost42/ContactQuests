@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.data
 
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ChoiceTemplateConfig
+import com.creeperyang.contactquests.quest.QuestGraphValidation
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
 import com.flechazo.contact.common.item.PostcardItem
 import com.flechazo.contact.common.component.ContactDataComponents
@@ -57,14 +58,7 @@ class ChoiceRewardSavedData : SavedData() {
         val data = reward.questFile.getNullableTeamData(team.id) ?: error("Missing team progress")
         require(canClaim(data, player, reward)) { "This reward is not ready to claim" }
         val selected = reward.table?.weightedRewards?.getOrNull(option)?.reward ?: error("Invalid reward option")
-        require(
-            selected is dev.ftb.mods.ftbquests.quest.reward.ItemReward ||
-                selected is com.creeperyang.contactquests.quest.reward.ParcelReward ||
-                selected is com.creeperyang.contactquests.quest.reward.RedPacketReward ||
-                selected is com.creeperyang.contactquests.quest.reward.PostcardReward
-        ) {
-            "Choice entries must be deliverable item or Contact mail rewards"
-        }
+        require(QuestGraphValidation.canBeChosen(selected)) { "Choice entries must be deliverable item or Contact mail rewards" }
         val completion = data.getCompletedTime(reward.quest.id).orElseThrow().time
         val fingerprint = fingerprint(reward, player.serverLevel().registryAccess())
         val key = key(reward, team.id, player.uuid)
@@ -172,8 +166,10 @@ class ChoiceRewardSavedData : SavedData() {
         unbindCard(card)
         return Component.translatable("contactquests.choice.expired")
     }
-    fun active(player: UUID, team: UUID?) = inFlight.values.asSequence()
-        .filter { it.playerId == player && it.teamId == team && !it.cancelled && !it.delivered }
+    internal fun pending() = inFlight.values.asSequence().filter { !it.cancelled && !it.delivered }
+
+    fun active(player: UUID, team: UUID?) = pending()
+        .filter { it.playerId == player && it.teamId == team }
         .map { MailRecord(MailKind.CHOICE, MailState.CONFIRMING, it.recipient, ticks = it.ticks) }
 
     fun tick(level: ServerLevel) {

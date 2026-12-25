@@ -6196,6 +6196,46 @@
       ]
     },
     {
+      "id": "gametest.everyProblemIsReportedOnItsQuest",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "admin validate 把每一种任务问题报在对应的任务上，附修改建议，并且不改动任务",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.workingQuestsAreNotReported",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "自带样板、先写依赖后写来源、奖励表里的标签等正常写法不会被误报",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.configurationProblemsAreReported",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "配置文件写错时指出文件和行号；AI NPC 缺少密钥或章节时说明是哪个 NPC",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.statusExplainsWhereMailIsStuck",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "admin status 按队列数出邮件并说明卡住的原因，不显示信件内容，不加载区块，不改动数据",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

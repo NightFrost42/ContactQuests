@@ -99,7 +99,12 @@ object NpcLlmConfig {
     fun rewardLimits(npc: Npc): RewardLimits = npc.rewardLimits ?: config.rewardLimits
     fun allowCheckmarkTasks(npc: Npc): Boolean = npc.allowCheckmarkTasks ?: config.allowCheckmarkTasks
 
+    /** 配置文件没有生效的原因，正常时为 null。 */
+    @Volatile var problem: String? = null
+        private set
+
     fun reload() {
+        problem = null
         try {
             Files.createDirectories(path.parent)
             if (Files.notExists(path)) Files.writeString(path, gson.toJson(Config()))
@@ -109,6 +114,7 @@ object NpcLlmConfig {
             configure(parse(root.asJsonObject))
             addMissingSettings(root.asJsonObject, bytes)
         } catch (e: Exception) {
+            problem = ConfigFiles.reason(e)
             ContactQuests.warn("NPC LLM configuration rejected, keeping the previous one: %s", e.message)
         }
     }

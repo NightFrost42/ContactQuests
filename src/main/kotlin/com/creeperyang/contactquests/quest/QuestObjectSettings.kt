@@ -46,7 +46,7 @@ object QuestObjectSettings {
     private fun types(kind: Kind) = if (kind == Kind.TASK) TaskTypes.TYPES.keys else RewardTypes.TYPES.keys
 
     /** 完整的类型 ID。`parcel`、`postcard`、`red_packet` 等不写命名空间就是本模组的类型，其余按 FTB 自带类型处理。 */
-    private fun fullType(kind: Kind, type: String): String? {
+    internal fun fullType(kind: Kind, type: String): String? {
         val name = type.trim().lowercase(Locale.ROOT)
         val options = if (':' in name) listOf(name) else listOf("contactquests:${name}_${kind.id}", "contactquests:$name", "ftbquests:$name")
         return options.firstOrNull { option -> ResourceLocation.tryParse(option)?.let { it in types(kind) } == true }

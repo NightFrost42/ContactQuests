@@ -16,7 +16,7 @@ import net.minecraft.world.item.component.ItemLore
 object PostcardUtils {
     val DEFAULT_STYLE_ID: ResourceLocation = ResourceLocation.fromNamespaceAndPath("contact", "stripes")
 
-    fun resolveStyleId(style: String): ResourceLocation = ResourceLocation.tryParse(style) ?: DEFAULT_STYLE_ID
+    fun resolveStyleId(style: String): ResourceLocation = normalizeStyleId(style) ?: DEFAULT_STYLE_ID
 
     fun normalizeStyleId(style: String?): ResourceLocation? {
         val trimmed = style?.trim().orEmpty()

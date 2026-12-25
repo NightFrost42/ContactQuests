@@ -370,9 +370,9 @@ object NativeObjectSettings {
                         input["weight"] is NumericTag && input.getFloat("weight").let { it.isFinite() && it >= 0 }
                     ) { "Invalid table weight" }
                 }
-                val reward = dev.ftb.mods.ftbquests.quest.reward.RewardType.createReward(
-                    i.toLong() + 1, fakeQuest, input.getString("type")
-                ) ?: error("Unknown table reward")
+                // 和直接写的奖励一样可以省略命名空间；存盘和原生 reader 需要完整 ID。
+                val reward = QuestObjectSettings.create(QuestKeys.Kind.REWARD, i.toLong() + 1, fakeQuest, input.getString("type"))
+                QuestObjectSettings.fullType(QuestKeys.Kind.REWARD, input.getString("type"))?.let { input.putString("type", it) }
                 require(
                     reward !is RandomReward && reward !is com.creeperyang.contactquests.quest.reward.ParcelRandomReward
                 ) { "Nested inline reward tables are unsupported" }

@@ -516,9 +516,16 @@ declare namespace ContactQuestsTypes {
     loot_table_id?: string
     filename?: string
     loot_crate?: object
-    /** 奖励表的每一项，写法与 FTB Quests 存盘时相同。 / The entries, written the way FTB Quests saves them. */
-    rewards?: { type?: string; weight?: number; [field: string]: any }[]
+    /** 奖励表的每一项。 / The entries. */
+    rewards?: TableEntry[]
   }
+
+  /**
+   * 奖励表里的一项。写法与普通奖励相同，不写 `type` 就是直接给物品；`weight` 越大越容易抽到，默认 1。
+   * An entry of a reward table, written like any other reward. Without `type` it is a plain item.
+   * A larger `weight` is drawn more often; the default is 1.
+   */
+  type TableEntry = (Reward | ({ type?: undefined } & ItemReward)) & { weight?: number }
 
   /** 直接给物品。 / Items without mail. */
   interface ItemReward extends RewardEntry {

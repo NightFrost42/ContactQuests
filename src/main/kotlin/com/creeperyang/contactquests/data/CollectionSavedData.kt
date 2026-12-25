@@ -370,6 +370,14 @@ class CollectionSavedData : SavedData() {
         }
     }
 
+    /** 某个 NPC 替玩家收着的物品数量。 */
+    internal data class Held(val player: UUID, val npc: String, val items: Int)
+
+    internal fun held(): List<Held> = synchronized(dataMap) {
+        dataMap.flatMap { (player, npcs) -> npcs.values.map { data -> Held(player, data.name, data.itemStacks.sumOf { it.count }) } }
+            .filter { it.items > 0 }
+    }
+
     override fun save(tag: CompoundTag, provider: HolderLookup.Provider): CompoundTag {
         val playerList = ListTag()
         synchronized(dataMap) {

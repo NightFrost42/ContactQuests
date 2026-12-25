@@ -3,13 +3,11 @@ package com.creeperyang.contactquests.command
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.data.CollectionSavedData
-import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.llm.NpcLlmService
 import com.creeperyang.contactquests.network.OpenQuestMessage
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
-import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData
+import com.creeperyang.contactquests.data.NpcTargetResolver
 import com.creeperyang.contactquests.item.TeamBinderRequests
-import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
@@ -78,6 +76,8 @@ object ModCommands {
                         .then(QuestFileCommands.export())
                         .then(QuestFileCommands.import())
                         .then(QuestFileCommands.setup())
+                        .then(AdminCommands.validate())
+                        .then(AdminCommands.status())
                         .then(
                             Commands.literal("returnkept")
                                 .then(
@@ -381,19 +381,7 @@ object ModCommands {
     /** 清理已不再被任务、奖励、AI、脚本引用，也没有暂存玩家物品的 NPC 配置。 */
     private fun pruneNpcs(context: CommandContext<CommandSourceStack>): Int {
         return try {
-            val level = context.source.level
-            DataManager.ensureTargetsFresh()
-            val activeNpcs = mutableSetOf<String>().apply {
-                addAll(NpcLlmConfig.current().npcs.keys)
-                addAll(NpcLlmService.namesHoldingItems(level))
-                addAll(KubeJSNpcSavedData.get(level).getAllNpcs().keys)
-                addAll(CollectionSavedData.get(level).namesHoldingItems())
-                addAll(DataManager.parcelReceiver.keys)
-                addAll(DataManager.redPacketReceiver.keys)
-                addAll(DataManager.postcardReceiver.keys)
-                addAll(DataManager.rewardSenders)
-            }
-            val removedCount = NpcConfigManager.removeUnusedNpcs(activeNpcs)
+            val removedCount = NpcConfigManager.removeUnusedNpcs(NpcTargetResolver.activeNames(context.source.level))
             context.source.sendSuccess({
                 Component.translatable("contactquests.command.prune.success", removedCount)
                     .withStyle(ChatFormatting.GREEN)
