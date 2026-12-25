@@ -12,6 +12,8 @@ You do not have to mail everything your machines make by hand. The **Mail Dispat
 
 Look up the recipes in JEI.
 
+![From left to right: postbox, Mail Dispatcher, Mail Collector, mailbox](images/en/machines.png)
+
 A machine works for the team it is bound to:
 
 - Place it, and it belongs to your team.
@@ -56,6 +58,8 @@ Parcels, letters, red packets and postcards that are ready but were never sent g
 ## Dispatch Upgrade
 
 With the upgrade, the dispatcher looks at the tasks your team can do and mails goods to whoever needs them. It also gets 12 slots for goods instead of 4.
+
+![A Mail Dispatcher with the upgrade](images/en/dispatcher.png)
 
 | Order | Meaning |
 | --- | --- |

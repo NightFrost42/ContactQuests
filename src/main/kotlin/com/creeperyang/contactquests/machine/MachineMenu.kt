@@ -101,7 +101,7 @@ class CollectorMenu(id: Int, inventory: Inventory, container: Container, machine
         for (slot in 0 until MailCollectorBlockEntity.SLOTS) addSlot(object : Slot(container, slot, 74 + slot % 3 * 18, 24 + slot / 3 * 18) {
             override fun mayPlace(stack: ItemStack) = false
         })
-        addPlayerSlots(PLAYER_X, 116)
+        addPlayerSlots(PLAYER_X, 124)
     }
 
     override fun moveIn(stack: ItemStack) = false

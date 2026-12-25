@@ -9,6 +9,7 @@ import com.creeperyang.contactquests.machine.MailDispatcherBlockEntity;
 import com.creeperyang.contactquests.registry.ModMachines;
 import com.flechazo.contact.common.registry.BlockRegistry;
 import com.flechazo.contact.common.registry.ItemRegistry;
+import com.flechazo.contact.platform.PlatformHelper;
 import com.google.gson.JsonObject;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
@@ -61,6 +62,9 @@ final class ContactQuestsMachineFixtures {
         var team = FTBTeamsAPI.api().getManager().getTeamForPlayer(player).orElseThrow().getId();
         ContactQuestsMailMachineGameTests.place(level, lower.east(), ModMachines.INSTANCE.getDISPATCHER().get(), team, player.getUUID());
         ContactQuestsMailMachineGameTests.place(level, lower.east(2), ModMachines.INSTANCE.getCOLLECTOR().get(), team, player.getUUID());
+        for (BlockPos pos : List.of(lower.east(), lower.east(2))) {
+            level.setBlock(pos, level.getBlockState(pos).setValue(BlockStateProperties.HORIZONTAL_FACING, net.minecraft.core.Direction.SOUTH), 18);
+        }
         return lower;
     }
 
@@ -85,13 +89,30 @@ final class ContactQuestsMachineFixtures {
             level.setBlock(pos, (show ? Blocks.STONE_BRICKS : Blocks.AIR).defaultBlockState(), 18);
         }
         level.setBlock(lower.east().above(), (show ? Blocks.HOPPER : Blocks.AIR).defaultBlockState(), 18);
-        var mailbox = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, net.minecraft.core.Direction.SOUTH);
-        level.setBlock(lower.east(3), show ? mailbox.setValue(com.flechazo.contact.common.block.MailboxBlock.HALF, DoubleBlockHalf.LOWER) : Blocks.AIR.defaultBlockState(), 18);
-        level.setBlock(lower.east(3).above(), show ? mailbox.setValue(com.flechazo.contact.common.block.MailboxBlock.HALF, DoubleBlockHalf.UPPER) : Blocks.AIR.defaultBlockState(), 18);
         if (show) {
             before = player.position();
             player.teleportTo(level, lower.getX() + 2, lower.getY(), lower.getZ() + 3.6, 180, 18);
         } else player.teleportTo(level, before.x, before.y, before.z, 0, 0);
+    }
+
+    private static net.minecraft.core.GlobalPos mailbox;
+
+    /** 截图时在取件台东边放一个这支队伍的邮箱，拆掉时把原来的邮箱绑回去。邮箱里有信时只放邮箱不绑定，免得取件台把信拆了。 */
+    static void mailbox(ServerPlayer player, BlockPos lower, boolean show) {
+        var level = player.serverLevel();
+        var team = FTBTeamsAPI.api().getManager().getTeamForPlayer(player).orElseThrow().getId();
+        var state = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, net.minecraft.core.Direction.SOUTH);
+        var half = com.flechazo.contact.common.block.MailboxBlock.HALF;
+        BlockPos pos = lower.east(3);
+        level.setBlock(pos, show ? state.setValue(half, DoubleBlockHalf.LOWER) : Blocks.AIR.defaultBlockState(), 18);
+        level.setBlock(pos.above(), show ? state.setValue(half, DoubleBlockHalf.UPPER) : Blocks.AIR.defaultBlockState(), 18);
+        if (show && PlatformHelper.isMailboxEmpty(team)) {
+            mailbox = PlatformHelper.getMailboxPos(team);
+            PlatformHelper.setMailboxData(team, level.dimension(), pos.above());
+        } else if (!show && mailbox != null) {
+            PlatformHelper.setMailboxData(team, mailbox.dimension(), mailbox.pos());
+            mailbox = null;
+        }
     }
 
     static MailDispatcherBlockEntity dispatcher(ServerLevel level, BlockPos lower) { return (MailDispatcherBlockEntity) level.getBlockEntity(lower.east()); }

@@ -152,7 +152,10 @@ final class ContactQuestsUiGallery {
 
     private static void hover() throws Exception {
         var spot = HOVER.get(pages.get(index));
-        var at = spot != null && Minecraft.getInstance().screen instanceof IScreenWrapper wrapper ? spot.find(wrapper.getGui()) : new int[]{0, 0};
+        var screen = Minecraft.getInstance().screen;
+        // 物品栏界面的左上角有任务书的按钮，鼠标停在那里会冒出它的提示。
+        var away = screen instanceof AbstractContainerScreen<?> ? new int[]{screen.width / 2, screen.height - 1} : new int[]{0, 0};
+        var at = spot != null && screen instanceof IScreenWrapper wrapper ? spot.find(wrapper.getGui()) : away;
         mouse(at[0], at[1]);
     }
 
@@ -223,6 +226,7 @@ final class ContactQuestsUiGallery {
                             for (int i = 0; i < inventory.size(); i++) player.getInventory().setItem(i, inventory.get(i));
                             inventory.clear();
                             ContactQuestsMachineFixtures.clear(player.serverLevel(), machines);
+                            ContactQuestsMachineFixtures.mailbox(player, machines, false);
                             ServerQuestFile.INSTANCE.getOrCreateTeamData(player).setQuestPinned(player, supply(), false);
                             QuestGraphBatch.Companion.run(player.serverLevel(), false, batch -> {
                                 batch.remove(ROOT);
@@ -279,6 +283,7 @@ final class ContactQuestsUiGallery {
             inside(frame, whole, "window");
             whole = frame;
             for (var slot : container.getMenu().slots) boxes.add(new int[]{left + slot.x - 1, top + slot.y - 1, left + slot.x + 17, top + slot.y + 17});
+            if (container instanceof com.creeperyang.contactquests.client.gui.MachineScreen<?> machine) boxes.add(machine.getTextArea());
         }
         for (int i = 0; i < boxes.size(); i++) {
             int[] a = boxes.get(i);
@@ -483,6 +488,7 @@ final class ContactQuestsUiGallery {
         data.setProgress(file.getTask(QuestKeys.INSTANCE.stableId(QuestKeys.Kind.TASK, ROOT + "/supply/task")), 24);
         data.setQuestPinned(player, supply(), true);
         machines = ContactQuestsMachineFixtures.build(player);
+        ContactQuestsMachineFixtures.mailbox(player, machines, true);
         int buffer = 0;
         for (var stack : List.of(new ItemStack(Items.EMERALD, 32), new ItemStack(Items.GOLDEN_APPLE, 2), new ItemStack(Items.NAME_TAG))) {
             ContactQuestsMachineFixtures.collector(player.serverLevel(), machines).getInventory().setItem(buffer++, stack);

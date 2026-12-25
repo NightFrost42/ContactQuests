@@ -37,6 +37,9 @@ abstract class MachineScreen<T : MachineMenu>(menu: T, inventory: Inventory, tit
     protected open fun describe(slot: Slot): Component? = null
     protected open fun isLocked(slot: Slot) = false
 
+    /** 说明占的地方：左、上、右、下。 */
+    val textArea get() = intArrayOf(leftPos + 8, topPos + textTop, leftPos + imageWidth - 8, topPos + textTop + TEXT_HEIGHT)
+
     /** 第一行说明此刻的情况，其余是任务和补充。 */
     protected fun lines(): List<Component> {
         val quest = menu.view.quest.takeIf { it != 0L && ClientQuestFile.exists() }?.let { ClientQuestFile.INSTANCE.getQuest(it) }
@@ -48,8 +51,9 @@ abstract class MachineScreen<T : MachineMenu>(menu: T, inventory: Inventory, tit
         MailUi.paper(g, leftPos, topPos, imageWidth, imageHeight)
         MailUi.airmail(g, leftPos + 1, topPos + 1, imageWidth - 2)
         menu.slots.forEach { drawSlot(g, it) }
-        g.fill(leftPos + 8, topPos + textTop, leftPos + imageWidth - 8, topPos + textTop + TEXT_HEIGHT, SLOT_EDGE)
-        g.fill(leftPos + 9, topPos + textTop + 1, leftPos + imageWidth - 9, topPos + textTop + TEXT_HEIGHT - 1, 0xFFFBF6E6.toInt())
+        val (left, top, right, bottom) = textArea
+        g.fill(left, top, right, bottom, SLOT_EDGE)
+        g.fill(left + 1, top + 1, right - 1, bottom - 1, 0xFFFBF6E6.toInt())
     }
 
     private fun drawSlot(g: GuiGraphics, slot: Slot) {
@@ -90,7 +94,7 @@ abstract class MachineScreen<T : MachineMenu>(menu: T, inventory: Inventory, tit
     }
 }
 
-class CollectorScreen(menu: CollectorMenu, inventory: Inventory, title: Component) : MachineScreen<CollectorMenu>(menu, inventory, title, 80, 198)
+class CollectorScreen(menu: CollectorMenu, inventory: Inventory, title: Component) : MachineScreen<CollectorMenu>(menu, inventory, title, 80, 206)
 
 class DispatcherScreen(menu: DispatcherMenu, inventory: Inventory, title: Component) : MachineScreen<DispatcherMenu>(menu, inventory, title, 101, 228) {
     lateinit var recipientButton: PaperButton
