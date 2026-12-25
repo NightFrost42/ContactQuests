@@ -113,7 +113,9 @@ internal object CollectionReplyComposer {
 
         while (messages.isNotEmpty()) {
             val pickedMsg = pickWeightedMessage(messages)
-            val processedText = applyReplacements(pickedMsg.text, context, CollectionSavedData.currentReplacers())
+            val text = pickedMsg.text.takeUnless(DefaultReplies::isDefault)
+                ?: DefaultReplies.text(npcData.returnType, contextItems, player.language)
+            val processedText = applyReplacements(text, context, CollectionSavedData.currentReplacers())
             if (processedText != null) {
                 return Pair(pickedMsg, processedText)
             }

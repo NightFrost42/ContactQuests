@@ -66,6 +66,46 @@ public final class ContactQuestsMailTextGameTests {
         helper.succeed();
     }
 
+    /** 没有写过回信的 NPC 用自带的句子：跟随玩家的语言，并说明东西是退回了还是收着了。旧配置里的 Hello World! 也一样。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void defaultRepliesFollowThePlayersLanguage(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel().getServer().overworld();
+        var store = CollectionSavedData.Companion.get(level);
+        helper.assertTrue(new MessageData().getText().equals("<default>"), "New NPCs do not use the built-in reply: " + new MessageData().getText());
+        var letter = PostcardItem.setText(PostcardItem.getPostcard(ResourceLocation.parse("contact:default"), false), "Hi");
+        var seen = new java.util.HashSet<String>();
+        for (String language : List.of("zh_cn", "en_us")) for (String text : List.of("<default>", "Hello World!")) {
+            for (var type : List.of(ErrorSolveType.NOW, ErrorSolveType.SAVE, ErrorSolveType.DISCARD)) for (var mail : List.of(new ItemStack(Items.DIRT), letter)) {
+                var player = player(level);
+                speak(player, language);
+                String npc = "CQDefault_" + player.getUUID();
+                NpcConfigManager.INSTANCE.syncWithQuests(Set.of(npc), Set.of(), Set.of(), Set.of());
+                var rule = rule(StyleType.SPECIFIC, text);
+                rule.setReturnType(type);
+                var config = NpcConfigManager.INSTANCE.getNpcData(npc);
+                config.getErrorSolve().clear();
+                config.getErrorSolve().add(rule);
+                store.addItems(player, npc, List.of(mail.copy()));
+                var replies = buffered(player).stream().filter(stack -> stack.getItem() instanceof PostcardItem).map(PostcardItem::getText).filter(reply -> !reply.equals("Hi")).toList();
+                String when = language + " " + type + " " + mail + ": " + replies;
+                helper.assertTrue(replies.size() == 1, "Expected one reply for " + when);
+                String reply = replies.get(0);
+                helper.assertTrue(!reply.contains("Hello") && !reply.contains("<") && reply.codePoints().anyMatch(c -> c > 0x2E80) == language.equals("zh_cn"), "Wrong reply for " + when);
+                seen.add(reply);
+            }
+        }
+        // 退回、收着各有寄物品和寄信两种说法，丢弃只有一种；两种语言各一套。
+        helper.assertTrue(seen.size() == 10, "Replies do not say what happened to the mail: " + seen);
+        helper.succeed();
+    }
+
+    /** 假玩家不接受客户端发来的设置，所以直接写入。 */
+    private static void speak(net.minecraft.server.level.ServerPlayer player, String language) throws Exception {
+        var field = net.minecraft.server.level.ServerPlayer.class.getDeclaredField("language");
+        field.setAccessible(true);
+        field.set(player, language);
+    }
+
     /** Windows 上，正被其他程序打开的文件不能替换。杀毒软件常常这样占用刚写过的文件，等一下再写就行。 */
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void configFilesInUseAreWrittenAfterAMoment(GameTestHelper helper) throws Exception {

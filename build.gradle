@@ -241,7 +241,8 @@ dependencies {
     implementation(fg.deobf("dev.ftb.mods:ftb-quests-forge:${ftbquests_version}")) { transitive = false }
     implementation(fg.deobf("dev.ftb.mods:ftb-library-forge:${ftblibrary_version}")) { transitive = false }
     implementation(fg.deobf("dev.ftb.mods:ftb-teams-forge:${ftbteams_version}")) { transitive = false }
-    implementation fg.deobf("curse.maven:contact-love-rekindled-1326820:${contact_love_rekindled_forge_20}")
+    // The weekly test passes another Contact version from here.
+    implementation fg.deobf(project.findProperty('contact_dependency') ?: "curse.maven:contact-love-rekindled-1326820:${contact_love_rekindled_forge_20}")
     implementation fg.deobf("curse.maven:oelib-1319210:${oelib_forge_20}")
     add('oelibJarJar', fg.deobf("curse.maven:oelib-1319210:${oelib_forge_20}"))
     compileOnly oelibCompileJars

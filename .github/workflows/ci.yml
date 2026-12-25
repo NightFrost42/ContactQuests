@@ -36,18 +36,23 @@ jobs:
         run: bash gradlew --no-daemon --no-configuration-cache build
       - name: Test release validation rules
         run: python3 tests/release/test-release.py
+      - name: Check the language files
+        run: python3 tests/resources/check-languages.py
       - name: Check the script type declarations and examples
         run: |
           npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types
           npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs
       - name: Run server GameTests
         run: python3 tests/runner/run-tests.py server --run-id ci-server
+      - name: Kill the server again and again and compare the save
+        run: python3 tests/runner/run-tests.py recovery --run-id ci-recovery
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: server-test-results
           path: |
             test-results/ci-server/
+            test-results/ci-recovery/
             run-test-ci-server/logs/
           if-no-files-found: ignore
           retention-days: 14

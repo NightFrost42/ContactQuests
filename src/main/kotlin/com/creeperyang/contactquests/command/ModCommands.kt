@@ -8,6 +8,7 @@ import com.creeperyang.contactquests.network.OpenQuestMessage
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.data.NpcTargetResolver
 import com.creeperyang.contactquests.item.TeamBinderRequests
+import com.creeperyang.contactquests.quest.QuestAudit
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
@@ -40,6 +41,14 @@ object ModCommands {
 
     private val HOLDING_NPC_SUGGESTION_PROVIDER = SuggestionProvider<CommandSourceStack> { context, builder ->
         SharedSuggestionProvider.suggest(NpcLlmService.namesHoldingItems(context.source.level).map { "\"$it\"" }, builder)
+    }
+
+    /** 只提示有用的标签：[owned] 为 true 时是队伍已有的，否则是任务书里用到、队伍还没有的。中文标签要带引号才能执行。 */
+    private fun tagSuggestions(owned: Boolean) = SuggestionProvider<CommandSourceStack> { context, builder ->
+        val team = runCatching { EntityArgument.getPlayer(context, "target") }.getOrNull()?.let(::resolveTeamData)
+        val current = team?.`contactQuests$getTags`().orEmpty()
+        val tags = if (owned) current else QuestAudit.tags(ServerQuestFile.INSTANCE) - current.toSet()
+        SharedSuggestionProvider.suggest(tags.map(StringArgumentType::escapeIfRequired), builder)
     }
 
     @SubscribeEvent
@@ -181,6 +190,7 @@ object ModCommands {
                                         Commands.argument("target", EntityArgument.player())
                                         .then(
                                             Commands.argument("tag", StringArgumentType.string())
+                                                .suggests(tagSuggestions(owned = false))
                                                 .executes { ctx ->
                                                     val target = EntityArgument.getPlayer(ctx, "target")
                                                     val tag = StringArgumentType.getString(ctx, "tag")
@@ -208,17 +218,7 @@ object ModCommands {
                                         Commands.argument("target", EntityArgument.player())
                                         .then(
                                             Commands.argument("tag", StringArgumentType.string())
-                                                .suggests { ctx, builder ->
-                                                    val target = try {
-                                                        EntityArgument.getPlayer(ctx, "target")
-                                                    } catch (_: Exception) {
-                                                        null
-                                                    }
-                                                    target?.let(::resolveTeamData)
-                                                        ?.`contactQuests$getTags`()
-                                                        ?.forEach { builder.suggest(it) }
-                                                    builder.buildFuture()
-                                                }
+                                                .suggests(tagSuggestions(owned = true))
                                                 .executes { ctx ->
                                                     val target = EntityArgument.getPlayer(ctx, "target")
                                                     val tag = StringArgumentType.getString(ctx, "tag")

@@ -94,6 +94,38 @@ public final class ContactQuestsAdminGameTests {
         return (List<ServerPlayer>) field.get(player.server.getPlayerList());
     }
 
+    /** 选中命令补全给出的标签就能执行，中文标签也一样。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void tagCommandsSuggestTagsThatWork(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel().getServer().overworld();
+        var player = player(level);
+        party(player);
+        String id = "cqtest:tagcommand/" + player.getUUID(), given = "废矿的传闻 " + player.getUUID(), required = "cq_required_" + player.getUUID();
+        apply(helper, batch -> {
+            batch.chapter(id);
+            batch.quest(id, id + "/a", Map.of("requiredTags", List.of(required),
+                    "rewards", List.of(Map.of("type", "postcard", "npc", "CQTags", "text", "Hi", "unlockTags", List.of(given)))));
+        });
+        var admin = level.getServer().createCommandSourceStack().withSuppressedOutput();
+        var dispatcher = level.getServer().getCommands().getDispatcher();
+        String command = "contactquests admin tags %s " + player.getScoreboardName() + " ";
+        try {
+            join(player);
+            for (String action : List.of("add", "remove")) for (String tag : List.of(given, required)) {
+                String start = command.formatted(action);
+                var offered = dispatcher.getCompletionSuggestions(dispatcher.parse(start, admin)).get().getList().stream()
+                        .map(com.mojang.brigadier.suggestion.Suggestion::getText).filter(text -> text.contains(tag)).toList();
+                helper.assertTrue(offered.size() == 1 && dispatcher.execute(start + offered.get(0), admin) == 1, action + " " + tag + " suggested " + offered);
+                var left = dispatcher.getCompletionSuggestions(dispatcher.parse(start, admin)).get().getList().stream().anyMatch(entry -> entry.getText().contains(tag));
+                helper.assertTrue(!left, "Still suggested after " + action + ": " + tag);
+            }
+        } finally {
+            leave(player);
+        }
+        apply(helper, batch -> batch.remove(id));
+        helper.succeed();
+    }
+
     /** 让假玩家既能按编号、也能按名字查到。 */
     static void join(ServerPlayer player) throws Exception {
         ContactQuestsReliabilityGameTests.online(player.serverLevel()).put(player.getUUID(), player);

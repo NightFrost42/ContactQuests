@@ -41,7 +41,8 @@ enum class StyleType {
 }
 
 data class MessageData(
-    var text: String = "Hello World!",
+    /** `<default>` 是自带的回信，见 [com.creeperyang.contactquests.data.DefaultReplies]。 */
+    var text: String = "<default>",
     var style: String = "default",
     var isEnder: Boolean = false,
     var weight: Int = 1

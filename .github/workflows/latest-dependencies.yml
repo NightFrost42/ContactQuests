@@ -1,0 +1,66 @@
+# FTB Quests and Contact are updated independently of this mod. Every week this takes the mod as it was
+# built for release and runs it with their newest versions. A failure sends the usual GitHub notification.
+name: Newest dependencies
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Scheduled workflows only run from the default branch, so it tests the other branch as well.
+        include:
+          - branch: master
+            java: '21'
+          - branch: '1.20.1'
+            java: '17'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          persist-credentials: false
+      - name: Normalize gradlew line endings
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the mod with its usual dependencies
+        run: |
+          # On Forge 1.20.1 the tests start the -dev jar: the same build before its names are obfuscated.
+          bash gradlew --no-daemon --no-configuration-cache build $(grep -q "'devJar'" build.gradle && echo devJar)
+          mkdir -p "$RUNNER_TEMP/released"
+          jar="$(ls build/libs/contactquests-*-dev.jar 2>/dev/null || ls build/libs/contactquests-*.jar | grep -vE -- '-(sources|javadoc|all|slim)\.jar$' | head -n 1)"
+          cp "$jar" "$RUNNER_TEMP/released/"
+      - name: Find the newest dependencies
+        id: newest
+        run: |
+          echo "options=$(python3 .github/scripts/latest-dependencies.py 2> versions.txt)" >> "$GITHUB_OUTPUT"
+          { echo '```'; cat versions.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run that build with the newest dependencies
+        env:
+          CQ_GRADLE_ARGS: ${{ steps.newest.outputs.options }}
+        run: |
+          export CQ_PRODUCTION_JAR="$(ls "$RUNNER_TEMP"/released/*.jar)"
+          python3 tests/runner/run-tests.py server --run-id newest-dependencies
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: newest-dependencies-${{ matrix.branch }}
+          path: |
+            test-results/newest-dependencies/
+            run-test-newest-dependencies/logs/
+          if-no-files-found: ignore
+          retention-days: 14

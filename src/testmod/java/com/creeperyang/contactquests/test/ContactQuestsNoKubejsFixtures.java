@@ -208,7 +208,8 @@ public final class ContactQuestsNoKubejsFixtures {
         for (int i = 0; i < mailbox.getContainerSize(); i++) {
             var reply = mailbox.getItem(i);
             if (reply.isEmpty()) continue;
-            if (reply.getItem() instanceof PostcardItem && PostcardItem.getText(reply).equals("Hello World!")) replies += reply.getCount();
+            // 客户端用的是英文；NPC 收下泥土后的自带回信。
+            if (reply.getItem() instanceof PostcardItem && PostcardItem.getText(reply).equals("Your mail has arrived. I have no use for it right now, so I will keep it for you.")) replies += reply.getCount();
             else unexpectedReplies += reply.getCount();
         }
         require(replies == 1 && unexpectedReplies == 0, "NPC SAVE acknowledgement quantity mismatch: replies=" + replies + ", unexpected=" + unexpectedReplies);
