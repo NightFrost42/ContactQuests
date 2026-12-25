@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.quest
 
 import com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines
+import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.quest.QuestKeys.Kind
 import com.creeperyang.contactquests.quest.task.ItemMatchingTask
 import dev.ftb.mods.ftbquests.quest.Chapter
@@ -401,6 +402,8 @@ class QuestGraphBatch private constructor(private val level: ServerLevel, privat
                     active = null
                 }
                 if (keep) batch.commit()
+                // 即使最后什么都没有改，试着加进去再撤回时，FTB 也会认为任务改过，收件人索引就跟着作废了。
+                DataManager.ensureTargetsFresh()
             }
         }
     }

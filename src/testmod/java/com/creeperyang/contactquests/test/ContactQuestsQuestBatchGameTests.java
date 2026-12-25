@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.test;
 
 import com.creeperyang.contactquests.bridge.IQuestExtension;
 import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin;
+import com.creeperyang.contactquests.data.DataManager;
 import com.creeperyang.contactquests.quest.QuestGraphBatch;
 import com.creeperyang.contactquests.quest.QuestGraphService;
 import com.creeperyang.contactquests.quest.QuestGraphSync;
@@ -38,10 +39,13 @@ public final class ContactQuestsQuestBatchGameTests {
     private ContactQuestsQuestBatchGameTests() {}
 
     static QuestGraphBatch.Result run(ServerLevel level, boolean checkOnly, Consumer<QuestGraphBatch> define) {
-        return QuestGraphBatch.Companion.run(level, checkOnly, batch -> {
+        var result = QuestGraphBatch.Companion.run(level, checkOnly, batch -> {
             define.accept(batch);
             return kotlin.Unit.INSTANCE;
         });
+        // 只检查、被撤回和没有变化的批次也不能让收件人索引作废。
+        if (DataManager.targetsDirty) throw new IllegalStateException("The mail index was left out of date by: " + result);
+        return result;
     }
 
     static QuestGraphBatch.Result apply(GameTestHelper helper, Consumer<QuestGraphBatch> define) {
