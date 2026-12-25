@@ -111,7 +111,7 @@
 | `maxRetries` | `5` | 失败后最多连续重试几次 |
 | `delayTicks` | `200` | 第一次重试前等多久，之后每次翻倍 |
 | `maxDelayTicks` | `12000` | 最长等多久 |
-| `onFailure` | `"wait"` | 次数用完后：`"wait"` 保留信件，每隔 `maxDelayTicks` 再试，服务恢复后会自动回信；`"return"` 把信和物品退回 |
+| `onFailure` | `"wait"` | 次数用完后：`"wait"` 保留邮件，每隔 `maxDelayTicks` 再试，服务恢复后会自动回信；`"return"` 把邮件和物品退回 |
 | `pauseWhenOffline` | `true` | 玩家离线时不发请求 |
 
 ### 奖励限制

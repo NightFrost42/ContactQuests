@@ -20,18 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Normalize gradlew line endings
         run: |
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build production mod
         run: bash gradlew --no-daemon --no-configuration-cache build
       - name: Test release validation rules
@@ -48,7 +48,7 @@ jobs:
         run: python3 tests/runner/run-tests.py server --run-id ci-server
       - name: Kill the server again and again and compare the save
         run: python3 tests/runner/run-tests.py recovery --run-id ci-recovery
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: server-test-results

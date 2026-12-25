@@ -61,6 +61,6 @@ To claim a choice reward, the player mails a postcard that names the choice. The
 ```
 
 - `default` is Chinese and `en_us` is English. The language of the player decides.
-- For a special tone, add a group such as `"guild"` and enter `guild` as the letter group of the reward.
+- For a special tone, add a group such as `"guild"` and enter `guild` as the postcard template group of the reward.
 - Placeholders: `{recipient}`, `{player}`, `{quest}`, `{task_goal}` (what the quest asked for) and `{reward}` (the choice).
 - Texts have at most 1500 characters. Every `id` is used once in a group. A larger `weight` appears more often.
