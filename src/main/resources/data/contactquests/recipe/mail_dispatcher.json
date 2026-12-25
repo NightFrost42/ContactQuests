@@ -1,0 +1,12 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "category": "misc",
+    "pattern": ["IWI", "IBI", "IDI"],
+    "key": {
+        "I": { "item": "minecraft:iron_ingot" },
+        "W": { "item": "contact:wrapping_paper" },
+        "B": { "item": "minecraft:barrel" },
+        "D": { "item": "minecraft:dropper" }
+    },
+    "result": { "id": "contactquests:mail_dispatcher", "count": 1 }
+}

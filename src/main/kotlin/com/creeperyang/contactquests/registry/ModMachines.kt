@@ -3,6 +3,8 @@ package com.creeperyang.contactquests.registry
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.machine.MailCollectorBlock
 import com.creeperyang.contactquests.machine.MailCollectorBlockEntity
+import com.creeperyang.contactquests.machine.MailDispatcherBlock
+import com.creeperyang.contactquests.machine.MailDispatcherBlockEntity
 import com.creeperyang.contactquests.machine.MailMachineItem
 import com.mojang.datafixers.DSL
 import net.minecraft.core.registries.Registries
@@ -29,6 +31,12 @@ object ModMachines {
         BlockEntityType.Builder.of(::MailCollectorBlockEntity, COLLECTOR.get()).build(DSL.remainderType())
     }
 
+    val DISPATCHER: DeferredHolder<Block, MailDispatcherBlock> = BLOCKS.register("mail_dispatcher") { -> MailDispatcherBlock(properties(MapColor.COLOR_RED)) }
+    val DISPATCHER_ITEM: DeferredHolder<Item, MailMachineItem> = ModItems.ITEMS.register("mail_dispatcher") { -> MailMachineItem(DISPATCHER.get(), Item.Properties()) }
+    val DISPATCHER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<MailDispatcherBlockEntity>> = ENTITIES.register("mail_dispatcher") { ->
+        BlockEntityType.Builder.of(::MailDispatcherBlockEntity, DISPATCHER.get()).build(DSL.remainderType())
+    }
+
     fun register(eventBus: IEventBus) {
         BLOCKS.register(eventBus)
         ENTITIES.register(eventBus)
@@ -41,5 +49,6 @@ object ModMachines {
     private fun fillTabs(event: BuildCreativeModeTabContentsEvent) {
         if (event.tabKey != CreativeModeTabs.FUNCTIONAL_BLOCKS && event.tabKey.location().namespace != "contact") return
         event.accept(COLLECTOR_ITEM.get())
+        event.accept(DISPATCHER_ITEM.get())
     }
 }

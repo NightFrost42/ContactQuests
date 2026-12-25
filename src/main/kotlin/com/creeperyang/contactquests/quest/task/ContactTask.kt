@@ -35,7 +35,7 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     override fun getMaxProgress(): Long = count
 
     /** 要寄的东西，不含数量，例如“铁锭”。 */
-    protected abstract fun itemName(): Component
+    abstract fun itemName(): Component
 
     /** 要寄的东西和数量，例如“铁锭 ×64”。 */
     fun contentName(): Component = contentName(count)

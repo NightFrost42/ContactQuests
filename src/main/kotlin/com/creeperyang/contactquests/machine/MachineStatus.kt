@@ -13,7 +13,16 @@ enum class MachineState(val color: ChatFormatting) {
     NO_TEAM(ChatFormatting.RED),
     NO_MAILBOX(ChatFormatting.RED),
     OTHER_MAILBOX(ChatFormatting.RED),
-    FULL(ChatFormatting.GOLD)
+    FULL(ChatFormatting.GOLD),
+    WAITING(ChatFormatting.GREEN),
+    NO_POSTBOX(ChatFormatting.RED),
+    NO_RECIPIENT(ChatFormatting.GOLD),
+    UNKNOWN_RECIPIENT(ChatFormatting.RED),
+    AI_RECIPIENT(ChatFormatting.RED),
+    NOT_NEEDED(ChatFormatting.GOLD),
+    WRAPPING(ChatFormatting.RED),
+    NOT_MAIL(ChatFormatting.RED),
+    BY_HAND(ChatFormatting.RED)
 }
 
 /** 右键、界面和 Jade 上显示的那句话：正在做什么，或者为什么没有动。 */

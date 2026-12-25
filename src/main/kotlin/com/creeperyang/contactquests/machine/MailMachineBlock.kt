@@ -77,6 +77,20 @@ abstract class MailMachineBlock(properties: Properties) : BaseEntityBlock(proper
     }
 }
 
+class MailDispatcherBlock(properties: Properties) : MailMachineBlock(properties) {
+    override fun codec(): MapCodec<MailDispatcherBlock> = CODEC
+    override fun newBlockEntity(pos: BlockPos, state: BlockState) = MailDispatcherBlockEntity(pos, state)
+
+    override fun neighborChanged(state: BlockState, level: Level, pos: BlockPos, neighbor: Block, neighborPos: BlockPos, moved: Boolean) {
+        if (!level.isClientSide) (level.getBlockEntity(pos) as? MailDispatcherBlockEntity)?.signal(level.hasNeighborSignal(pos))
+        super.neighborChanged(state, level, pos, neighbor, neighborPos, moved)
+    }
+
+    private companion object {
+        val CODEC: MapCodec<MailDispatcherBlock> = simpleCodec(::MailDispatcherBlock)
+    }
+}
+
 class MailCollectorBlock(properties: Properties) : MailMachineBlock(properties) {
     override fun codec(): MapCodec<MailCollectorBlock> = CODEC
     override fun newBlockEntity(pos: BlockPos, state: BlockState) = MailCollectorBlockEntity(pos, state)

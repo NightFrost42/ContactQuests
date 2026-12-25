@@ -28,7 +28,9 @@ class TaskDeliverySavedData : SavedData() {
         val amount: Long,
         val teamId: UUID?,
         val item: String = "",
-        var blocked: Boolean = false
+        var blocked: Boolean = false,
+        /** 自动寄出的邮件，送达时不提示。 */
+        val quiet: Boolean = false
     )
 
     private val queue = DeliveryQueue<PendingParcel>({ it.teamId }) { it.playerUUID }
@@ -59,9 +61,11 @@ class TaskDeliverySavedData : SavedData() {
 
     @JvmOverloads
     fun addParcel(player: ServerPlayer, taskId: Long, duration: Int, target: String, amount: Long, teamId: UUID,
-                  item: String = "") {
+                  item: String = "") = addParcel(player.uuid, taskId, duration, target, amount, teamId, item, false)
+
+    fun addParcel(sender: UUID, taskId: Long, duration: Int, target: String, amount: Long, teamId: UUID, item: String, quiet: Boolean) {
         require(amount > 0) { "A task delivery must contain a positive submitted amount" }
-        enqueue(PendingParcel(player.uuid, taskId, duration, target, amount, teamId, item))
+        enqueue(PendingParcel(sender, taskId, duration, target, amount, teamId, item, quiet = quiet))
         setDirty()
     }
 
@@ -170,7 +174,7 @@ class TaskDeliverySavedData : SavedData() {
 
         val player = level.server.playerList.getPlayer(parcel.playerUUID)
 
-        if (player != null) {
+        if (player != null && !parcel.quiet) {
             val notificationKey = Pair(parcel.playerUUID, parcel.target)
 
             if (!notifiedTargets.contains(notificationKey)) {
@@ -197,6 +201,7 @@ class TaskDeliverySavedData : SavedData() {
             pTag.putLong("taskId", p.taskId)
             pTag.putInt("ticks", queue.remaining(ticket))
             if (p.blocked) pTag.putBoolean("blocked", true)
+            if (p.quiet) pTag.putBoolean("quiet", true)
             if (p.item.isNotEmpty()) pTag.putString("item", p.item)
             pTag.putString("target", p.target)
             pTag.putLong("amount", p.amount)
@@ -239,7 +244,7 @@ class TaskDeliverySavedData : SavedData() {
                     pTag.getString("target"),
                     amount,
                     if (pTag.hasUUID("team")) pTag.getUUID("team") else null,
-                    pTag.getString("item"), pTag.getBoolean("blocked")
+                    pTag.getString("item"), pTag.getBoolean("blocked"), pTag.getBoolean("quiet")
                 ))
             }
             return data

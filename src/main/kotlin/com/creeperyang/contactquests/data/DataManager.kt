@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.data
 
 import com.creeperyang.contactquests.compat.OptionalMixinPlugin
+import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.quest.reward.ParcelRewardBase
@@ -9,13 +10,17 @@ import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
+import com.flechazo.contact.common.item.PostcardItem
+import com.flechazo.contact.common.item.RedPacketItem
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
+import dev.ftb.mods.ftbquests.quest.TeamData
 import dev.ftb.mods.ftbquests.quest.task.Task
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
 import java.util.stream.Collectors
+import net.minecraft.server.level.ServerLevel
 
 /** 邮件任务索引注册表与收信分发总路由，对外维护任务映射缓存并将目标解析与分配委托给专门子模块。 */
 object DataManager {
@@ -132,6 +137,32 @@ object DataManager {
     fun acceptsNpcMail(player: ServerPlayer, name: String): Boolean =
         NpcTargetResolver.acceptsNpcMail(player, name)
 
+
+    /** 不分大小写找到这个 NPC，返回它真正的名字；没有这个 NPC 时返回 null。 */
+    internal fun findNpc(level: ServerLevel, input: String): String? {
+        if (input.isBlank()) return null
+        for (name in listOf(input, input.trim())) if (NpcTargetResolver.isNpc(level, name)) return name
+        return sequenceOf(parcelReceiver.keys, redPacketReceiver.keys, postcardReceiver.keys, rewardSenders,
+            KubeJSNpcSavedData.get(level).getAllNpcs().keys, NpcLlmConfig.names()).flatten().firstOrNull { it.equals(input.trim(), true) }
+    }
+
+    private fun strategyOf(mail: ItemStack): TaskMailAllocator.TaskStrategy<out ContactTask> = when (mail.item) {
+        is PostcardItem -> postcardStrategy
+        is RedPacketItem -> redPacketStrategy
+        else -> parcelStrategy
+    }
+
+    /** 试算 [items] 里哪些是 [recipient] 现在需要的。[mail] 只用来区分包裹、红包和明信片。 */
+    internal fun demand(sender: MailSender, data: TeamData, mail: ItemStack, items: List<ItemStack>, recipient: String) =
+        TaskMailAllocator.demand(sender, data, items, recipient, strategyOf(mail))
+
+    /** 把一封邮件里的 [items] 记到任务上，返回没有用上的。 */
+    internal fun allocate(sender: MailSender, data: TeamData, mail: ItemStack, items: List<ItemStack>, recipient: String): List<ItemStack> =
+        TaskMailAllocator.allocate(sender, data, items, mail, recipient, strategyOf(mail))
+
+    /** [recipient] 现在还缺东西的第一个包裹任务。 */
+    internal fun openParcelTask(data: TeamData, recipient: String): ParcelTask? = parcelReceiver[recipient].orEmpty()
+        .mapNotNull(parcelTasks::get).firstOrNull { TaskMailAllocator.isOpen(it, data) && TaskMailAllocator.missing(it, data) > 0 }
 
     fun matchParcelTaskItem(
         player: ServerPlayer,

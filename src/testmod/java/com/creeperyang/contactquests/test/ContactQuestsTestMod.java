@@ -33,6 +33,7 @@ public final class ContactQuestsTestMod {
     public ContactQuestsTestMod(IEventBus modBus) {
         dev.ftb.mods.ftbquests.integration.item_filtering.ItemMatchingSystem.INSTANCE.registerFilterAdapter(new ContactQuestsTestTagAdapter());
         modBus.addListener(this::registerGameTests);
+        if (!net.neoforged.fml.ModList.get().isLoaded("create")) registerPackageData(modBus);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
         NeoForge.EVENT_BUS.addListener(this::prefillAutofillContainer);
         NeoForge.EVENT_BUS.register(ContactQuestsTestServerController.class);
@@ -44,6 +45,17 @@ public final class ContactQuestsTestMod {
         if (Boolean.getBoolean("contactquests.test.server")) {
             net.minecraft.gametest.framework.GlobalTestReporter.replaceWith(new ContactQuestsGameTestReporter());
         }
+    }
+
+    /** 没有安装机械动力时，用同样的编号和格式代替它的包裹数据。 */
+    private static void registerPackageData(IEventBus modBus) {
+        var types = net.neoforged.neoforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, "create");
+        types.register("package_contents", () -> net.minecraft.core.component.DataComponentType.<net.minecraft.world.item.component.ItemContainerContents>builder()
+                .persistent(net.minecraft.world.item.component.ItemContainerContents.CODEC)
+                .networkSynchronized(net.minecraft.world.item.component.ItemContainerContents.STREAM_CODEC).build());
+        types.register("package_address", () -> net.minecraft.core.component.DataComponentType.<String>builder()
+                .persistent(com.mojang.serialization.Codec.STRING).networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8).build());
+        types.register(modBus);
     }
 
     private void registerGameTests(net.neoforged.neoforge.event.RegisterGameTestsEvent event) {

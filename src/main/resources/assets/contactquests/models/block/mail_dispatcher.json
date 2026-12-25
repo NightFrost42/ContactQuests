@@ -1,0 +1,35 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "contact:block/center_mailbox_side",
+        "side": "contact:block/center_mailbox_side",
+        "top": "contact:block/center_mailbox_top",
+        "bottom": "contact:block/center_mailbox_bottom",
+        "front": "contact:block/red_postbox_0"
+    },
+    "elements": [
+        {
+            "from": [0, 0, 1],
+            "to": [16, 16, 16],
+            "faces": {
+                "north": { "texture": "#side", "uv": [0, 0, 16, 16] },
+                "south": { "texture": "#side", "uv": [0, 0, 16, 16], "cullface": "south" },
+                "east": { "texture": "#side", "uv": [0, 0, 15, 16], "cullface": "east" },
+                "west": { "texture": "#side", "uv": [1, 0, 16, 16], "cullface": "west" },
+                "up": { "texture": "#top", "uv": [0, 1, 16, 16], "cullface": "up" },
+                "down": { "texture": "#bottom", "uv": [0, 0, 16, 15], "cullface": "down" }
+            }
+        },
+        {
+            "from": [2, 1, 0],
+            "to": [14, 15, 1],
+            "faces": {
+                "north": { "texture": "#front", "uv": [0, 0.5, 6, 7.5], "cullface": "north" },
+                "east": { "texture": "#front", "uv": [0, 0.5, 0.5, 7.5] },
+                "west": { "texture": "#front", "uv": [5.5, 0.5, 6, 7.5] },
+                "up": { "texture": "#front", "uv": [0, 0.5, 6, 1] },
+                "down": { "texture": "#front", "uv": [0, 7, 6, 7.5] }
+            }
+        }
+    ]
+}
