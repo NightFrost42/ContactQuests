@@ -6413,6 +6413,16 @@
       ]
     },
     {
+      "id": "gametest.untitledMailHasReadableNames",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Tasks and rewards without a title appear in server messages under a readable name, never as a language key",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.mail.progress",
       "scope": "client",
       "required": true,

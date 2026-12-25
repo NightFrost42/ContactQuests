@@ -38,6 +38,34 @@ public final class ContactQuestsMailTextGameTests {
         }
         return contents;
     }
+    /** 没写标题的任务和奖励，服务器发出的提示里也要有看得懂的名字，不能是语言键。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void untitledMailHasReadableNames(GameTestHelper helper) {
+        String id = "cqtest:names/" + UUID.randomUUID();
+        var mail = new ArrayList<Map<String, Object>>();
+        for (String type : List.of("parcel", "red_packet")) mail.add(Map.of("type", type, "npc", "CQNames", "item", "minecraft:coal"));
+        mail.add(Map.of("type", "postcard", "npc", "CQNames", "text", "Hello"));
+        var rewards = new ArrayList<>(mail);
+        for (String type : List.of("parcel_random", "parcel_all_table", "parcel_choice")) {
+            rewards.add(Map.of("type", type, "npc", "CQNames", "tableData", Map.of("rewards", List.of(Map.of("item", "minecraft:apple")))));
+        }
+        ContactQuestsQuestBatchGameTests.apply(helper, batch -> {
+            batch.chapter(id);
+            batch.quest(id, id + "/a", Map.of("tasks", mail, "rewards", rewards));
+        });
+        var quest = ContactQuestsQuestBatchGameTests.quest(id + "/a");
+        var objects = new ArrayList<dev.ftb.mods.ftbquests.quest.QuestObjectBase>(quest.getTasks());
+        objects.addAll(quest.getRewards());
+        helper.assertTrue(objects.size() == 9, "Unexpected quest: " + objects.size());
+        for (var object : objects) {
+            String name = com.creeperyang.contactquests.quest.QuestTexts.INSTANCE.name(object).getString();
+            helper.assertTrue(!name.isBlank() && !name.contains("contactquests.") && !name.contains("ftbquests."),
+                    object.getClass().getSimpleName() + " is shown as " + name);
+        }
+        ContactQuestsQuestBatchGameTests.apply(helper, batch -> batch.remove(id));
+        helper.succeed();
+    }
+
     private static ErrorSolveData rule(StyleType style, String template) {
         var rule = new ErrorSolveData(); rule.setReturnType(ErrorSolveType.NOW); rule.setStyleType(style);
         rule.setStyle("contact:creeper");

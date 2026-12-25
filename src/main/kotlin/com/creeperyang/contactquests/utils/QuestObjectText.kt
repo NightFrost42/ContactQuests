@@ -3,10 +3,8 @@ package com.creeperyang.contactquests.utils
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
 import com.creeperyang.contactquests.quest.reward.ParcelRandomReward
 import com.creeperyang.contactquests.quest.reward.ParcelReward
-import com.creeperyang.contactquests.quest.reward.PostcardReward
 import com.creeperyang.contactquests.quest.reward.RedPacketReward
 import com.creeperyang.contactquests.quest.task.ParcelTask
-import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile
 import dev.ftb.mods.ftbquests.quest.Quest
@@ -33,15 +31,11 @@ object QuestObjectText {
             is ItemReward -> itemTitle(obj.item, obj.count)
             is ParcelReward -> itemTitle(obj.item, obj.count)
             is RedPacketReward -> itemTitle(obj.item, obj.count)
-            is PostcardReward -> Component.translatable("contactquests.reward.postcard")
-            is ParcelChoiceReward -> Component.translatable("contactquests.reward.parcel_choice")
-            is ParcelRandomReward -> obj.table?.takeIf { it.rawTitle.isNotBlank() }
-                ?.let { Component.literal(it.rawTitle) }
-                ?: Component.translatable("contactquests.reward.parcel_random")
+            is ParcelRandomReward -> obj.table?.rawTitle?.takeIf { it.isNotBlank() && obj !is ParcelChoiceReward }
+                ?.let(Component::literal) ?: obj.type.displayName.copy()
             is ItemTask -> itemTitle(obj.itemStack, obj.maxProgress)
             is ParcelTask -> itemTitle(obj.itemStack, obj.count)
             is RedPacketTask -> itemTitle(obj.itemStack, obj.count)
-            is PostcardTask -> Component.translatable("contactquests.task.postcard")
             is Reward -> obj.type.displayName.copy()
             is Task -> obj.type.displayName.copy()
             else -> Component.literal(obj.codeString)
