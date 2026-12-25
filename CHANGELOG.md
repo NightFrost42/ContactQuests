@@ -14,6 +14,7 @@ All notable changes to **ContactQuests** are documented in this file.
 - **取件台**　贴着队伍邮箱放，自动拆开包裹和信，漏斗可以把货物取走。明信片、红包、自选奖励和线索信留在邮箱里，等你亲手打开。
 - **寄件台**　贴着邮筒放，把送进来的货物打包寄给收件人，和手动寄件一样消耗信封或包装纸。只收任务还缺的数量。
 - **派件升级**　装进寄件台后，自动挑选队伍的包裹任务寄出。先寄哪个有四种选择：按任务书顺序、先完成快的、轮流推进、只寄置顶的。只能选一边的任务会等你决定。
+- **谁的机器**　取件台和寄件台替绑定的队伍做事，只有队员能打开。直接放下就归你的队伍；想让别人或机器替你放，先拿在手里潜行右键绑定。拆掉就解除绑定，离队的人留下的绑定作废。
 - **机械动力联动**　寄件台直接收机械动力 6 的包裹，按包裹上的地址寄出，装不下时分成几封。取件台拆出的货物也可以接打包机。不装机械动力时，用原版漏斗一样能用。
 
 **整合包作者**
@@ -47,6 +48,7 @@ The documentation is on the [wiki](https://github.com/NightFrost42/ContactQuests
 - **Mail Collector** Place it next to your team's mailbox. It unpacks parcels and letters, and hoppers can take the goods out. Postcards, red packets, choice rewards and letters with a clue stay in the mailbox for you to open.
 - **Mail Dispatcher** Place it next to a postbox. It packs the goods you feed it and mails them to the recipient, using envelopes or wrapping paper as you would by hand. It only accepts what quests still need.
 - **Dispatch Upgrade** Put it into a Mail Dispatcher to pick your team's parcel quests automatically. Choose what goes first: quest book order, closest to done, taking turns, or pinned quests only. Quests that close another path wait for your decision.
+- **Whose machine** Both machines work for one team, and only its members can open them. Placing one binds it to your team. To have someone else or a machine place it, bind it first by sneaking and right-clicking with it in hand. Breaking it removes the binding, and a binding made by someone who has left the team no longer counts.
 - **Create support** The Mail Dispatcher accepts Create 6 packages, mails them to the address on the package, and splits those that do not fit. Goods from a Mail Collector can go on to a Packager. Without Create, everything works with hoppers.
 
 **Pack authors**
