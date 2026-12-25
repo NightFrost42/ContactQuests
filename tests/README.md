@@ -40,6 +40,7 @@ npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types
 
 - 文档只放在 `master` 分支。要在 1.20.1 上执行文档里的例子，把环境变量 `CQ_WIKI` 指向这里的 `docs/wiki`。
 - `.github/workflows/latest-dependencies.yml` 每周用最新的 FTB 三件和 Contact 测试两个分支：先按平常的依赖编译，再把这个 jar 放进最新依赖里运行。本地可以用 `CQ_GRADLE_ARGS` 和 `CQ_PRODUCTION_JAR` 做同样的事。
+- 公开仓库 60 天没有活动时，GitHub 会停用定时任务。上面的工作流每次定时运行时，由单独的 `stay-enabled` 任务重新启用自己。GitHub 没有说明这样做是否重新计算 60 天；万一仍被停用，在 Actions 页面点一次 Enable workflow。
 
 ## 2.2.2 修复回归（随 2.3.0 发布）
 

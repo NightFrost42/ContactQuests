@@ -64,3 +64,19 @@ jobs:
             run-test-newest-dependencies/logs/
           if-no-files-found: ignore
           retention-days: 14
+
+  # GitHub turns off scheduled workflows in public repositories after 60 days without activity, and nobody
+  # would notice. Each scheduled run asks GitHub to enable this workflow again. The token of this job can
+  # only manage Actions; it cannot change the code. GitHub does not document whether this restarts the
+  # 60 days. If the workflow is turned off anyway, enable it once on the Actions page.
+  stay-enabled:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Enable this workflow again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/latest-dependencies.yml/enable"
