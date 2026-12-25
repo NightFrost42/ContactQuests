@@ -23,7 +23,7 @@ ContactEvents.quests(b => {
     ],
     rewards: [
       { type: 'parcel', npc: 'A', item: Item.of('minecraft:apple', 3), randomBonus: 2, unlockTags: ['x'], teamReward: true },
-      { type: 'parcel_choice', tableData: { rewards: [{ item: 'minecraft:apple', weight: 1 }] }, optionLabels: ['x'] },
+      { type: 'parcel_choice', tableData: { rewards: [{ item: 'minecraft:apple', weight: 1 }, { type: 'parcel', npc: 'A', item: 'minecraft:stick' }] }, optionLabels: ['x'] },
       { type: 'command', command: 'say {p}', auto: 'enabled' },
       { type: 'othermod:thing', whatever: 1 }
     ]
@@ -49,6 +49,8 @@ ContactEvents.quests(b => {
   b.quest('a', 'a/1', { rewards: [{ type: 'parcel', count: '4' }] })
   // @ts-expect-error 奖励没有 matchComponents。
   b.quest('a', 'a/1', { rewards: [{ type: 'parcel', matchComponents: 'none' }] })
+  // @ts-expect-error 奖励表里的包裹没有 amount。
+  b.quest('a', 'a/1', { rewards: [{ type: 'parcel_random', tableData: { rewards: [{ type: 'parcel', amount: 2 }] } }] })
   // @ts-expect-error 缺少 type。
   b.quest('a', 'a/1', { tasks: [{ item: 'minecraft:apple' }] })
 

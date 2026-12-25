@@ -32,6 +32,7 @@ internal class DeliveryQueue<T>(
     fun until(deadline: Long) = (deadline - clock).coerceAtLeast(0).toInt()
     fun remaining(ticket: Ticket<T>) = until(ticket.due)
     fun all(): Sequence<Ticket<T>> = entries.asSequence()
+    fun pending(): Sequence<Pair<T, Int>> = all().map { it.mail to remaining(it) }
     fun forPlayer(player: UUID, teamId: UUID?) = players[player to teamId].orEmpty()
 
     fun records(player: UUID, teamId: UUID?, map: (Ticket<T>) -> MailRecord): MailSource {

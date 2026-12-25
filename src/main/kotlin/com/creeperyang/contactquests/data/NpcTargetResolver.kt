@@ -5,13 +5,14 @@ import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.llm.NpcLlmSavedData
-import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
+import com.creeperyang.contactquests.llm.NpcLlmService
 import com.creeperyang.contactquests.quest.reward.ParcelRewardBase
 import com.creeperyang.contactquests.quest.task.ContactTask
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.TeamData
 import dev.ftb.mods.ftbquests.quest.task.Task
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
 
@@ -90,14 +91,24 @@ internal object NpcTargetResolver {
         return hidden
     }
 
-    fun acceptsNpcMail(player: ServerPlayer, name: String): Boolean {
+    fun acceptsNpcMail(player: ServerPlayer, name: String): Boolean = isNpc(player.serverLevel(), name)
+
+    fun isNpc(level: ServerLevel, name: String): Boolean {
         DataManager.ensureTargetsFresh()
         return DataManager.parcelReceiver.containsKey(name) ||
             DataManager.redPacketReceiver.containsKey(name) ||
             DataManager.postcardReceiver.containsKey(name) ||
             DataManager.rewardSenders.contains(name) ||
-            KubeJSNpcSavedData.get(player.serverLevel()).getNpcData(name) != null ||
+            KubeJSNpcSavedData.get(level).getNpcData(name) != null ||
             NpcLlmConfig.npc(name) != null
+    }
+
+    /** 还被任务、奖励、AI 或脚本用到，或者替玩家收着物品的全部 NPC。 */
+    fun activeNames(level: ServerLevel): Set<String> {
+        DataManager.ensureTargetsFresh()
+        return NpcLlmConfig.current().npcs.keys + NpcLlmService.namesHoldingItems(level) +
+            KubeJSNpcSavedData.get(level).getAllNpcs().keys + CollectionSavedData.get(level).namesHoldingItems() +
+            DataManager.parcelReceiver.keys + DataManager.redPacketReceiver.keys + DataManager.postcardReceiver.keys + DataManager.rewardSenders
     }
 
     private fun unlockedOrCompletedQuestTargets(teamData: TeamData?): Set<String> {

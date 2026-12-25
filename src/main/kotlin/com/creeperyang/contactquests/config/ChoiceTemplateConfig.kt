@@ -21,13 +21,19 @@ object ChoiceTemplateConfig {
             gson.fromJson<Map<String, List<Template>>>(it, type)
         }
 
+    /** 配置文件没有生效的原因，正常时为 null。 */
+    var problem: String? = null
+        private set
+
     fun reload() {
+        problem = null
         try {
             java.nio.file.Files.createDirectories(path.parent)
             if (!java.nio.file.Files.exists(path)) java.nio.file.Files.writeString(path, gson.toJson(groups))
             val loaded: Map<String, List<Template>> = gson.fromJson(java.nio.file.Files.readString(path), type)
             configure(loaded)
         } catch (e: Exception) {
+            problem = ConfigFiles.reason(e)
             ContactQuests.warn("Choice template configuration rejected: %s", e.message)
         }
     }

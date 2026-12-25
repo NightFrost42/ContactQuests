@@ -9,6 +9,7 @@ import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.Tag
+import net.minecraft.network.chat.Component
 
 /**
  * 读写 FTB 的标题、副标题与描述。这个版本的 FTB 只存一份文字，不分语言，
@@ -37,6 +38,9 @@ internal object QuestTexts {
 
     /** 直接写在对象存盘数据里的文字字段。 */
     val data = setOf("title", "subtitle", "description")
+
+    /** 服务器上显示的标题。没有写标题时用第一个子任务的说明。 */
+    fun name(obj: QuestObjectBase): Component = QuestObjectText.safeTitle(obj)
 
     fun locales(file: ServerQuestFile): Set<String> = setOf(locale(file))
 

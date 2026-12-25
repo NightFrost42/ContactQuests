@@ -26,6 +26,8 @@ class KubeJSMailQueueSavedData : SavedData() {
 
     private fun enqueue(mail: PendingMail) = queue.add(mail, mail.ticksLeft)
 
+    internal fun pending() = queue.pending()
+
     internal fun active(player: UUID, team: UUID?) = queue.records(player, team) {
         MailRecord(MailKind.NPC, MailState.TRANSIT, it.mail.recipient, ticks = queue.remaining(it))
     }

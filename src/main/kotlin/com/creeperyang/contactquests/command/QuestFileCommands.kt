@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.command
 
 import com.creeperyang.contactquests.ContactQuests
+import com.creeperyang.contactquests.config.ConfigFiles
 import com.creeperyang.contactquests.config.StarterFiles
 import com.creeperyang.contactquests.quest.QuestFiles
 import com.creeperyang.contactquests.quest.QuestGraphSettings
@@ -114,8 +115,7 @@ internal object QuestFileCommands {
         source.sendFailure(Component.translatable("contactquests.command.import.missing", fileName))
         0
     } catch (e: Exception) {
-        // JSON 写错时，真正的原因和行号在内层异常里。
-        source.sendFailure(Component.translatable("contactquests.command.file_error", fileName, e.cause?.message ?: e.message ?: e.toString()))
+        source.sendFailure(Component.translatable("contactquests.command.file_error", fileName, ConfigFiles.reason(e)))
         ContactQuests.LOGGER.warn("Could not process {}", fileName, e)
         0
     }

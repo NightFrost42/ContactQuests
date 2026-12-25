@@ -12,6 +12,7 @@ import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObject
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.reward.ItemReward
+import dev.ftb.mods.ftbquests.quest.reward.Reward
 import dev.ftb.mods.ftbquests.quest.task.Task
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.DoubleTag
@@ -23,6 +24,8 @@ import net.minecraft.nbt.Tag
 import java.util.Locale
 
 internal object QuestGraphValidation {
+    const val MAX_CHOICES = 128
+
     /** 从 [from] 沿前置能走到 [target] 时，返回途经的对象。前置可以是子任务（算它的任务）或章节（算里面全部任务）。 */
     fun dependencyPath(from: QuestObject, target: Long): List<QuestObject>? {
         val cameFrom = hashMapOf<Long, QuestObject?>(from.id to null)
@@ -54,23 +57,16 @@ internal object QuestGraphValidation {
             "A red packet reward needs a positive count and item"
         }
         if (obj is ParcelChoiceReward) {
-            require(ChoiceTemplateConfig.hasGroup(obj.templateGroup)) {
-                "Unknown choice template group"
-            }
-            require(obj.table == null || obj.table!!.weightedRewards.size <= 128) {
-                "Choice table exceeds 128 entries"
-            }
-            require(obj.table?.weightedRewards.orEmpty().all { entry ->
-                entry.reward is ItemReward ||
-                    entry.reward is ParcelReward ||
-                    entry.reward is RedPacketReward ||
-                    entry.reward is PostcardReward
-            }) {
-                "Choice options must be item or Contact mail rewards"
-            }
+            require(ChoiceTemplateConfig.hasGroup(obj.templateGroup)) { "Unknown choice template group" }
+            val options = obj.table?.weightedRewards.orEmpty()
+            require(options.size <= MAX_CHOICES) { "Choice table exceeds $MAX_CHOICES entries" }
+            require(options.all { canBeChosen(it.reward) }) { "Choice options must be item or Contact mail rewards" }
         }
     }
 
+    /** 自选奖励的选项必须能放进邮件。 */
+    fun canBeChosen(reward: Reward): Boolean =
+        reward is ItemReward || reward is ParcelReward || reward is RedPacketReward || reward is PostcardReward
     fun validateInput(obj: QuestObjectBase, data: CompoundTag) {
         // 赶在 FTB 原生 readData 把非法数量默默钳位成 1 之前完成严格校验。
         fun integer(key: String, minimum: Long, maximum: Long): Long? {

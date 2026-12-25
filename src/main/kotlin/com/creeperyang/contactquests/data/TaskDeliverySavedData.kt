@@ -63,6 +63,9 @@ class TaskDeliverySavedData : SavedData() {
         setDirty()
     }
 
+    /** 每份未送达的寄件，以及还要多少 tick。 */
+    internal fun pending() = queue.pending()
+
     fun getPendingAmount(teamId: UUID, taskId: Long): Long =
         index[teamId]?.get(taskId)?.amount?.min(MAX_AMOUNT)?.toLong() ?: 0L
 

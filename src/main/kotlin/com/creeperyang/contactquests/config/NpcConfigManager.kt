@@ -76,6 +76,10 @@ object NpcConfigManager {
     // Only the last successfully read version may be replaced. A failed reload freezes writes.
     private var loadedBytes: ByteArray? = null
 
+    /** 配置文件没有生效的原因，正常时为 null。 */
+    var problem: String? = null
+        private set
+
     fun initFile() {
         CONFIG_DIR.mkdirs()
         loadFromDisk()
@@ -119,8 +123,10 @@ object NpcConfigManager {
             npcMap.clear()
             npcMap.putAll(loaded)
             loadedBytes = bytes
+            problem = null
             return true
         } catch (e: Exception) {
+            problem = ConfigFiles.reason(e)
             ContactQuests.error("读取 npc_config.json 失败，保留原配置并暂停写入，请修复后重载。%s", e)
             return false
         }
@@ -208,6 +214,7 @@ object NpcConfigManager {
             true
         } catch (e: Exception) {
             loadedBytes = null
+            problem = ConfigFiles.reason(e)
             ContactQuests.error("保存 npc_config.json 失败，暂停写入，请检查后重载。%s", e)
             false
         }
