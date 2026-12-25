@@ -68,6 +68,22 @@ You can give it a key under Options → Controls → Key Binds → Contact Quest
 | Waiting for the quest or team | Nothing. It continues when it can |
 | Cancelled | The old team was disbanded or the quest changed. Items and postcards were returned |
 
+## Contacts: who is waiting for me?
+
+Open the **Mail log** and click **Contacts** at the top. Everyone you know is listed, starting with those who are waiting for something.
+
+![Contacts](images/en/contacts.png)
+
+- **The slots on the right** show what someone wants. The number is how many are still missing. Items already on their way are taken off, so you do not send them twice.
+- **Below the name** you see how much mail is on its way, or when you last exchanged mail.
+- Point at a row for details. **Click it** to open the quest, or click a slot to open that task.
+- Type a name or an item into the box below to search. The mouse wheel turns pages.
+- Someone who “likes to get postcards” writes back. Take a postcard, write their name as the recipient and mail it.
+
+People appear once you have exchanged mail, or once you can start a quest that sends them something. Locked quests do not give names away.
+
+The list only helps you remember. You still pack things yourself, send them at a **postbox** and collect replies from your **mailbox**. It opens on the page you looked at last.
+
 ## Mail sent by mistake
 
 It is not lost. Most people send it back with a note. Some keep it for you and return it with your next reward. The modpack decides.
