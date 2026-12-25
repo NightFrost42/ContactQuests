@@ -62,7 +62,7 @@ class RedPacketTask(id: Long, quest: Quest) : ItemMatchingTask(id, quest) {
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
-        config.addString("blessing", blessing, { blessing = it }, "").nameKey = "contactquest.task.red_packet.blessing"
+        config.addString("blessing", blessing, { blessing = it }, "").setNameKey("contactquest.task.red_packet.blessing").setOrder(5)
     }
 
     override fun test(stack: ItemStack): Boolean {
@@ -128,8 +128,8 @@ class RedPacketTask(id: Long, quest: Quest) : ItemMatchingTask(id, quest) {
             if (player != null) getResolvedText(ClientQuestFile.INSTANCE.selfTeamData, player) else blessing
         if (resolvedBlessing.isNotBlank()) {
             list.add(
-                Component.translatable("contactquest.task.redpacket.req_text").withStyle(ChatFormatting.GRAY)
-                    .append(Component.literal(resolvedBlessing).withStyle(ChatFormatting.GOLD))
+                Component.translatable("contactquest.task.redpacket.req_text", Component.literal(resolvedBlessing).withStyle(ChatFormatting.GOLD))
+                    .withStyle(ChatFormatting.GRAY)
             )
             if (normalizeBlessing(resolvedBlessing).length > MAX_TYPED_BLESSING) {
                 list.add(

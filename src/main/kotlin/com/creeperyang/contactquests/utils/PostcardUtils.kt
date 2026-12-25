@@ -14,9 +14,7 @@ import net.minecraft.world.item.Items
 object PostcardUtils {
     val DEFAULT_STYLE_ID: ResourceLocation = ResourceLocation("contact", "stripes")
 
-    fun resolveStyleId(style: String): ResourceLocation =
-        style.trim().takeIf { it.isNotEmpty() }?.let(ResourceLocation::tryParse)?.takeIf { it.path.isNotEmpty() }
-            ?: DEFAULT_STYLE_ID
+    fun resolveStyleId(style: String): ResourceLocation = normalizeStyleId(style) ?: DEFAULT_STYLE_ID
 
     fun normalizeStyleId(style: String?): ResourceLocation? {
         val trimmed = style?.trim().orEmpty()
@@ -24,6 +22,14 @@ object PostcardUtils {
         return if (':' in trimmed) ResourceLocation.tryParse(trimmed)
         else ResourceLocation.tryParse("contact:$trimmed")
     }
+
+    /** 款式名称。附属包没有给卡面起名时显示编号，不露出语言键。 */
+    fun styleName(style: String): Component {
+        val id = ResourceLocation.tryParse(style) ?: return Component.literal(style)
+        return Component.translatableWithFallback("tooltip.postcard.${id.namespace}.${id.path}", id.path)
+    }
+
+    fun styleOf(card: ItemStack): ResourceLocation? = normalizeStyleId(ContactMailNbt.getPostcardStyleRaw(card))
 
     /** 可选的全部卡面，第一项是空字符串，表示不指定。 */
     fun styleIds(): List<String> = listOf("") + ContactCompat.call(ContactCompat.Feature.CARDS, emptyList()) {
@@ -33,7 +39,7 @@ object PostcardUtils {
     /** 读取卡面数据。Contact 改掉卡面格式时返回 [fallback]，界面留空而不崩溃。 */
     inline fun <T> readStyle(styleId: String, fallback: T, read: (PostcardStyle) -> T): T =
         ContactCompat.call(ContactCompat.Feature.CARDS, fallback) {
-            read(PostcardDataManager.getPostcard(normalizeStyleId(styleId) ?: DEFAULT_STYLE_ID))
+            read(PostcardDataManager.getPostcard(resolveStyleId(styleId)))
         }
 
     /** 生成明信片。Contact 改掉相关接口时改发写有同样正文的纸，领奖和打开任务书都不会因此崩溃。 */

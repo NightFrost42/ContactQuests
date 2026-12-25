@@ -6514,6 +6514,106 @@
       "phases": [
         "client-smoke"
       ]
+    },
+    {
+      "id": "client.mail_ui.editor_fields",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "编辑器里每个邮寄字段都有名称和悬停说明，不显示语言键，收件人排在最前",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.mail_ui.default_titles",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "没有写标题的任务显示寄给谁、寄什么、寄多少",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.mail_ui.slip_notes",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "寄件单直接写明缺信纸、缺物品或背包里有几个，不用悬停",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.mail_ui.recipient_picker",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "收件人可以从用过的名字里选，也可以输入新的；取消时不改变，并回到原来的编辑界面",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.mail_ui.postcard_text",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "明信片正文多行编辑、插入占位符、按整个输入框换行；放弃修改前先询问",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.mail_ui.mail_log_wheel",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "邮件记录可以用滚轮翻页，到首页和末页时停住",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.gallery.ui-zh",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "中文下依次打开全部界面并截图，控件不越界、不重叠",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.gallery.ui-en",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "英文下依次打开全部界面并截图，控件不越界、不重叠",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.gallery.ui-min",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "最小窗口（320×240）下依次打开全部界面并截图，控件不越界、不重叠",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.gallery.ui-light",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "浅色任务书主题下依次打开全部界面并截图，控件不越界、不重叠",
+      "phases": [
+        "client-smoke"
+      ]
     }
   ]
 }

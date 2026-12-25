@@ -9,6 +9,7 @@ import dev.ftb.mods.ftbquests.quest.Quest
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.tags.TagKey
 import net.minecraft.world.item.ItemStack
@@ -60,23 +61,18 @@ abstract class ItemMatchingTask(id: Long, quest: Quest) : ContactTask(id, quest)
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
-        config.addItemStack(
-            "item",
-            itemStack,
-            { v: ItemStack -> itemStack = v },
-            ItemStack.EMPTY,
-            true,
-            false
-        ).nameKey =
-            getConfigNameKey()
-
-        config.addTristate("match_nbt", matchNBT, { v: Tristate -> matchNBT = v }, Tristate.DEFAULT)
-        config.addBool("weak_nbt_match", weakNBTmatch, { v: Boolean -> weakNBTmatch = v }, false)
+        config.addItemStack("item", itemStack, { v: ItemStack -> itemStack = v }, ItemStack.EMPTY, true, false)
+            .setNameKey(getConfigNameKey()).setOrder(2)
+        config.addTristate("match_nbt", matchNBT, { v: Tristate -> matchNBT = v }, Tristate.DEFAULT).setOrder(4)
+        config.addBool("weak_nbt_match", weakNBTmatch, { v: Boolean -> weakNBTmatch = v }, false).setOrder(5)
     }
 
     override fun getValidDisplayItems(): MutableList<ItemStack> {
         return ItemMatchingSystem.INSTANCE.getAllMatchingStacks(itemStack)
     }
+
+    override fun itemName(): Component =
+        if (itemStack.isEmpty) Component.translatable("contactquests.task.any_item") else itemStack.hoverName
 
     fun isTargetItem(stack: ItemStack): Boolean {
         if (itemStack.isEmpty) return false

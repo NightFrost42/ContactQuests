@@ -3,6 +3,7 @@ package com.creeperyang.contactquests.quest.reward
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.compat.contact.ContactCompat
+import com.creeperyang.contactquests.config.RecipientConfig
 import com.creeperyang.contactquests.config.TagConfig
 import com.creeperyang.contactquests.data.CollectionSavedData
 import com.creeperyang.contactquests.data.RewardDistributionManager
@@ -156,19 +157,21 @@ abstract class ParcelRewardBase(id: Long, quest: Quest) : Reward(id, quest) {
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
+        // 先是寄什么，再是怎么寄，最后是附带的效果。
         config.addBool("hide_contents", hideContents, { hideContents = it }, false)
             .setNameKey("contactquests.reward.hide_contents")
-        config.addString("target_addressee", targetAddressee, { v -> targetAddressee = v }, "QuestNPC")
+            .setOrder(11)
+        config.add("target_addressee", RecipientConfig(), targetAddressee, { v -> targetAddressee = v }, ContactConfig.defaultTargetAddressee.get())
             .setNameKey("contact.quest.sender_name")
-            .setOrder(-3)
+            .setOrder(1)
 
         config.addBool("is_ender", isEnder, { v -> isEnder = v }, false)
             .setNameKey("contact.quest.is_ender")
-            .setOrder(-2)
+            .setOrder(10)
 
         config.addBool("is_team_reward", enableTeamMultiplier, { v -> enableTeamMultiplier = v }, false)
             .setNameKey("contactquest.reward.is_team_reward")
-            .setOrder(-1)
+            .setOrder(13)
 
         config.addDouble(
             "team_reward_multiplier",
@@ -179,7 +182,7 @@ abstract class ParcelRewardBase(id: Long, quest: Quest) : Reward(id, quest) {
             100.0
         )
             .setNameKey("contactquest.reward.team_reward_multiplier")
-            .setOrder(0)
+            .setOrder(14)
 
         val tagConfig = TagConfig(questFile, unlockTags)
 
@@ -188,6 +191,6 @@ abstract class ParcelRewardBase(id: Long, quest: Quest) : Reward(id, quest) {
             unlockTags.addAll(v)
         }, "")
             .setNameKey("contactquests.config.unlock_tags")
-            .setOrder(-1)
+            .setOrder(12)
     }
 }

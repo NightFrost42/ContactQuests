@@ -119,8 +119,8 @@ open class ParcelRandomReward(id: Long, quest: Quest) : ParcelRewardBase(id, que
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
-        config.add("table", ConfigQuestObject(QuestObjectType.REWARD_TABLE), table, { v -> table = v }, table).nameKey =
-            "ftbquests.reward_table"
+        config.add("table", ConfigQuestObject(QuestObjectType.REWARD_TABLE), table, { v -> table = v }, table)
+            .setNameKey("ftbquests.reward_table").setOrder(2)
     }
 
     @OnlyIn(Dist.CLIENT)

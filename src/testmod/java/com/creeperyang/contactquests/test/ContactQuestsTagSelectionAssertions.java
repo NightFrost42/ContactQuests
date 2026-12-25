@@ -289,7 +289,7 @@ public final class ContactQuestsTagSelectionAssertions {
 
     private static boolean creating(Session s) throws ReflectiveOperationException { return (Boolean) read(s.selector, "isCreating"); }
     private static boolean hasSearch(Session s) throws ReflectiveOperationException { return (Boolean) read(s.selector, "hasSearchBox"); }
-    private static String draft(Session s) throws ReflectiveOperationException { return (String) read(s.selector, "newTagValue"); }
+    private static String draft(Session s) throws ReflectiveOperationException { return (String) read(s.selector, "newName"); }
 
     private static Object read(Object object, String name) throws ReflectiveOperationException {
         for (Class<?> type = object.getClass(); type != null; type = type.getSuperclass()) {

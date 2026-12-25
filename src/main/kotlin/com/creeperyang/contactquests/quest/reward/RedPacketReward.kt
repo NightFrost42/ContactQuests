@@ -101,14 +101,14 @@ class RedPacketReward(id: Long, quest: Quest) : ParcelRewardBase(id, quest) {
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
-        config.addItemStack("item", item, { v -> item = v }, ItemStack.EMPTY, true, false).nameKey =
-            "ftbquests.reward.ftbquests.item"
-        config.addInt("count", count, { v -> count = v }, 1, 1, 8192).nameKey = "ftbquests.reward.parcel.item_count"
-        config.addInt("random_bonus", randomBonus, { v -> randomBonus = v }, 0, 0, 8192).nameKey =
-            "ftbquests.reward.random_bonus"
+        config.addItemStack("item", item, { v -> item = v }, ItemStack.EMPTY, true, false)
+            .setNameKey("contactquests.reward.item").setOrder(2)
+        config.addInt("count", count, { v -> count = v }, 1, 1, 8192).setNameKey("ftbquests.reward.parcel.item_count").setOrder(3)
+        config.addInt("random_bonus", randomBonus, { v -> randomBonus = v }, 0, 0, 8192)
+            .setNameKey("ftbquests.reward.random_bonus").setOrder(4)
 
-        config.addString("blessing", blessing, { v -> blessing = v }, "恭喜发财").nameKey =
-            "contactquest.task.red_packet.blessing"
+        config.addString("blessing", blessing, { v -> blessing = v }, "恭喜发财")
+            .setNameKey("contactquest.task.red_packet.blessing").setOrder(5)
     }
 
     @OnlyIn(Dist.CLIENT)

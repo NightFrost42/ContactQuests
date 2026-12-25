@@ -798,7 +798,7 @@ public final class ContactQuestsAdditionalUiAssertions {
                 replaceText(s.page, (EditBox) read(s.page, "retryIntervalBox"), "");
                 require(configState().equals(new ConfigState(7, 77, s.original.delivery, s.original.addressee)),
                         "Typing alone changed live configuration");
-                done(s);
+                refusedThenDefaults(s);
             }
             case "empty_reopen" -> openConfig(s, defaults(s));
             case "overflow_done" -> {
@@ -808,7 +808,7 @@ public final class ContactQuestsAdditionalUiAssertions {
                 replaceText(s.page, (EditBox) read(s.page, "retryIntervalBox"), overflow);
                 require(configState().equals(new ConfigState(7, 77, s.original.delivery, s.original.addressee)),
                         "Overflow typing changed the independently seeded live configuration before Done");
-                done(s);
+                refusedThenDefaults(s);
             }
             case "overflow_reopen" -> openConfig(s, defaults(s));
             case "toggle_done" -> {
@@ -1053,6 +1053,15 @@ public final class ContactQuestsAdditionalUiAssertions {
     private static void done(ConfigSession s) throws Exception {
         clickVanilla(s.page, vanillaButton(s.page, CommonComponents.GUI_DONE));
         requireMods(s);
+    }
+
+    /** 填错时“完成”不可点，设置保持原样；改回正确的值后可以保存。 */
+    private static void refusedThenDefaults(ConfigSession s) throws Exception {
+        require(!vanillaButton(s.page, CommonComponents.GUI_DONE).active, "Done stays available while a value is wrong");
+        require(configState().equals(new ConfigState(7, 77, s.original.delivery, s.original.addressee)), "A wrong value changed the live settings");
+        replaceText(s.page, (EditBox) read(s.page, "autoFillSpeedBox"), "1");
+        replaceText(s.page, (EditBox) read(s.page, "retryIntervalBox"), "10");
+        done(s);
     }
 
     private static void requireConfig(ConfigSession s) {

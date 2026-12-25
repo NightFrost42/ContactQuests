@@ -11,14 +11,12 @@ import com.creeperyang.contactquests.quest.task.RedPacketTask;
 import com.creeperyang.contactquests.quest.task.TaskRegistry;
 import com.creeperyang.contactquests.quest.reward.RewardRegistry;
 import com.creeperyang.contactquests.utils.ContactMailNbt;
-import com.flechazo.contact.client.gui.screen.EnvelopeScreen;
 import com.flechazo.contact.client.gui.screen.PostboxScreen;
 import com.flechazo.contact.client.gui.screen.PostcardEditScreen;
 import com.flechazo.contact.client.gui.screen.RedPacketEnvelopeScreen;
 import com.flechazo.contact.common.item.ParcelItem;
 import com.flechazo.contact.common.item.PostcardItem;
 import com.flechazo.contact.common.item.RedPacketItem;
-import com.flechazo.contact.common.screenhandler.EnvelopeScreenHandler;
 import com.flechazo.contact.common.screenhandler.PostboxScreenHandler;
 import com.flechazo.contact.common.screenhandler.RedPacketEnvelopeScreenHandler;
 import com.google.gson.GsonBuilder;
@@ -32,7 +30,6 @@ import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
 import dev.ftb.mods.ftblibrary.config.ui.SelectableResource;
 import dev.ftb.mods.ftblibrary.ui.Button;
 import dev.ftb.mods.ftblibrary.ui.ContextMenu;
-import dev.ftb.mods.ftblibrary.ui.ModalPanel;
 import dev.ftb.mods.ftblibrary.ui.Panel;
 import dev.ftb.mods.ftblibrary.ui.TextField;
 import dev.ftb.mods.ftblibrary.ui.Widget;
@@ -48,7 +45,6 @@ import net.minecraft.client.gui.components.toasts.ToastComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
@@ -198,6 +194,18 @@ public final class ContactQuestsClientTestController {
                 }
                 case "player_comfort" -> {
                     if (!ContactQuestsPlayerComfortClientAssertions.run()) {
+                        stepIndex--;
+                        waitTicks = 1;
+                    }
+                }
+                case "ui_gallery" -> {
+                    if (!ContactQuestsUiGallery.run(step)) {
+                        stepIndex--;
+                        waitTicks = 1;
+                    }
+                }
+                case "mail_ui" -> {
+                    if (!ContactQuestsMailUiAssertions.run()) {
                         stepIndex--;
                         waitTicks = 1;
                     }
@@ -2633,12 +2641,17 @@ public final class ContactQuestsClientTestController {
             ((EditBox) readField(screen, "autoFillSpeedBox")).setValue("999");
             ((EditBox) readField(screen, "retryIntervalBox")).setValue("0");
             clickVanillaButton(screen, net.minecraft.network.chat.CommonComponents.GUI_DONE.getString());
-            boolean clamped = config.getAutoFillSpeed().get() == 100 && config.getRetryInterval().get() == 1;
+            boolean refused = mc.screen == screen && config.getAutoFillSpeed().get() == oldSpeed && config.getRetryInterval().get() == oldRetry
+                    && !((net.minecraft.client.gui.components.Button) readField(screen, "doneButton")).active;
+            ((EditBox) readField(screen, "autoFillSpeedBox")).setValue("100");
+            ((EditBox) readField(screen, "retryIntervalBox")).setValue("1");
+            clickVanillaButton(screen, net.minecraft.network.chat.CommonComponents.GUI_DONE.getString());
+            boolean saved = config.getAutoFillSpeed().get() == 100 && config.getRetryInterval().get() == 1;
             config.getAutoFillSpeed().set(oldSpeed); config.getRetryInterval().set(oldRetry);
             config.getEnableDeliveryTime().set(oldDelivery); config.getSPEC().save();
             mc.setScreen(parent);
-            assertCase("client.config.save_cancel_bounds", cancelled && clamped,
-                    "Real Cancel preserved settings; Done clamped speed=100/retry=1; restored original settings");
+            assertCase("client.config.save_cancel_bounds", cancelled && refused && saved,
+                    "Real Cancel preserved settings; Done stays unavailable for 999/0 and nothing is changed silently; 100/1 saves; restored original settings");
         } catch (Exception error) {
             config.getAutoFillSpeed().set(oldSpeed); config.getRetryInterval().set(oldRetry);
             config.getEnableDeliveryTime().set(oldDelivery);
