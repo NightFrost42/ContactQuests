@@ -38,6 +38,8 @@ jobs:
         run: python3 tests/release/test-release.py
       - name: Check the language files
         run: python3 tests/resources/check-languages.py
+      - name: Check the documentation
+        run: python3 docs/check-docs.py
       - name: Check the script type declarations and examples
         run: |
           npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types
