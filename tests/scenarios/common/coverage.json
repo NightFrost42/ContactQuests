@@ -6263,6 +6263,26 @@
       ]
     },
     {
+      "id": "gametest.documentedExamplesWork",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Every script and import file the wiki offers to copy defines its quests, answers letters and runs without errors",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.itemsCanBeWrittenAsInTheGiveCommand",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Items with data written as in /give work as task item, reward and icons, with amounts, and mistakes name the text",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

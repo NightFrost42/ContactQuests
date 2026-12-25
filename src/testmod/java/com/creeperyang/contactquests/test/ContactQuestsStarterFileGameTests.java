@@ -25,6 +25,7 @@ import com.creeperyang.contactquests.config.StarterFiles;
 import com.creeperyang.contactquests.data.CollectionSavedData;
 import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.data.RewardDistributionManager;
+import com.creeperyang.contactquests.quest.QuestFiles;
 import com.creeperyang.contactquests.quest.QuestGraphBatch;
 import com.creeperyang.contactquests.quest.QuestGraphService;
 import com.creeperyang.contactquests.quest.QuestGraphSettings;
@@ -38,10 +39,12 @@ import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
 import dev.ftb.mods.ftbquests.quest.TeamData;
 import dev.ftb.mods.ftbquests.quest.reward.RewardTypes;
 import dev.ftb.mods.ftbquests.quest.task.TaskTypes;
+import java.nio.file.Files;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -263,6 +266,49 @@ public final class ContactQuestsStarterFileGameTests {
 
         chapters.values().forEach(chapter -> QuestGraphService.INSTANCE.deleteChapter(helper.getLevel(), chapter));
         helper.succeed();
+    }
+
+    /** 文档里的每段脚本和每个导入文件都照原样执行一遍；同一页的例子前后相连，所以换页才清理。 */
+    @GameTest(template = "contactquestsgametests.empty")
+    public static void documentedExamplesWork(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel();
+        var player = player(level);
+        String page = "";
+        for (String name : ContactQuestsExampleScripts.documented()) {
+            String next = name.substring(0, name.lastIndexOf('_'));
+            if (!next.equals(page)) forgetDocuments(level);
+            page = next;
+            var example = ContactQuestsExampleScripts.run(name);
+            if (example.has("quests")) {
+                var result = define(helper, example);
+                helper.assertTrue(result.getOk() && result.getCreated() + result.getUpdated() + result.getRemoved() > 0, name + ": " + result);
+            }
+            var event = new ContactQuestsExampleScripts.ServerEvent(level.getServer());
+            for (String moment : List.of("loaded", "tick")) if (example.has(moment)) example.post(moment, event);
+            if (example.has("tick")) helper.assertTrue(quest("guild/today") != null, name + " did not add its quest");
+            if (example.has("registerReplacers")) example.post("registerReplacers", new ContactKubeJSPlugin.RegisterReplacersEvent());
+            if (example.has("mailReceived")) for (String npc : List.of("老张", "Old John")) {
+                int before = mail(player).length();
+                var letter = new MailReceivedEventJS(player, npc, List.of(new ItemStack(Items.PAPER)), true);
+                example.post("mailReceived", letter);
+                helper.assertTrue(!letter.isIntercepted() || mail(player).length() > before, name + " takes the mail without an answer");
+            }
+        }
+        forgetDocuments(level);
+        try (var files = Files.list(QuestFiles.INSTANCE.getFolder())) {
+            for (var file : files.filter(path -> path.getFileName().toString().startsWith("docs_")).sorted().toList()) {
+                var result = QuestFiles.INSTANCE.load(level, file.getFileName().toString(), false);
+                helper.assertTrue(result.getOk() && result.getCreated() > 1, file.getFileName() + ": " + result);
+                forgetDocuments(level);
+            }
+        }
+        helper.succeed();
+    }
+
+    private static void forgetDocuments(ServerLevel level) {
+        for (String chapter : List.of("guild", "my_story")) {
+            if (QuestGraphService.INSTANCE.getChapter(level, chapter) != null) QuestGraphService.INSTANCE.deleteChapter(level, chapter);
+        }
     }
 
     private static String goods(List<Quest> quests) {

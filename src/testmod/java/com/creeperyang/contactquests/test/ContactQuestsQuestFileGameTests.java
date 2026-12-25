@@ -24,6 +24,8 @@ import java.util.stream.Collectors;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
@@ -53,6 +55,37 @@ public final class ContactQuestsQuestFileGameTests {
     }
 
     private static Map<String, Object> table(Object... rewards) { return Map.of("rewards", List.of(rewards), "loot_size", 1); }
+
+    /** 带附加数据的物品可以照 /give 命令写成一句话，不装 KubeJS 时也能用；写错了要说清楚错在哪。 */
+    @GameTest(template = "contactquestsgametests.empty")
+    public static void itemsCanBeWrittenAsInTheGiveCommand(GameTestHelper helper) throws Exception {
+        String id = "cqtest:give/" + java.util.UUID.randomUUID();
+        String potion = "minecraft:potion{Potion:\"minecraft:swiftness\"}";
+        var expected = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.SWIFTNESS);
+        apply(helper, batch -> {
+            batch.chapter(id, Map.of("icon", potion));
+            batch.quest(id, id + "/a", Map.of("title", "Potion", "icon", potion, "tasks", List.of(job("parcel", "npc", "Give", "item", "3x " + potion)),
+                    "rewards", List.of(job("parcel", "npc", "Give", "item", potion, "count", 2))));
+        });
+        var task = (ParcelTask) quest(id + "/a").getTasks().iterator().next();
+        var reward = (com.creeperyang.contactquests.quest.reward.ParcelReward) quest(id + "/a").getRewards().iterator().next();
+        for (var item : List.of(task.getItemStack(), reward.getItem(), icon(quest(id + "/a")), icon(QuestGraphService.INSTANCE.getChapter(helper.getLevel(), id)))) {
+            helper.assertTrue(ItemStack.isSameItemSameTags(item, expected), "The potion was not read: " + item);
+        }
+        helper.assertTrue(task.getMaxProgress() == 3 && reward.getCount() == 2, "The amounts are wrong");
+        for (String wrong : List.of("minecraft:potion{Potion:", "minecraft:no_such_thing{Potion:1}", potion + " x")) {
+            var result = ContactQuestsQuestBatchGameTests.run(helper.getLevel(), true, batch -> batch.quest(id, id + "/b", Map.of("tasks", List.of(job("parcel", "npc", "Give", "item", wrong)))));
+            helper.assertTrue(!result.getOk() && result.toString().contains("Cannot read the item '" + wrong + "'"), "Unhelpful message: " + result);
+        }
+        apply(helper, batch -> batch.remove(id));
+        helper.succeed();
+    }
+
+    private static ItemStack icon(dev.ftb.mods.ftbquests.quest.QuestObjectBase object) throws Exception {
+        var field = dev.ftb.mods.ftbquests.quest.QuestObjectBase.class.getDeclaredField("rawIcon");
+        field.setAccessible(true);
+        return (ItemStack) field.get(object);
+    }
 
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void exportedChaptersReadBackUnchanged(GameTestHelper helper) throws Exception {

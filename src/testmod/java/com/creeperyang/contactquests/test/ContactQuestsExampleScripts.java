@@ -22,7 +22,10 @@ public final class ContactQuestsExampleScripts {
 
     public static void add(String name, Example example) { examples.put(name, example); }
 
-    static List<String> names() { return List.copyOf(examples.keySet()); }
+    static List<String> names() { return examples.keySet().stream().filter(name -> !name.startsWith("docs_")).toList(); }
+
+    /** 文档里可以直接复制的脚本，名字是“docs_页面_第几段”。 */
+    static List<String> documented() { return examples.keySet().stream().filter(name -> name.startsWith("docs_")).toList(); }
 
     /** 重新执行一遍示例，返回它登记的处理函数。 */
     static Events run(String name) {
@@ -39,6 +42,7 @@ public final class ContactQuestsExampleScripts {
         public void quests(Consumer<Object> handler) { on("quests", handler); }
         public void mailReceived(Consumer<Object> handler) { on("mailReceived", handler); }
         public void tagUnlocked(Consumer<Object> handler) { on("tagUnlocked", handler); }
+        public void registerReplacers(Consumer<Object> handler) { on("registerReplacers", handler); }
         public void loaded(Consumer<Object> handler) { on("loaded", handler); }
         public void tick(Consumer<Object> handler) { on("tick", handler); }
 

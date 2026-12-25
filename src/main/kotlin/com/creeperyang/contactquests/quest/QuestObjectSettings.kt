@@ -249,11 +249,13 @@ object QuestObjectSettings {
             // 物品自带的数量，例如 `4x minecraft:apple` 或 Item.of('minecraft:apple', 4)；另外写了 count 时以 count 为准。
             val (amount, id) = (item as? StringTag)?.let { counted.matchEntire(it.asString.trim()) }?.destructured ?.let { (n, name) -> n.toInt() to name }
                 ?: (0 to ((item as? StringTag)?.asString ?: (item as CompoundTag).getString("id")))
-            require(item is CompoundTag && item.isEmpty || id != "ftbquests:missing_item" &&
-                ResourceLocation.tryParse(id)?.let(BuiltInRegistries.ITEM::containsKey) == true) {
-                "Unknown item '$id'" + QuestKeys.suggest(id, BuiltInRegistries.ITEM.keySet().map { it.toString() })
+            val data = QuestValues.given(if (amount > 0) StringTag.valueOf(id) else item)
+            val name = if (data is CompoundTag) data.getString("id") else id
+            require(data is CompoundTag && data.isEmpty || name != "ftbquests:missing_item" &&
+                ResourceLocation.tryParse(name)?.let(BuiltInRegistries.ITEM::containsKey) == true) {
+                "Unknown item '$name'" + QuestKeys.suggest(name, BuiltInRegistries.ITEM.keySet().map { it.toString() })
             }
-            val parsed = QuestGraphSettings.item(if (amount > 0) StringTag.valueOf(id) else item)
+            val parsed = QuestGraphSettings.item(data)
             if ("count" in allowed && !parsed.isEmpty) {
                 val count = if (amount > 0) amount else parsed.count
                 if (count > 1 && !tag.contains("count")) tag.putInt("count", count)
