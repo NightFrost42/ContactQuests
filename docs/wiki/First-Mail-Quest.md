@@ -12,8 +12,6 @@ No scripts needed. With the editor of the quest book you will build one quest: *
 
 **Right-click** an empty spot of the chapter and choose **Send a Parcel**.
 
-![Right-click menu](images/en/editor_menu.png)
-
 Fill in three things and leave the rest:
 
 | Setting | Value |

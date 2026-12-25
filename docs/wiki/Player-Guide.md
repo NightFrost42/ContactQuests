@@ -37,8 +37,6 @@ They all come from the Contact mod. Look up the recipes in JEI.
 1. Open the quest book and click **Get a mailbox binding card** at the top right.
 2. Hold the card and **sneak while right-clicking the mailbox**. “Mailbox bound to team” means it worked, and the card is used up.
 
-![Binding a mailbox](images/en/mailbox.png)
-
 - A team can bind one mailbox. To move it, break the old one first.
 - A mailbox you already claimed can become the team mailbox. Your own mail is kept and can be collected from another mailbox you claim.
 - Only team members can take mail from it.

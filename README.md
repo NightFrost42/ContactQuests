@@ -17,7 +17,7 @@
 2. 打开任务书，进入编辑模式，在空白处点右键，选**寄包裹**，填上收件人和物品。
 3. 打包物品，放进邮筒，送达后任务完成。
 
-全程有图：[第一个邮寄任务](https://github.com/NightFrost42/ContactQuests/wiki/%E7%AC%AC%E4%B8%80%E4%B8%AA%E9%82%AE%E5%AF%84%E4%BB%BB%E5%8A%A1)
+详细步骤：[第一个邮寄任务](https://github.com/NightFrost42/ContactQuests/wiki/%E7%AC%AC%E4%B8%80%E4%B8%AA%E9%82%AE%E5%AF%84%E4%BB%BB%E5%8A%A1)
 
 ### 文档
 
@@ -54,7 +54,7 @@ Quest items are **mailed out** and rewards are **mailed back**. ContactQuests co
 2. Open the quest book, turn on editing, right-click an empty spot, choose **Send a Parcel** and enter a recipient and an item.
 3. Pack the item and put it into a postbox. When it arrives, the quest is complete.
 
-With pictures: [Your First Mail Quest](https://github.com/NightFrost42/ContactQuests/wiki/First-Mail-Quest)
+Step by step: [Your First Mail Quest](https://github.com/NightFrost42/ContactQuests/wiki/First-Mail-Quest)
 
 ### Documentation
 
