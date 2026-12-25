@@ -39,7 +39,7 @@ def generate(run_id):
         selected_phases = {"server", run.get("scenario", "client-smoke")}
         if run.get("scenario", "client-smoke") == "client-smoke":
             selected_phases.add("client-rejoin")
-    elif mode == "server":
+    elif mode in ("server", "create"):
         selected_phases = {"server"}
     else:
         selected_phases = set()
@@ -59,7 +59,8 @@ def generate(run_id):
     assertion_phases = selected_phases | {phase_aliases[phase] for phase in selected_phases if phase in phase_aliases}
 
     all_log_errors = []
-    for phase in sorted(selected_phases):
+    # When the run could not start, no phase has failed: every case is reported as not run.
+    for phase in () if run.get("notRun") else sorted(selected_phases):
         phase_data = run.get("phases", {}).get(phase, {})
         phase_ok = phase_data.get("exitCode") == 0 and phase_data.get("success", phase == "server")
         record("runner.phase." + phase, bool(phase_ok),
@@ -91,7 +92,7 @@ def generate(run_id):
             record("runtime.production_jar." + phase, bool(valid),
                    "Exact production jar loaded: " + str(artifact.get("codeSource", "missing runtime source")),
                    artifact_path, required=True)
-    if selected_phases:
+    if selected_phases and not run.get("notRun"):
         record("server.log.persistence_and_network", not all_log_errors,
                "\n".join(all_log_errors[:10]) if all_log_errors else "All selected runtime logs passed",
                directory / "run.json", required=True)
@@ -178,7 +179,7 @@ def generate(run_id):
                                           encoding="utf-8")
     lines = ["# ContactQuests 自动化测试", "", f"运行：{run_id}", "",
              f"验收清单：{'使用该次运行保存的清单' if frozen_coverage else '历史运行没有保存清单，使用当前清单重新检查'}", "",
-             f"验收：{'PASS' if gate else '未通过'}；执行退出码：{run.get('exitCode')}", "",
+             f"验收：{'未运行（' + run['notRun'] + '）' if run.get('notRun') else 'PASS' if gate else '未通过'}；执行退出码：{run.get('exitCode')}", "",
              f"PASS {totals['PASS']} / FAIL {totals['FAIL']} / NOT_RUN {totals['NOT_RUN']}", "",
              f"本次阶段必须项：PASS {required_totals['PASS']} / FAIL {required_totals['FAIL']} / NOT_RUN {required_totals['NOT_RUN']}", "",
              "| 项目 | 结果 | 本次必须通过 | 断言／证据 |", "|---|---|---|---|"]

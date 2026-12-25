@@ -175,6 +175,7 @@ public final class ContactQuestsRejoinFixtures {
             snapshot.addProperty("countNow", 1);
             putPos(snapshot, "teamPos", teamLower.above()); putPos(snapshot, "personalPos", personalLower.above());
             putPos(snapshot, "teamRemoved", removedLower.above()); putPos(snapshot, "personalRemoved", personalRemovedLower.above());
+            ContactQuestsMachineFixtures.seed(player, team.getId(), task.id, snapshot);
             ServerQuestFile.INSTANCE.saveNow(); manager.saveNow(); player.server.saveEverything(false, true, true);
             Files.writeString(snapshotPath(), new GsonBuilder().setPrettyPrinting().create().toJson(snapshot));
             ContactQuestsTestServerController.recordCase("server.persistence.prepared", true,
@@ -239,6 +240,7 @@ public final class ContactQuestsRejoinFixtures {
             }
             ContactQuestsTestServerController.recordCase("server.persistence.break_replaced_unbound", true,
                     "Party and personal replacements remained unbound and rejected collection after restart");
+            ContactQuestsMachineFixtures.restored(player, saved);
             var file = ServerQuestFile.INSTANCE;
             var quest = file.getQuest(id(saved, "quest")); var task = (ParcelTask) file.getTask(id(saved, "task"));
             require(quest != null && file.getChapter(id(saved, "chapter")) == quest.getChapter() && file.getQuest(id(saved, "deleted")) == null,

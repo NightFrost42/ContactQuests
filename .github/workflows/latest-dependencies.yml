@@ -1,4 +1,4 @@
-# FTB Quests and Contact are updated independently of this mod. Every week this takes the mod as it was
+# FTB Quests, Contact and Create are updated independently of this mod. Every week this takes the mod as it was
 # built for release and runs it with their newest versions. A failure sends the usual GitHub notification.
 name: Newest dependencies
 
@@ -21,6 +21,8 @@ jobs:
         include:
           - branch: master
             java: '21'
+            # The other branch joins once its test runner can start Create.
+            create: true
           - branch: '1.20.1'
             java: '17'
     steps:
@@ -55,6 +57,14 @@ jobs:
         run: |
           export CQ_PRODUCTION_JAR="$(ls "$RUNNER_TEMP"/released/*.jar)"
           python3 tests/runner/run-tests.py server --run-id newest-dependencies
+      - name: Run it again with the newest Create
+        if: matrix.create && !cancelled()
+        env:
+          CQ_GRADLE_ARGS: ${{ steps.newest.outputs.options }}
+        run: |
+          export CQ_PRODUCTION_JAR="$(ls "$RUNNER_TEMP"/released/*.jar)"
+          python3 tests/runner/run-tests.py create --newest-create --run-id newest-create
+          grep -h "Tested with Create" test-results/newest-create/server/server.log | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -62,6 +72,8 @@ jobs:
           path: |
             test-results/newest-dependencies/
             run-test-newest-dependencies/logs/
+            test-results/newest-create/
+            run-test-newest-create/logs/
           if-no-files-found: ignore
           retention-days: 14
 

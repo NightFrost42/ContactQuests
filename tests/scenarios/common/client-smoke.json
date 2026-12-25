@@ -880,6 +880,14 @@
       "action": "local_sync"
     },
     {
+      "action": "mail_machines_ui"
+    },
+    {
+      "action": "wait_for_server_case",
+      "id": "server.machines.ui_roundtrip",
+      "timeout_seconds": 30
+    },
+    {
       "action": "player_comfort"
     },
     {

@@ -11,6 +11,7 @@ import com.creeperyang.contactquests.config.TagConfig;
 import com.creeperyang.contactquests.data.MailKind;
 import com.creeperyang.contactquests.data.MailRecord;
 import com.creeperyang.contactquests.data.MailState;
+import com.creeperyang.contactquests.machine.DispatchStrategy;
 import com.creeperyang.contactquests.network.ChoicePostcardMessage;
 import com.creeperyang.contactquests.network.MailPageMessage;
 import com.creeperyang.contactquests.network.TaskTransitMessage;
@@ -19,6 +20,7 @@ import com.creeperyang.contactquests.quest.QuestKeys;
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward;
 import com.creeperyang.contactquests.quest.task.ContactTask;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
+import com.creeperyang.contactquests.registry.ModMachines;
 import com.flechazo.contact.common.item.PostcardItem;
 import com.google.gson.JsonObject;
 import dev.ftb.mods.ftblibrary.config.StringConfig;
@@ -44,6 +46,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -52,6 +56,8 @@ import net.minecraft.network.chat.Component;
  */
 final class ContactQuestsUiGallery {
     private static final String ROOT = "cqtest:gallery";
+    /** 唯一没有界面的一页：两台机器在世界里的样子。 */
+    private static final String WORLD = "machines_world";
     private static final String LETTER = """
             亲爱的会长：
             边境的雪已经化了，商队平安到达。
@@ -67,7 +73,8 @@ final class ContactQuestsUiGallery {
     private static CompletableFuture<?> server;
     private static List<String> pages;
     private static final List<ItemStack> inventory = new ArrayList<>();
-    private static int stage, index, waited, oldScale, oldWidth, oldHeight;
+    private static int stage, index, waited, missing, oldScale, oldWidth, oldHeight;
+    private static BlockPos machines;
     private static boolean recent, empty;
 
     static {
@@ -116,6 +123,15 @@ final class ContactQuestsUiGallery {
         PAGES.put("select_style", () -> new com.creeperyang.contactquests.client.gui.PostcardStyleScreen(
                 style -> style.isEmpty() ? Component.translatable("contactquest.postcard.any")
                         : com.creeperyang.contactquests.utils.PostcardUtils.INSTANCE.styleName(style), style -> kotlin.Unit.INSTANCE).openGui());
+        PAGES.put("dispatcher", () -> dispatcher(false));
+        PAGES.put("dispatcher_upgraded", () -> dispatcher(true));
+        PAGES.put("dispatcher_recipient", () -> new com.creeperyang.contactquests.client.gui.RecipientPicker(
+                List.of("会长", "旅行商人", "老猎人", "药剂师", "铁匠"), "会长", name -> kotlin.Unit.INSTANCE).openGui());
+        PAGES.put("collector", () -> server = onServer(player -> ContactQuestsMachineFixtures.collector(player.serverLevel(), machines).use(player)));
+        PAGES.put(WORLD, () -> {
+            Minecraft.getInstance().options.hideGui = true;
+            server = onServer(player -> ContactQuestsMachineFixtures.scene(player, machines, true));
+        });
         PAGES.put("parcel_hover", PAGES.get("parcel"));
         PAGES.put("mail_hover", PAGES.get("mail_active"));
         PAGES.put("choice_hover", PAGES.get("choice"));
@@ -178,17 +194,23 @@ final class ContactQuestsUiGallery {
                 case 2 -> {
                     mc.getToasts().clear();
                     PAGES.get(pages.get(index)).open();
-                    waited = 0;
+                    waited = missing = 0;
                     stage = 3;
                 }
                 default -> {
                     // 打开界面时游戏会把鼠标移到中央，所以每个 tick 都重新放好。
+                    // 由服务端打开的界面要等一会儿才出现。
+                    if (mc.screen == null && ++missing < 100) return false;
                     hover();
                     if (++waited < 8) return false;
                     mc.getToasts().clear();
                     fits();
                     ContactQuestsClientTestController.screenshot(prefix + "-" + pages.get(index));
-                    mc.setScreen(null);
+                    if (pages.get(index).equals(WORLD)) {
+                        mc.options.hideGui = false;
+                        server = onServer(player -> ContactQuestsMachineFixtures.scene(player, machines, false));
+                    } else if (mc.player.containerMenu == mc.player.inventoryMenu) mc.setScreen(null);
+                    else mc.player.closeContainer();
                     stage = 2;
                     if (++index == pages.size()) {
                         editing(true);
@@ -200,6 +222,8 @@ final class ContactQuestsUiGallery {
                         server = onServer(player -> {
                             for (int i = 0; i < inventory.size(); i++) player.getInventory().setItem(i, inventory.get(i));
                             inventory.clear();
+                            ContactQuestsMachineFixtures.clear(player.serverLevel(), machines);
+                            ServerQuestFile.INSTANCE.getOrCreateTeamData(player).setQuestPinned(player, supply(), false);
                             QuestGraphBatch.Companion.run(player.serverLevel(), false, batch -> {
                                 batch.remove(ROOT);
                                 return kotlin.Unit.INSTANCE;
@@ -216,6 +240,7 @@ final class ContactQuestsUiGallery {
             String page = pages != null && index < pages.size() ? pages.get(index) : "prepare";
             ContactQuestsClientTestController.assertCase("client.gallery." + prefix, false, page + ": " + error);
             stage = 0;
+            mc.options.hideGui = false;
             mc.setScreen(null);
             return true;
         }
@@ -224,6 +249,7 @@ final class ContactQuestsUiGallery {
     /** 界面要完整地在窗口里，直接放在界面上的控件不能超出界面，也不能互相重叠。 */
     private static void fits() {
         var screen = Minecraft.getInstance().screen;
+        if (screen == null && pages.get(index).equals(WORLD)) return;
         var boxes = new ArrayList<int[]>();
         int[] whole = {0, 0, screen.width, screen.height};
         if (screen instanceof IScreenWrapper wrapper) {
@@ -239,10 +265,20 @@ final class ContactQuestsUiGallery {
             }
         } else {
             for (var child : screen.children()) {
-                if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget) {
+                // 任务书等模组会在容器界面的角落加自己的按钮，不归这里管。
+                if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget && widget.visible
+                        && (!(screen instanceof AbstractContainerScreen<?>) || widget.getClass().getName().contains("contactquests"))) {
                     boxes.add(new int[]{widget.getX(), widget.getY(), widget.getX() + widget.getWidth(), widget.getY() + widget.getHeight()});
                 }
             }
+        }
+        // 容器界面的格子也不能和按钮重叠，并且都在底图里。
+        if (screen instanceof AbstractContainerScreen<?> container) {
+            int left = container.getGuiLeft(), top = container.getGuiTop();
+            int[] frame = {left, top, left + container.getXSize(), top + container.getYSize()};
+            inside(frame, whole, "window");
+            whole = frame;
+            for (var slot : container.getMenu().slots) boxes.add(new int[]{left + slot.x - 1, top + slot.y - 1, left + slot.x + 17, top + slot.y + 17});
         }
         for (int i = 0; i < boxes.size(); i++) {
             int[] a = boxes.get(i);
@@ -295,6 +331,27 @@ final class ContactQuestsUiGallery {
         editing(true);
         object.onEditButtonClicked(() -> { });
         if (Minecraft.getInstance().screen instanceof IScreenWrapper wrapper) wrapper.getGui().refreshWidgets();
+    }
+
+    private static long supply() { return QuestKeys.INSTANCE.stableId(QuestKeys.Kind.QUEST, ROOT + "/supply"); }
+
+    /** 正在凑货的寄件台。装升级的那一页只寄置顶的任务，不会把货物寄给别的测试任务。 */
+    private static void dispatcher(boolean upgraded) {
+        server = onServer(player -> {
+            var machine = ContactQuestsMachineFixtures.dispatcher(player.serverLevel(), machines);
+            var goods = machine.getInventory();
+            goods.clearContent();
+            machine.setRecipient("会长");
+            machine.setStrategy(DispatchStrategy.PINNED, true);
+            goods.setItem(0, new ItemStack(Items.IRON_INGOT, 20));
+            goods.setItem(12, new ItemStack(item("envelope"), 12));
+            goods.setItem(13, new ItemStack(item("wrapping_paper"), 30));
+            if (upgraded) {
+                goods.setItem(16, new ItemStack(ModMachines.INSTANCE.getDISPATCH_UPGRADE().get()));
+                goods.setItem(4, new ItemStack(Items.GLOW_BERRIES, 10));
+            }
+            machine.use(player);
+        });
     }
 
     private static void mail(boolean history, boolean none) {
@@ -424,6 +481,12 @@ final class ContactQuestsUiGallery {
         var file = ServerQuestFile.INSTANCE;
         var data = file.getOrCreateTeamData(player);
         data.setProgress(file.getTask(QuestKeys.INSTANCE.stableId(QuestKeys.Kind.TASK, ROOT + "/supply/task")), 24);
+        data.setQuestPinned(player, supply(), true);
+        machines = ContactQuestsMachineFixtures.build(player);
+        int buffer = 0;
+        for (var stack : List.of(new ItemStack(Items.EMERALD, 32), new ItemStack(Items.GOLDEN_APPLE, 2), new ItemStack(Items.NAME_TAG))) {
+            ContactQuestsMachineFixtures.collector(player.serverLevel(), machines).getInventory().setItem(buffer++, stack);
+        }
         var items = player.getInventory().items;
         inventory.clear();
         for (int i = 0; i < items.size(); i++) {

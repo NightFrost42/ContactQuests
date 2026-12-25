@@ -1,5 +1,6 @@
 """Guard against reporting a disconnected or incomplete client as passing."""
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -101,6 +102,37 @@ class NetworkScenarioTests(unittest.TestCase):
                 self.assertTrue(all(entry["step"]["action"] in ("ui_navigation", "mailbox_binding_ui")
                                     for entry in omitted))
                 self.assertEqual(before, original)
+
+
+class CreateModeTests(unittest.TestCase):
+    def test_a_wrong_or_missing_download_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(runner.create_mod, "CACHE", Path(folder) / "cache"):
+            with patch.object(runner.create_mod, "fetch", return_value=b"not the published jar"):
+                with self.assertRaisesRegex(runner.create_mod.Unavailable, "published hash"):
+                    runner.create_mod.obtain()
+            self.assertEqual([], list((Path(folder) / "cache").iterdir()))
+            with patch.object(runner.create_mod, "fetch", side_effect=OSError("offline")):
+                with self.assertRaisesRegex(runner.create_mod.Unavailable, "offline"):
+                    runner.create_mod.obtain()
+                with self.assertRaisesRegex(runner.create_mod.Unavailable, "offline"):
+                    runner.create_mod.obtain(latest=True)
+
+    def test_a_verified_download_is_kept_and_used_offline(self):
+        jar = b"published jar"
+        wanted = {"version": "1", "url": "https://example.invalid/create%2B1.jar", "sha512": hashlib.sha512(jar).hexdigest()}
+        with tempfile.TemporaryDirectory() as folder, patch.object(runner.create_mod, "CACHE", Path(folder) / "cache"), \
+                patch.object(runner.create_mod, "PINNED", wanted):
+            with patch.object(runner.create_mod, "fetch", return_value=jar):
+                path, version = runner.create_mod.obtain()
+            self.assertEqual(("create+1.jar", jar, "1"), (path.name, path.read_bytes(), version["version"]))
+            with patch.object(runner.create_mod, "fetch", side_effect=OSError("offline")):
+                self.assertEqual(path, runner.create_mod.obtain()[0])
+
+    def test_create_cases_are_required_only_with_create(self):
+        original = runner.read_json(runner.ROOT / "tests/scenarios/common/coverage.json")
+        added = runner.create_coverage_manifest(original)["scenarios"][len(original["scenarios"]):]
+        self.assertTrue(added and all(entry["required"] and entry["phases"] == ["server"] for entry in added))
+        self.assertFalse({entry["id"] for entry in added} & {entry["id"] for entry in original["scenarios"]})
 
 
 class ReadinessEvidenceTests(unittest.TestCase):
@@ -640,6 +672,16 @@ class ReportGateTests(unittest.TestCase):
         self.write("test-results/fixture/run.json", run)
         self.assertFalse(report.generate("fixture"))
         self.assertEqual("FAIL", self.cases()["runner.phase.dedicated-server-restart"]["status"])
+
+    def test_create_that_could_not_be_obtained_is_not_a_pass(self):
+        self.write("test-results/fixture/run.json", {"mode": "create", "exitCode": 3, "executionExit": 3, "notRun": "offline", "phases": {}})
+        self.write("test-results/fixture/coverage-manifest.json", {"scenarios": [
+            {"id": "gametest.createWasLoaded", "required": True, "scope": "server", "phases": ["server"], "description": "Create"}]})
+        self.assertFalse(report.generate("fixture"))
+        case = self.cases()["gametest.createWasLoaded"]
+        self.assertEqual(("NOT_RUN", True, True), (case["status"], case["required"], case["inScope"]))
+        self.assertNotIn("FAIL", [case["status"] for case in self.cases().values()])
+        self.assertIn("未运行（offline）", (self.directory / "report.md").read_text(encoding="utf-8"))
 
     def test_without_kubejs_requires_absence_evidence_and_restart(self):
         phases = ("dedicated-no-kubejs", "dedicated-no-kubejs-restart", "client-no-kubejs", "client-no-kubejs-rejoin")

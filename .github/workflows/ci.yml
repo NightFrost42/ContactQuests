@@ -48,6 +48,8 @@ jobs:
         run: python3 tests/runner/run-tests.py server --run-id ci-server
       - name: Kill the server again and again and compare the save
         run: python3 tests/runner/run-tests.py recovery --run-id ci-recovery
+      - name: Run the server GameTests again with Create installed
+        run: python3 tests/runner/run-tests.py create --run-id ci-create
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -55,6 +57,8 @@ jobs:
           path: |
             test-results/ci-server/
             test-results/ci-recovery/
+            test-results/ci-create/
             run-test-ci-server/logs/
+            run-test-ci-create/logs/
           if-no-files-found: ignore
           retention-days: 14

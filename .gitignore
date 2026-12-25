@@ -120,6 +120,7 @@ __pycache__/
 .gradle-cq/
 .kotlin/
 test-results/
+test-downloads/
 release-dist/
 run-test-*/
 build/
