@@ -23,9 +23,10 @@ SCENARIOS = ("client-smoke.json", "client-parcel-autofill.json",
 KILLED = 137
 RECOVERY_ROUNDS = 6
 FOCUSED_CLIENT_SCENARIOS = ("client-jade-mailbox.json", "client-autofill-lifecycle.json")
-INTEGRATED_SERVER_UI_ACTIONS = frozenset(("ui_navigation", "mailbox_binding_ui", "additional_ui", "jade_mailbox", "autofill_lifecycle", "local_sync"))
+INTEGRATED_SERVER_UI_ACTIONS = frozenset(("ui_navigation", "mailbox_binding_ui", "additional_ui", "jade_mailbox", "autofill_lifecycle", "local_sync",
+                                          "player_comfort", "ui_gallery"))
 INTEGRATED_SERVER_UI_CASE_PREFIXES = ("client.navigation.", "client.mailbox.binding_ui.", "client.additional_ui.", "client.jade.mailbox.", "client.autofill.lifecycle.",
-                                       "client.local_sync.")
+                                       "client.local_sync.", "client.comfort.", "client.gallery.")
 
 
 def real_llm_settings():
