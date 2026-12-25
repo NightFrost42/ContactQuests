@@ -27,7 +27,8 @@ class MachineView(
     val quest: Long = 0,
     val recipient: String = "",
     val strategy: DispatchStrategy = DispatchStrategy.BOOK,
-    val onlyComplete: Boolean = false
+    val onlyComplete: Boolean = false,
+    val needsWrapping: Boolean = true
 ) {
     fun write(buffer: RegistryFriendlyByteBuf) {
         buffer.writeVarInt(lines.size)
@@ -36,15 +37,16 @@ class MachineView(
         buffer.writeUtf(recipient)
         buffer.writeEnum(strategy)
         buffer.writeBoolean(onlyComplete)
+        buffer.writeBoolean(needsWrapping)
     }
 
     fun sameAs(other: MachineView) = lines == other.lines && quest == other.quest && recipient == other.recipient &&
-        strategy == other.strategy && onlyComplete == other.onlyComplete
+        strategy == other.strategy && onlyComplete == other.onlyComplete && needsWrapping == other.needsWrapping
 
     companion object {
         fun read(buffer: RegistryFriendlyByteBuf) = MachineView(
             List(buffer.readVarInt()) { net.minecraft.network.chat.ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buffer) },
-            buffer.readLong(), buffer.readUtf(), buffer.readEnum(DispatchStrategy::class.java), buffer.readBoolean()
+            buffer.readLong(), buffer.readUtf(), buffer.readEnum(DispatchStrategy::class.java), buffer.readBoolean(), buffer.readBoolean()
         )
     }
 }

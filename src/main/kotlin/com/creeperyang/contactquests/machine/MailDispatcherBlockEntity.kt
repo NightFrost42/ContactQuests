@@ -85,7 +85,7 @@ class MailDispatcherBlockEntity(pos: BlockPos, state: BlockState) :
         if (level.gameTime - watched > INTERVAL) nextCheck = 0L
         watched = level.gameTime
         val base = super.view(level)
-        return MachineView(base.lines, base.quest, recipient, strategy, onlyComplete)
+        return MachineView(base.lines, base.quest, recipient, strategy, onlyComplete, ContactConfig.automationNeedsWrapping.get())
     }
 
     /** 红石信号由弱变强时寄一次。 */

@@ -1,5 +1,6 @@
 {
   "config.jade.plugin_contactquests.mailbox_team_info": "Mailbox Team Info",
+  "config.jade.plugin_contactquests.mail_machine": "Mail Collector and Dispatcher",
   "contact.quest.is_ender": "Ender style",
   "contact.quest.sender_name": "Sender",
   "contactquest.gui.back": "Back",
@@ -382,6 +383,11 @@
   "contactquests.config.retry_interval.tooltip": "How often to try again when a mailbox is full or missing. 20 ticks are 1 second.",
   "contactquests.config.mail_history_limit": "Mail log entries per player",
   "contactquests.config.mail_history_limit.tooltip": "0 turns the history off and clears it.",
+  "contactquests.config.automation": "Mail machines",
+  "contactquests.config.automation.0": "off",
+  "contactquests.config.automation.1": "on",
+  "contactquests.config.automation.2": "no wrapping needed",
+  "contactquests.config.automation.tooltip": "Whether Mail Collectors and Mail Dispatchers work, and whether dispatchers use up wrapping paper and envelopes.",
   "contactquests.config.default_recipient": "Default recipient",
   "contactquests.config.default_recipient.tooltip": "The name new mail tasks and rewards start with.",
   "contactquests.config.error": "%s: %s",

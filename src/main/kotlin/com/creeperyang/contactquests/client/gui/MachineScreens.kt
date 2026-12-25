@@ -148,7 +148,7 @@ class DispatcherScreen(menu: DispatcherMenu, inventory: Inventory, title: Compon
         slot.index >= MailDispatcherBlockEntity.SLOTS -> null
         isLocked(slot) -> "locked"
         slot.index in MailDispatcherBlockEntity.GOODS -> "goods"
-        slot.index in MailDispatcherBlockEntity.WRAPS -> if (ContactConfig.automationNeedsWrapping.get()) "wrapping" else "wrapping_free"
+        slot.index in MailDispatcherBlockEntity.WRAPS -> if (menu.view.needsWrapping) "wrapping" else "wrapping_free"
         slot.index == MailDispatcherBlockEntity.PARCEL -> "parcel"
         else -> "upgrade"
     }?.let { Component.translatable("contactquests.machine.slot.$it") }

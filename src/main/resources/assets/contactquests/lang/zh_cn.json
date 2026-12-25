@@ -1,5 +1,6 @@
 {
   "config.jade.plugin_contactquests.mailbox_team_info": "邮箱队伍信息",
+  "config.jade.plugin_contactquests.mail_machine": "取件台和寄件台",
   "contact.quest.is_ender": "末影样式",
   "contact.quest.sender_name": "寄件人",
   "contactquest.gui.back": "返回",
@@ -382,6 +383,11 @@
   "contactquests.config.retry_interval.tooltip": "邮箱已满或还没有绑定时，隔多久再试一次。20 刻是 1 秒。",
   "contactquests.config.mail_history_limit": "每人保留的邮件记录",
   "contactquests.config.mail_history_limit.tooltip": "0 表示不保留，并清空已有记录。",
+  "contactquests.config.automation": "取件台和寄件台",
+  "contactquests.config.automation.0": "停用",
+  "contactquests.config.automation.1": "使用",
+  "contactquests.config.automation.2": "不用包装材料",
+  "contactquests.config.automation.tooltip": "取件台和寄件台能不能用，以及寄件台要不要包装纸和信封。",
   "contactquests.config.default_recipient": "新任务的默认收件人",
   "contactquests.config.default_recipient.tooltip": "新建邮寄任务和奖励时先填上的名字。",
   "contactquests.config.error": "%s：%s",

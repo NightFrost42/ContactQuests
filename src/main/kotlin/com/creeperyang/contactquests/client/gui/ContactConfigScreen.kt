@@ -26,6 +26,7 @@ class ContactConfigScreen(private val parent: Screen) : Screen(Component.transla
     private lateinit var retryIntervalBox: EditBox
     private lateinit var historyLimitBox: EditBox
     private lateinit var defaultRecipientBox: EditBox
+    private lateinit var automationButton: CycleButton<Int>
     private lateinit var doneButton: Button
     private val fields = mutableListOf<Field>()
 
@@ -39,6 +40,11 @@ class ContactConfigScreen(private val parent: Screen) : Screen(Component.transla
         val kept = fields.map { it.box.value }
         val switches = if (::doneButton.isInitialized)
             listOf(fillRecipientButton, mailSoundButton, mailboxIconButton, enableDeliveryButton).map { it.value } else null
+        val automation = if (::doneButton.isInitialized) automationButton.value else when {
+            !ContactConfig.mailAutomation.get() -> 0
+            ContactConfig.automationNeedsWrapping.get() -> 1
+            else -> 2
+        }
         fields.clear()
 
         fillRecipientButton = switch(leftColumn, 0, "fill_recipient", switches?.get(0) ?: ContactClientConfig.fillRecipient.get())
@@ -52,6 +58,12 @@ class ContactConfigScreen(private val parent: Screen) : Screen(Component.transla
         defaultRecipientBox = field(rightColumn, 3, "default_recipient", ContactConfig.defaultTargetAddressee.get()) {
             if (it.isBlank()) Component.translatable("contactquests.config.error.blank") else null
         }
+
+        // 两项配置合成一个按钮：不用、使用、使用而且不消耗包装材料。
+        automationButton = addRenderableWidget(CycleButton.builder<Int> { Component.translatable("contactquests.config.automation.$it") }
+            .withValues(0, 1, 2).withInitialValue(automation)
+            .create(rightColumn, top(4) + 7, columnWidth, 20, Component.translatable("contactquests.config.automation")) { _, _ -> })
+        describe(automationButton, "automation")
 
         doneButton = addRenderableWidget(Button.builder(CommonComponents.GUI_DONE) { saveAndClose() }
             .bounds(width / 2 - 105, height - 26, 100, 20).build())
@@ -109,6 +121,8 @@ class ContactConfigScreen(private val parent: Screen) : Screen(Component.transla
         ContactConfig.retryInterval.set(retryIntervalBox.value.trim().toInt())
         ContactConfig.mailHistoryLimit.set(historyLimitBox.value.trim().toInt())
         ContactConfig.defaultTargetAddressee.set(defaultRecipientBox.value.trim())
+        ContactConfig.mailAutomation.set(automationButton.value != 0)
+        if (automationButton.value != 0) ContactConfig.automationNeedsWrapping.set(automationButton.value == 1)
         ContactConfig.SPEC.save()
         onClose()
     }
