@@ -11,6 +11,10 @@
 | `aiRequestLimitCountsRetriesAndTools` | 重试和工具往返都算请求。用完后，等重试的信留到次日，执行过工具的信照常写完。 |
 | `aiUsageCountsWhatTheServiceReports` | 汇总服务商报告的 token，内容不合格的回信也计入。没有报告时写明“没有提供”，没设密钥时不计数。旧存档可以读取。 |
 | `aiLimitSettingsInheritAndNameMistakes` | 旧配置补上默认上限，NPC 沿用没写的字段，填错时指出具体字段并保留原配置。 |
+## 2.4.0 新增回归
+| 范围 | 用例 | 重点 |
+| --- | --- | --- |
+| 通讯录 | `contactBookListsOnlyPeopleYouKnow`、`contactBookCountsMailOnTheWay`、`client.mail_ui.contacts` | 没解锁、隐藏的任务和没领取的奖励不透露名字；还差多少已减去在途的；只统计自己和队伍的邮件；搜索、点开任务、记住页签 |
 
 ## 2.3.0 新增回归
 

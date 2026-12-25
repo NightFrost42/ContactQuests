@@ -38,8 +38,13 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     protected abstract fun itemName(): Component
 
     /** 要寄的东西和数量，例如“铁锭 ×64”。 */
-    fun contentName(): Component =
-        if (count > 1) Component.empty().append(itemName()).append(" ×$count") else itemName()
+    fun contentName(): Component = contentName(count)
+
+    fun contentName(amount: Long): Component =
+        if (amount > 1) Component.empty().append(itemName()).append(" ×$amount") else itemName()
+
+    /** 要求按顺序完成的任务里，是否已经轮到这一项。 */
+    fun isNext(teamData: TeamData): Boolean = checkTaskSequence(teamData)
 
     /** 作者没写标题时，直接说明寄什么、寄给谁。 */
     override fun getAltTitle(): Component =

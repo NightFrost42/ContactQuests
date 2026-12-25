@@ -7,6 +7,7 @@ import com.creeperyang.contactquests.client.gui.RecipientSelectionScreen;
 import com.creeperyang.contactquests.client.gui.ValidParcelItemsScreen;
 import com.creeperyang.contactquests.config.PostcardTextConfig;
 import com.creeperyang.contactquests.config.RecipientConfig;
+import com.creeperyang.contactquests.data.ContactBook;
 import com.creeperyang.contactquests.data.MailKind;
 import com.creeperyang.contactquests.data.MailRecord;
 import com.creeperyang.contactquests.data.MailState;
@@ -30,6 +31,7 @@ import dev.ftb.mods.ftblibrary.ui.TextBox;
 import dev.ftb.mods.ftblibrary.ui.Widget;
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
+import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
 import dev.ftb.mods.ftbquests.quest.Chapter;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
@@ -75,7 +77,12 @@ final class ContactQuestsMailUiAssertions {
             new Step("postcard_text", ContactQuestsMailUiAssertions::confirmDiscard,
                     "Multi-line text round-trips as \\n, placeholders are inserted, wrapping uses the whole box and leaving asks before discarding"),
             new Step("mail_log_wheel", ContactQuestsMailUiAssertions::wheel,
-                    "The wheel turns pages in both directions and stops at the first and last page"));
+                    "The wheel turns pages in both directions and stops at the first and last page"),
+            new Step("contacts", ContactQuestsMailUiAssertions::openContacts, null),
+            new Step("contacts", ContactQuestsMailUiAssertions::searchContacts, null),
+            new Step("contacts", ContactQuestsMailUiAssertions::openContactQuest, null),
+            new Step("contacts", ContactQuestsMailUiAssertions::contactsAreRemembered,
+                    "Contacts list who waits for what, can be searched by name or item, open the quest of a clicked row and stay the open page"));
 
     private static int index, waited;
     private static Chapter chapter;
@@ -255,6 +262,7 @@ final class ContactQuestsMailUiAssertions {
     private static void wheel() throws Exception {
         var screen = new MailLogScreen();
         screen.openGui();
+        screen.getActiveButton().onClicked(MouseButton.LEFT);
         page(0);
         int[] turned = new int[5];
         for (int i = 0; i < turned.length; i++) {
@@ -265,6 +273,60 @@ final class ContactQuestsMailUiAssertions {
         require(java.util.Arrays.equals(turned, new int[]{1, 2, 2, 1, 0}), "Pages turned to " + java.util.Arrays.toString(turned));
         scroll(1);
         require((Integer) read(screen, "page") == 0, "Scrolled before the first page");
+        Minecraft.getInstance().setScreen(null);
+    }
+
+    private static void openContacts() {
+        // 这些任务只存在于客户端，要能按 ID 找到才打得开。
+        ContactQuestsTestUtil.refreshIndex(ClientQuestFile.INSTANCE);
+        var screen = new MailLogScreen();
+        screen.openGui();
+        screen.getContactsButton().onClicked(MouseButton.LEFT);
+    }
+
+    private static void search(String words) {
+        var box = ContactQuestsUiGallery.flatten(gui(MailLogScreen.class)).stream()
+                .filter(TextBox.class::isInstance).map(TextBox.class::cast).findFirst().orElseThrow();
+        box.setText(words);
+        box.onTextChanged();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ContactBook.Contact> contacts() throws Exception {
+        Object book = read(gui(MailLogScreen.class), "book");
+        var method = book.getClass().getMethod("contacts");
+        method.setAccessible(true);
+        return (List<ContactBook.Contact>) method.invoke(book);
+    }
+
+    private static void searchContacts() throws Exception {
+        var names = contacts().stream().map(ContactBook.Contact::getName).toList();
+        require(names.contains(NPC) && names.contains(OTHER), "People with open quests are missing: " + names);
+        search(OTHER);
+        require(contacts().size() == 1 && contacts().get(0).getWants().get(0).getRemaining() == 8, "Searching a name found " + contacts().size());
+        search(new ItemStack(Items.DIAMOND).getHoverName().getString());
+        require(contacts().stream().anyMatch(contact -> contact.getName().equals(NPC)), "Searching an item did not find who wants it");
+        search("没有这个人");
+        require(contacts().isEmpty(), "Searching an unknown name found someone");
+        search(NPC);
+        require(contacts().size() == 1 && contacts().get(0).getMissing() == 2, "Wrong wants for " + NPC);
+    }
+
+    private static void openContactQuest() throws Exception {
+        var gui = gui(MailLogScreen.class);
+        double x = gui.getX() + 60, y = gui.getY() + 58;
+        gui.updateGui((int) x, (int) y, 0);
+        Minecraft.getInstance().screen.mouseClicked(x, y, 0);
+        var book = gui(QuestScreen.class);
+        require(book.getViewedQuest() == parcel.getQuest(), "Clicking a contact opened another quest: " + book.getViewedQuest());
+    }
+
+    private static void contactsAreRemembered() throws Exception {
+        Minecraft.getInstance().setScreen(null);
+        var screen = new MailLogScreen();
+        screen.openGui();
+        require(read(screen, "view").toString().equals("CONTACTS"), "The last page was not remembered: " + read(screen, "view"));
+        screen.getActiveButton().onClicked(MouseButton.LEFT);
         Minecraft.getInstance().setScreen(null);
     }
 

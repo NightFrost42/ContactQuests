@@ -85,6 +85,9 @@ final class ContactQuestsUiGallery {
         PAGES.put("mail_active", () -> mail(false, false));
         PAGES.put("mail_history", () -> mail(true, false));
         PAGES.put("mail_empty", () -> mail(false, true));
+        PAGES.put("contacts", () -> contacts(""));
+        PAGES.put("contacts_search", () -> contacts("老"));
+        PAGES.put("contacts_no_match", () -> contacts("没有这个人"));
         PAGES.put("edit_parcel", () -> edit(task("supply")));
         PAGES.put("edit_letter", () -> edit(task("letter")));
         PAGES.put("edit_reward", () -> edit(choice()));
@@ -108,9 +111,13 @@ final class ContactQuestsUiGallery {
         PAGES.put("parcel_hover", PAGES.get("parcel"));
         PAGES.put("mail_hover", PAGES.get("mail_active"));
         PAGES.put("choice_hover", PAGES.get("choice"));
+        PAGES.put("contacts_hover", () -> contacts("会长"));
+        PAGES.put("contacts_item_hover", PAGES.get("contacts_hover"));
         HOVER.put("parcel_hover", gui -> center(((com.creeperyang.contactquests.client.gui.BaseValidTaskScreen<?>) gui).getSubmitButton()));
         HOVER.put("mail_hover", gui -> new int[]{gui.getX() + 90, gui.getY() + 115});
         HOVER.put("choice_hover", gui -> center(((ChoiceRewardScreen) gui).getOptionButtons().get(1)));
+        HOVER.put("contacts_hover", gui -> new int[]{gui.getX() + 60, gui.getY() + 58});
+        HOVER.put("contacts_item_hover", gui -> new int[]{gui.getX() + 288, gui.getY() + 58});
     }
 
     private ContactQuestsUiGallery() {}
@@ -285,7 +292,18 @@ final class ContactQuestsUiGallery {
         empty = none;
         var screen = new MailLogScreen();
         screen.openGui();
-        if (history) screen.getRecentButton().onClicked(dev.ftb.mods.ftblibrary.ui.input.MouseButton.LEFT);
+        (history ? screen.getRecentButton() : screen.getActiveButton()).onClicked(dev.ftb.mods.ftblibrary.ui.input.MouseButton.LEFT);
+    }
+
+    private static void contacts(String words) {
+        editing(false);
+        var screen = new MailLogScreen();
+        screen.openGui();
+        screen.getContactsButton().onClicked(dev.ftb.mods.ftblibrary.ui.input.MouseButton.LEFT);
+        flatten(screen).stream().filter(dev.ftb.mods.ftblibrary.ui.TextBox.class::isInstance).map(dev.ftb.mods.ftblibrary.ui.TextBox.class::cast).forEach(box -> {
+            box.setText(words);
+            box.onTextChanged();
+        });
     }
 
     /** 每个 tick 都把固定的邮件数据送进客户端，盖过服务器的真实回答。 */
@@ -310,6 +328,11 @@ final class ContactQuestsUiGallery {
             rows.add(row(MailKind.TASK, MailState.CANCELLED, "铁匠", 3, 0, now - 90000, Items.COPPER_INGOT));
         }
         status.receivePage(new MailPageMessage(team, recent, 0, empty ? 0 : 12, true, now, rows));
+        var met = List.of(row(MailKind.TASK, MailState.TRANSIT, "会长", 2, 0, now - 1300, null),
+                row(MailKind.NPC, MailState.DELIVERED, "林边的老猎人", 0, 0, now - 72000, null),
+                row(MailKind.TASK, MailState.FULL, "一个名字特别特别长的旅行商人兼吟游诗人阁下", 3, 0, now - 5200, null),
+                row(MailKind.TASK, MailState.DELIVERED, "铁匠", 0, 0, now - 90000, null));
+        status.receivePage(new MailPageMessage(team, true, com.creeperyang.contactquests.network.RequestMailPage.CONTACTS, met.size(), true, now, met));
     }
 
     private static MailRecord row(MailKind kind, MailState state, String peer, long amount, int ticks, long time, net.minecraft.world.item.Item item) {

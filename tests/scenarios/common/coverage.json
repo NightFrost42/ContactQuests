@@ -6003,6 +6003,26 @@
       ]
     },
     {
+      "id": "gametest.contactBookListsOnlyPeopleYouKnow",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Contacts list only recipients of startable quests, people already mailed and senders of claimed rewards; hidden, locked and sequential tasks stay secret, amounts subtract mail in transit",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.contactBookCountsMailOnTheWay",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The contact summary counts only the own mail in transit, keeps the last delivery time, marks AI characters after the first contact and survives the network round trip",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.largeOrUnclearChangesSendEveryQuest",
       "scope": "server",
       "required": true,
@@ -6791,6 +6811,16 @@
       "required": true,
       "implementation": "implemented",
       "description": "明信片正文多行编辑、插入占位符、按整个输入框换行；放弃修改前先询问",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.mail_ui.contacts",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "通讯录可以按名字或物品搜索，点一下打开对应任务，并记住上次停在哪一页",
       "phases": [
         "client-smoke"
       ]

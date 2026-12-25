@@ -160,7 +160,7 @@ public final class ContactQuestsExtendedGameTests {
         if (pos != null) PlatformHelper.removeMailboxData(pos);
     }
 
-    private static NpcLlmConfig.Npc mockNpc(boolean autoFill) {
+    static NpcLlmConfig.Npc mockNpc(boolean autoFill) {
         return new NpcLlmConfig.Npc(true, "mock", "courier persona", "player", 12,
                 "", "", List.of(), "", "ext", 4, 12000, autoFill);
     }

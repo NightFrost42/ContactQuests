@@ -2497,6 +2497,9 @@ public final class ContactQuestsClientTestController {
                 var button = flatten(gui).stream().filter(w -> w instanceof com.creeperyang.contactquests.client.gui.MailLogButton)
                         .map(w -> (Button) w).findFirst().orElseThrow();
                 button.onClicked(MouseButton.LEFT);
+                // 界面会停在上次看的那一页。
+                ((com.creeperyang.contactquests.client.gui.MailLogScreen) ((dev.ftb.mods.ftblibrary.ui.IScreenWrapper) mc.screen).getGui())
+                        .getActiveButton().onClicked(MouseButton.LEFT);
                 return;
             }
             if (!(mc.screen instanceof dev.ftb.mods.ftblibrary.ui.IScreenWrapper wrapper)

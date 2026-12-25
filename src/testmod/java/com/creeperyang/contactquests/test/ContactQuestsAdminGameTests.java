@@ -430,7 +430,7 @@ public final class ContactQuestsAdminGameTests {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<UUID, ChoiceRewardSavedData.Request> inFlight(ServerLevel level) throws Exception {
+    static Map<UUID, ChoiceRewardSavedData.Request> inFlight(ServerLevel level) throws Exception {
         var field = ChoiceRewardSavedData.class.getDeclaredField("inFlight");
         field.setAccessible(true);
         return (Map<UUID, ChoiceRewardSavedData.Request>) field.get(ChoiceRewardSavedData.Companion.get(level));
