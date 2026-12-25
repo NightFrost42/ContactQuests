@@ -825,7 +825,7 @@ declare namespace ContactQuestsTypes {
     readonly itemStacks: JavaList<any>
   }
 
-  /** 登记信件里的占位符。 / Registers placeholders for letters. */
+  /** 登记明信片里的占位符。 / Registers placeholders for postcards. */
   interface RegisterReplacersEvent {
     /** 明信片任务里的占位符，返回要显示的文字。 / Placeholder for postcard tasks. */
     registerPostcardTask(key: string, replace: (player: any, team: TeamData) => string | null | void): void
@@ -1039,6 +1039,6 @@ declare namespace ContactEvents {
   function mutexChanged(handler: (event: ContactQuestsTypes.QuestStateEvent) => void): void
   /** 任务被脚本锁住或解开。 / A quest was locked or unlocked by a script. */
   function scriptBlockChanged(handler: (event: ContactQuestsTypes.QuestStateEvent) => void): void
-  /** 登记信件里的占位符。 / Registers placeholders for letters. */
+  /** 登记明信片里的占位符。 / Registers placeholders for postcards. */
   function registerReplacers(handler: (event: ContactQuestsTypes.RegisterReplacersEvent) => void): void
 }
