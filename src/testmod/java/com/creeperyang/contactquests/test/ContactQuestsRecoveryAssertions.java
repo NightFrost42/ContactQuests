@@ -487,7 +487,15 @@ public final class ContactQuestsRecoveryAssertions {
         return list(ChoiceRewardSavedData.Companion.get(level).save(new CompoundTag(), level.registryAccess()), "Requests");
     }
 
-    private static int found(ServerLevel level, Item item) { return found(level, players, team.getId(), NPC, item); }
+    private static int found(ServerLevel level, Item item) {
+        int total = found(level, players, team.getId(), NPC, item);
+        for (var machine : machines(level)) {
+            for (int slot = 0; slot < machine.getInventory().getContainerSize(); slot++) {
+                for (var stack : opened(machine.getInventory().getItem(slot))) total += count(stack, item);
+            }
+        }
+        return total;
+    }
 
     /** 背包、邮箱、各队列和 NPC 手里一共有多少。 */
     static int found(ServerLevel level, List<ServerPlayer> players, UUID team, String npc, Item item) {
@@ -499,11 +507,6 @@ public final class ContactQuestsRecoveryAssertions {
         }
         var mailbox = PlatformHelper.getMailboxContents(team);
         for (int slot = 0; slot < mailbox.getContainerSize(); slot++) total += count(mailbox.getItem(slot), item);
-        for (var machine : machines(level)) {
-            for (int slot = 0; slot < machine.getInventory().getContainerSize(); slot++) {
-                for (var stack : opened(machine.getInventory().getItem(slot))) total += count(stack, item);
-            }
-        }
         for (var tag : list(RewardDeliverySavedData.Companion.get(level).save(new CompoundTag(), registries), "PendingRewards")) {
             total += count(ItemStack.parseOptional(registries, tag.getCompound("parcel")), item);
         }
