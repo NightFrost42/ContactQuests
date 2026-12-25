@@ -202,7 +202,7 @@ class MailLogScreen : BaseScreen() {
         if (key != "loading") Icon.getIcon("contact:item/postcard").draw(g, x + width / 2 - 16, y + 80, 32, 32)
         MailUi.centered(g, label(key), x + width / 2, y + 118, MailUi.Tone.PLAIN.color(theme))
         val hint = if (key == "empty_contacts") label("contacts_hint") else label("empty_hint")
-        if (key.startsWith("empty")) MailUi.font.split(hint, width - 60).forEachIndexed { index, line ->
+        if (key.startsWith("empty")) MailUi.font.split(hint, width - 40).forEachIndexed { index, line ->
             MailUi.text(g, line, x + (width - MailUi.font.width(line)) / 2, y + 132 + index * 10, MailUi.Tone.MUTED.color(theme))
         }
     }
