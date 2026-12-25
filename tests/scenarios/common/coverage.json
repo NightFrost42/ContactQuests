@@ -6527,6 +6527,16 @@
       ]
     },
     {
+      "id": "gametest.machinesDoNotMailClosedOrders",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "轮换订单已截止、但还有邮件在路上时，寄件台不再给它收货、打包和寄出：散装货物、写好地址的机械动力包裹和派件升级都一样，红石信号也不例外；说明里只提正在收的订单，新订单照常寄",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.packagesAreSplitIntoParcels",
       "scope": "server",
       "required": true,

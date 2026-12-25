@@ -104,7 +104,7 @@ Right-click it. The top of the screen says what it is waiting for. With Jade, lo
 | No postbox / no mailbox next to it | They must touch, above, below or on a side. Diagonal does not count |
 | The mailbox does not belong to this team | Bind the mailbox to your team with a binding card first |
 | More wrapping needed | Add envelopes or wrapping paper |
-| Does not need this right now | The task is done or locked, or enough is already on the way. Take the goods out |
+| Does not need this right now | The task is done, locked or past its deadline, or enough is already on the way. Take the goods out |
 | Skipped tasks where you can only take one side | Mail one parcel by hand to choose a side. After that it works by itself |
 | Its binding is no longer valid | The player who bound it or a teammate right-clicks it to bind it to their current team |
 
