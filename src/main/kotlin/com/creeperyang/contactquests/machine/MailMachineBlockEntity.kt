@@ -19,6 +19,11 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import java.util.UUID
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.chat.ComponentSerialization
+import net.minecraft.world.MenuProvider
+import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.inventory.AbstractContainerMenu
 
 /** 绑定了队伍的收寄设备：谁的邮件由绑定决定，不靠猜测旁边的机器是谁放的。 */
 abstract class MailMachineBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockState, size: Int) : BlockEntity(type, pos, state) {
@@ -42,12 +47,22 @@ abstract class MailMachineBlockEntity(type: BlockEntityType<*>, pos: BlockPos, s
 
     protected open fun inventoryChanged() = setChanged()
 
+    /** 上一次做事时的情况。 */
+    var status: MachineStatus? = null
+        private set
+
     fun run(level: ServerLevel): MachineStatus = when {
         !ContactConfig.mailAutomation.get() -> MachineStatus(MachineState.DISABLED)
         team == null -> MachineStatus(MachineState.UNBOUND)
         else -> findTeam()?.let { found ->
             ContactCompat.call(ContactCompat.Feature.AUTOMATION, MachineStatus(MachineState.UNAVAILABLE)) { work(level, found) }
         } ?: MachineStatus(MachineState.NO_TEAM)
+    }.also { status = it }
+
+    /** 有人打开界面或看着它时显示的内容。 */
+    open fun view(level: ServerLevel): MachineView {
+        val now = status ?: run(level)
+        return MachineView(listOf(now.text()) + now.notes, now.quest)
     }
 
     fun findTeam(): Team? {
@@ -81,7 +96,19 @@ abstract class MailMachineBlockEntity(type: BlockEntityType<*>, pos: BlockPos, s
         }
     }
 
-    protected open fun open(player: ServerPlayer, team: Team) = player.say(run(player.serverLevel()).text())
+    private fun open(player: ServerPlayer, team: Team) {
+        val name = team.name
+        player.openMenu(object : MenuProvider {
+            override fun getDisplayName(): Component = blockState.block.name
+            override fun createMenu(id: Int, inventory: Inventory, opener: Player): AbstractContainerMenu = createMenu(id, inventory, player, name)
+        }) { buffer ->
+            ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buffer, name)
+            writeMenu(buffer, player)
+        }
+    }
+
+    protected abstract fun createMenu(id: Int, inventory: Inventory, player: ServerPlayer, team: Component): AbstractContainerMenu
+    protected open fun writeMenu(buffer: RegistryFriendlyByteBuf, player: ServerPlayer) {}
 
     private fun ServerPlayer.say(message: Component) = displayClientMessage(message, true)
 

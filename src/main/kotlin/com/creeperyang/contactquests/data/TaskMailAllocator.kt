@@ -87,6 +87,10 @@ internal object TaskMailAllocator {
         return Demand(stacks.indices.map { stacks[it].count - rest[it].count }, left)
     }
 
+    /** 不经过挑选，直接寄给 [task]。[mail] 只用来决定运送时间，返回实际收下的数量。 */
+    fun deliver(sender: MailSender, teamData: TeamData, task: ContactTask, stack: ItemStack, mail: ItemStack): Long =
+        executeDelivery(sender, teamData, task, stack, calculateEffectiveSendTime(sender.level, task.targetAddressee, mail), task.targetAddressee)
+
     /** 任务还缺多少，已经在路上的不算。 */
     fun missing(task: ContactTask, teamData: TeamData): Long {
         val queue = TaskDeliverySavedData[(teamData.file as ServerQuestFile).server.overworld()]

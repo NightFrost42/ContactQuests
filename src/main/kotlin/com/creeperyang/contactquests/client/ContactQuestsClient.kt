@@ -1,6 +1,8 @@
 package com.creeperyang.contactquests.client
 
+import com.creeperyang.contactquests.client.gui.CollectorScreen
 import com.creeperyang.contactquests.client.gui.ContactConfigScreen
+import com.creeperyang.contactquests.client.gui.DispatcherScreen
 import com.creeperyang.contactquests.client.gui.MailLogScreen
 import com.creeperyang.contactquests.client.renderer.MailboxGlobalRenderer
 import com.creeperyang.contactquests.client.util.ParcelAutoFiller
@@ -8,6 +10,7 @@ import com.creeperyang.contactquests.client.util.PostcardAutoFiller
 import com.creeperyang.contactquests.client.util.RecipientFiller
 import com.creeperyang.contactquests.client.util.RedPacketAutoFiller
 import com.creeperyang.contactquests.config.ContactClientConfig
+import com.creeperyang.contactquests.registry.ModMachines
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
 import dev.ftb.mods.ftbquests.client.GuiProviders
@@ -20,6 +23,7 @@ import net.neoforged.fml.config.ModConfig
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory
 import net.neoforged.neoforge.client.event.ScreenEvent
 import net.neoforged.neoforge.common.NeoForge
@@ -38,6 +42,10 @@ object ContactQuestsClient {
         )
         MOD_BUS.addListener(::onClientSetup)
         MOD_BUS.addListener<RegisterKeyMappingsEvent> { it.register(mailLogKey) }
+        MOD_BUS.addListener<RegisterMenuScreensEvent> {
+            it.register(ModMachines.COLLECTOR_MENU.get(), ::CollectorScreen)
+            it.register(ModMachines.DISPATCHER_MENU.get(), ::DispatcherScreen)
+        }
         NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { openMailLog() }
 
         ModLoadingContext.get().registerExtensionPoint(

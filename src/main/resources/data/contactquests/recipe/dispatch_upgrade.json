@@ -1,0 +1,12 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "category": "misc",
+    "pattern": [" C ", "RWR", " P "],
+    "key": {
+        "C": { "item": "minecraft:compass" },
+        "R": { "item": "minecraft:redstone" },
+        "W": { "item": "contact:wrapping_paper" },
+        "P": { "item": "minecraft:comparator" }
+    },
+    "result": { "id": "contactquests:dispatch_upgrade", "count": 1 }
+}

@@ -1,11 +1,14 @@
 package com.creeperyang.contactquests.machine
 
+import com.creeperyang.contactquests.registry.ModMachines
 import com.mojang.serialization.MapCodec
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Containers
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
+import net.minecraft.world.ItemInteractionResult
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
@@ -80,6 +83,13 @@ abstract class MailMachineBlock(properties: Properties) : BaseEntityBlock(proper
 class MailDispatcherBlock(properties: Properties) : MailMachineBlock(properties) {
     override fun codec(): MapCodec<MailDispatcherBlock> = CODEC
     override fun newBlockEntity(pos: BlockPos, state: BlockState) = MailDispatcherBlockEntity(pos, state)
+
+    /** 手持派件升级右键直接装上。 */
+    override fun useItemOn(stack: ItemStack, state: BlockState, level: Level, pos: BlockPos, player: Player, hand: InteractionHand, hit: BlockHitResult): ItemInteractionResult {
+        if (!stack.`is`(ModMachines.DISPATCH_UPGRADE.get())) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
+        val installed = player !is ServerPlayer || (level.getBlockEntity(pos) as? MailDispatcherBlockEntity)?.install(player, stack) == true
+        return if (installed) ItemInteractionResult.sidedSuccess(level.isClientSide) else ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
+    }
 
     override fun neighborChanged(state: BlockState, level: Level, pos: BlockPos, neighbor: Block, neighborPos: BlockPos, moved: Boolean) {
         if (!level.isClientSide) (level.getBlockEntity(pos) as? MailDispatcherBlockEntity)?.signal(level.hasNeighborSignal(pos))

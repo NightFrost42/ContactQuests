@@ -1,0 +1,7 @@
+{
+    "parent": "minecraft:item/generated",
+    "textures": {
+        "layer0": "contact:item/wrapping_paper",
+        "layer1": "minecraft:item/compass_16"
+    }
+}

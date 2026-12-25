@@ -7,7 +7,10 @@ import com.flechazo.contact.common.handler.MailboxManager
 import com.flechazo.contact.platform.PlatformHelper
 import dev.ftb.mods.ftbteams.api.Team
 import net.minecraft.core.BlockPos
+import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.level.block.state.BlockState
 
 /** 取件台：把旁边队伍邮箱里的包裹拆开，货物放进自己的格子，再由漏斗或其他机器取走。 */
@@ -18,6 +21,8 @@ class MailCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         // 错开各个取件台，不在同一 tick 一起检查。
         if (Math.floorMod(level.gameTime + blockPos.hashCode(), INTERVAL) == 0L) run(level)
     }
+
+    override fun createMenu(id: Int, inventory: Inventory, player: ServerPlayer, team: Component) = CollectorMenu(id, inventory, this.inventory, this, team)
 
     override fun work(level: ServerLevel, team: Team): MachineStatus {
         val mailboxes = neighbors(level).filter { (_, state) -> state.block is MailboxBlock }

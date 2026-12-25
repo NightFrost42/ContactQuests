@@ -11,9 +11,10 @@ import net.minecraft.world.item.ItemStack
 
 /** 替一支队伍寄件。之后的运送、记录和退回与玩家亲手寄的邮件相同。 */
 internal class MailShipping(val level: ServerLevel, val data: TeamData, val sender: MailSender) {
+    fun allocate(recipient: String, mail: PackedMail) = DataManager.allocate(sender, data, mail.mail, mail.items, recipient)
+
     /** 寄出 [mails]，[allocate] 返回每封里没有用上的物品。用不上的物品合在一起，只算寄错一次。 */
-    fun send(recipient: String, mails: List<PackedMail>,
-             allocate: (PackedMail) -> List<ItemStack> = { DataManager.allocate(sender, data, it.mail, it.items, recipient) }) {
+    fun send(recipient: String, mails: List<PackedMail>, allocate: (PackedMail) -> List<ItemStack>) {
         val waiting = ArrayDeque(mails)
         val surplus = mutableListOf<ItemStack>()
         try {

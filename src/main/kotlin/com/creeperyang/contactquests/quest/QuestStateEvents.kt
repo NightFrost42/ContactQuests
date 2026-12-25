@@ -52,6 +52,10 @@ object QuestStateEvents {
     private val queue = java.util.ArrayDeque<Change>()
     private var dispatching = false
     private var sequence = 0L
+    private val revisions = hashMapOf<UUID, Long>()
+
+    /** 每当队伍的任务进度或标签可能有变化时增加，用来判断缓存是否过期。 */
+    fun revision(team: UUID): Long = revisions[team] ?: 0L
 
     @JvmStatic
     fun withActor(player: ServerPlayer?, cause: String, action: Runnable) {
@@ -113,6 +117,7 @@ object QuestStateEvents {
 
     @JvmStatic
     fun end(team: TeamData) {
+        if ((team.file as? ServerQuestFile)?.server?.isSameThread == true) revisions.merge(team.teamId, 1L, Long::plus)
         val tx = transactions[team] ?: return
         if (--tx.depth != 0) return
         transactions.remove(team)

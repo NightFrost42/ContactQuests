@@ -1,0 +1,15 @@
+{
+    "parent": "minecraft:recipes/root",
+    "criteria": {
+        "has_ingredient": {
+            "trigger": "minecraft:inventory_changed",
+            "conditions": { "items": [{ "items": "contactquests:mail_dispatcher" }] }
+        },
+        "has_the_recipe": {
+            "trigger": "minecraft:recipe_unlocked",
+            "conditions": { "recipe": "contactquests:dispatch_upgrade" }
+        }
+    },
+    "requirements": [["has_ingredient", "has_the_recipe"]],
+    "rewards": { "recipes": ["contactquests:dispatch_upgrade"] }
+}

@@ -51,6 +51,9 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
         if (targetAddressee.isBlank()) contentName()
         else Component.translatable("contactquests.task.title", targetAddressee, contentName())
 
+    /** 任务要求按顺序完成时，是否已经轮到这一项。 */
+    fun isNextInOrder(teamData: TeamData): Boolean = checkTaskSequence(teamData)
+
     fun getAmountNeeded(teamData: TeamData): Long {
         return max(0L, count - teamData.getProgress(this))
     }
