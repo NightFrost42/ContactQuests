@@ -14,7 +14,8 @@ object ContactCompat {
         CHOICE,
         REPLIES,
         CARDS,
-        AUTO_FILL
+        AUTO_FILL,
+        AUTOMATION
     }
 
     private val targets = listOf(

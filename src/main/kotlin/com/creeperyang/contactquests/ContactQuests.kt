@@ -12,6 +12,7 @@ import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.data.RewardDistributionManager
 import com.creeperyang.contactquests.data.RewardDeliverySavedData
 import com.creeperyang.contactquests.data.TaskDeliverySavedData
+import com.creeperyang.contactquests.machine.MachineItemHandlers
 import com.creeperyang.contactquests.mailbox.MailArrivals
 import com.creeperyang.contactquests.network.NetworkHandler
 import com.creeperyang.contactquests.quest.reward.PostcardReward
@@ -24,6 +25,7 @@ import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
 import com.creeperyang.contactquests.order.OrderBoard
 import com.creeperyang.contactquests.quest.QuestGraphSync
+import com.creeperyang.contactquests.registry.ModMachines
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import java.util.Locale
 import net.minecraft.client.Minecraft
@@ -91,6 +93,7 @@ object ContactQuests {
         RewardRegistry.init()
         TeamMailboxBinding.init()
         ModItems.register(MOD_BUS)
+        ModMachines.register(MOD_BUS)
         EVENT_BUS.register(ModCommands)
         EVENT_BUS.register(EventHandler)
 
@@ -98,6 +101,7 @@ object ContactQuests {
         MOD_BUS.addListener(::onConfigReload)
         MOD_BUS.addListener(::onCommonSetup)
         MOD_BUS.addListener(NetworkHandler::register)
+        MOD_BUS.addListener(MachineItemHandlers::register)
 
         if (ModList.get().isLoaded("kubejs")) {
             try {
