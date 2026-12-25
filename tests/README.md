@@ -14,7 +14,7 @@
 ## 2.4.0 新增回归
 | 范围 | 用例 | 重点 |
 | --- | --- | --- |
-| 通讯录 | `contactBookListsOnlyPeopleYouKnow`、`contactBookCountsMailOnTheWay`、`client.mail_ui.contacts` | 没解锁、隐藏的任务和没领取的奖励不透露名字；还差多少已减去在途的；只统计自己和队伍的邮件；搜索、点开任务、记住页签 |
+| 通讯录 | `contactBookListsOnlyPeopleYouKnow`、`contactBookCountsMailOnTheWay`、`client.contacts.*`、`client.mail_ui.contacts`、`client.gallery.*` | 没解锁、隐藏的任务和没领取的奖励不透露名字；还差多少已减去在途的；只统计自己和队伍的邮件；搜索、翻页、点开任务、记住页签。`client.contacts.*` 在单机和独立服务器各跑一次 |
 
 ## 2.3.0 新增回归
 

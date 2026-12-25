@@ -80,7 +80,7 @@ object ContactBook {
         book.values.forEach { contact -> contact.wants = contact.wants.sortedBy { it.remaining == 0L } }
         return book.values.sortedWith(
             compareByDescending<Contact> { it.missing > 0 }.thenByDescending { it.onTheWay > 0 }
-                .thenByDescending { it.mail?.time ?: 0 }.thenBy { it.name }
+                .thenByDescending { it.mail?.time ?: 0L }.thenBy { it.name }
         )
     }
 

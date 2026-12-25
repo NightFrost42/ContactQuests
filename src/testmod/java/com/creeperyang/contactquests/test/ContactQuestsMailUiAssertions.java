@@ -284,7 +284,7 @@ final class ContactQuestsMailUiAssertions {
         screen.getContactsButton().onClicked(MouseButton.LEFT);
     }
 
-    private static void search(String words) {
+    static void search(String words) {
         var box = ContactQuestsUiGallery.flatten(gui(MailLogScreen.class)).stream()
                 .filter(TextBox.class::isInstance).map(TextBox.class::cast).findFirst().orElseThrow();
         box.setText(words);
@@ -292,7 +292,7 @@ final class ContactQuestsMailUiAssertions {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<ContactBook.Contact> contacts() throws Exception {
+    static List<ContactBook.Contact> contacts() throws Exception {
         Object book = read(gui(MailLogScreen.class), "book");
         var method = book.getClass().getMethod("contacts");
         method.setAccessible(true);
@@ -330,7 +330,7 @@ final class ContactQuestsMailUiAssertions {
         Minecraft.getInstance().setScreen(null);
     }
 
-    private static void scroll(double amount) {
+    static void scroll(double amount) {
         var screen = Minecraft.getInstance().screen;
         screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, amount);
     }
@@ -382,7 +382,7 @@ final class ContactQuestsMailUiAssertions {
         return Minecraft.getInstance().screen instanceof IScreenWrapper wrapper ? wrapper.getGui() : null;
     }
 
-    private static <T> T gui(Class<T> type) {
+    static <T> T gui(Class<T> type) {
         Object current = current();
         require(type.isInstance(current), "Expected " + type.getSimpleName() + " but found " + (current == null ? Minecraft.getInstance().screen : current.getClass().getSimpleName()));
         return type.cast(current);
@@ -406,7 +406,7 @@ final class ContactQuestsMailUiAssertions {
 
     private static String text(String key, Object... values) { return Component.translatable(key, values).getString(); }
 
-    private static Object read(Object object, String name) throws Exception {
+    static Object read(Object object, String name) throws Exception {
         for (Class<?> type = object.getClass(); type != null; type = type.getSuperclass()) {
             for (Field field : type.getDeclaredFields()) {
                 if (!field.getName().equals(name)) continue;
@@ -417,7 +417,7 @@ final class ContactQuestsMailUiAssertions {
         throw new NoSuchFieldException(object.getClass().getName() + "." + name);
     }
 
-    private static void require(boolean condition, String message) {
+    static void require(boolean condition, String message) {
         if (!condition) throw new IllegalStateException(message);
     }
 }
