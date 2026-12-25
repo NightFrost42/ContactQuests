@@ -2,6 +2,74 @@
 
 All notable changes to **ContactQuests** are documented in this file.
 
+## [2.4.0-1.21.1] - 2026-12-26
+
+### 🇨🇳 中文更新日志
+
+使用说明见 [Wiki](https://github.com/NightFrost42/ContactQuests/wiki)。
+
+**玩家**
+
+- **通讯录**　“邮件记录”多了一页。每个 NPC 一行，写明他在等什么、还差多少、有几件邮件在路上，点一下跳到对应任务，也可以搜索。只列接触过的 NPC，还没解锁的任务不露出名字。
+- **取件台**　贴着队伍邮箱放，自动拆开包裹和信，漏斗可以把货物取走。明信片、红包、自选奖励和线索信留在邮箱里，等你亲手打开。
+- **寄件台**　贴着邮筒放，把送进来的货物打包寄给收件人，和手动寄件一样消耗信封或包装纸。只收任务还缺的数量。
+- **派件升级**　装进寄件台后，自动挑选队伍的包裹任务寄出。先寄哪个有四种选择：按任务书顺序、先完成快的、轮流推进、只寄置顶的。只能选一边的任务会等你决定。
+- **机械动力联动**　寄件台直接收机械动力 6 的包裹，按包裹上的地址寄出，装不下时分成几封。取件台拆出的货物也可以接打包机。不装机械动力时，用原版漏斗一样能用。
+
+**整合包作者**
+
+- **轮换订单**　在 `config/contactquests/orders/` 放一个 JSON 文件，就能让一组委托按游戏日或现实时间自动更换，不需要 KubeJS。截止前寄出的都算数，奖励自动寄到。任务书和寄件单会写还剩多久。`/contactquests admin setup` 会写出一份示例。
+
+**服主**
+
+- **AI 每日上限，升级后默认生效**　每名玩家每天最多收到 100 封 AI 回信，整个服务器每天最多发出 1000 次 AI 请求。到上限后，信和物品会原样退回，并附上说明。在 `npc_llm.json` 的 `dailyLimit` 里修改，写 0 表示不限，单个 NPC 可以单独设置。
+- **AI 用量**　`/contactquests admin status` 显示今天的请求数、剩余次数和 token 用量，用到八成时提醒管理员。
+- **订单命令**　`/contactquests admin orders` 查看各组订单，`refresh` 立刻更换一组。`admin validate` 会检查订单文件。
+- **自动化开关**　模组配置新增 `mail_automation`（允许取件台和寄件台工作）和 `automation_needs_wrapping`（寄件台消耗包装材料），默认都开启。
+
+**修复**
+
+- **用词**　界面里“信件”和“明信片”混用的地方已统一。
+- **脚本**　只检查任务定义（`ContactQuests.check`）之后，收件人名单不再需要重新整理。
+
+**升级说明**
+
+- 新增了方块和物品，**客户端和服务端必须一起升级**到 2.4.0。
+- 进度、邮件、绑定、配置和旧脚本都照常可用。
+
+### 🇺🇸 English
+
+The documentation is on the [wiki](https://github.com/NightFrost42/ContactQuests/wiki).
+
+**Players**
+
+- **Contact book** The mail log has a new page with one row per NPC: what they are waiting for, how much is missing and how much mail is on its way. Click a row to open its quest, or search. Only NPCs you have dealt with are listed, so locked quests stay secret.
+- **Mail Collector** Place it next to your team's mailbox. It unpacks parcels and letters, and hoppers can take the goods out. Postcards, red packets, choice rewards and letters with a clue stay in the mailbox for you to open.
+- **Mail Dispatcher** Place it next to a postbox. It packs the goods you feed it and mails them to the recipient, using envelopes or wrapping paper as you would by hand. It only accepts what quests still need.
+- **Dispatch Upgrade** Put it into a Mail Dispatcher to pick your team's parcel quests automatically. Choose what goes first: quest book order, closest to done, taking turns, or pinned quests only. Quests that close another path wait for your decision.
+- **Create support** The Mail Dispatcher accepts Create 6 packages, mails them to the address on the package, and splits those that do not fit. Goods from a Mail Collector can go on to a Packager. Without Create, everything works with hoppers.
+
+**Pack authors**
+
+- **Rotating orders** One JSON file in `config/contactquests/orders/` makes a set of jobs change by in-game days or real time, without KubeJS. Everything mailed before the deadline counts, and rewards arrive on their own. The quest book and the mailing slip show the time left. `/contactquests admin setup` writes an example.
+
+**Server owners**
+
+- **Daily AI limits, on by default after updating** Each player receives at most 100 AI letters a day, and the server sends at most 1000 AI requests a day. Above that, letters and items are returned with a note. Change `dailyLimit` in `npc_llm.json`; 0 means no limit, and each NPC can have its own.
+- **AI usage** `/contactquests admin status` shows today's requests, what is left and the tokens used. Operators are told at 80 percent.
+- **Order commands** `/contactquests admin orders` lists the orders, and `refresh` changes a set at once. `admin validate` checks the order files.
+- **Automation switches** The mod settings gain `mail_automation` (allow the Mail Collector and Mail Dispatcher to work) and `automation_needs_wrapping` (the Mail Dispatcher uses up wrapping). Both are on by default.
+
+**Fixes**
+
+- **Wording** Letters and postcards are no longer mixed up in the interface.
+- **Scripts** Only checking quest definitions (`ContactQuests.check`) no longer makes the recipient list be rebuilt.
+
+**Upgrading**
+
+- There are new blocks and items, so **update the client and the server together** to 2.4.0.
+- Progress, mail, mailboxes, settings and old scripts keep working.
+
 ## [2.3.0-1.21.1] - 2026-12-25
 
 ### 🇨🇳 中文更新日志

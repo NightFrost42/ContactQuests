@@ -9,7 +9,8 @@
 - **三种任务**：寄包裹、寄红包、写明信片
 - **六种奖励**：包裹、红包、明信片、随机奖励、整张奖励表，以及让玩家自己挑选的奖励
 - **书信讲故事**：读了信才出现的任务，二选一的剧情，寄错了会回信的 NPC，还可以让 AI 扮演 NPC
-- **对作者友好**：游戏内编辑器、现成模板、导入导出、一次定义一批任务的脚本接口、七个可以直接改的示例
+- **自动收寄**：寄件台替队伍打包寄出，取件台把收到的包裹拆开，用漏斗就能搭，也能接机械动力的包裹
+- **对作者友好**：游戏内编辑器、现成模板、到时间自动换新的轮换订单、导入导出、一次定义一批任务的脚本接口、七个可以直接改的示例
 
 ### 三步上手
 
@@ -46,7 +47,8 @@ Quest items are **mailed out** and rewards are **mailed back**. ContactQuests co
 - **Three tasks**: send a parcel, send a red packet, write a postcard
 - **Six rewards**: parcels, red packets, postcards, random rewards, whole reward tables, and rewards players choose themselves
 - **Stories told in letters**: quests that appear after reading a letter, either-or choices, NPCs that answer wrong mail, and optional AI NPCs
-- **Made for pack authors**: an in-game editor, templates, import and export, scripts that define many quests at once, and seven examples to adapt
+- **Automation**: a Mail Dispatcher packs and sends goods for your team, and a Mail Collector unpacks what arrives. They work with hoppers and with packages from Create
+- **Made for pack authors**: an in-game editor, templates, orders that change on their own, import and export, scripts that define many quests at once, and seven examples to adapt
 
 ### Three steps
 
