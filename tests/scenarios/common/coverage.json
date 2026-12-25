@@ -6846,6 +6846,16 @@
       ]
     },
     {
+      "id": "client.mail_ui.order_deadline",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "轮换订单还剩多久截止，任务书、任务图标和寄件单上都看得到；截止后写明不再收件",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
       "id": "client.mail_ui.recipient_picker",
       "scope": "client",
       "required": true,
