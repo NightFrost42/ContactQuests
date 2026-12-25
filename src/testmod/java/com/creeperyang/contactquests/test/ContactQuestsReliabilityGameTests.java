@@ -31,7 +31,7 @@ import java.util.*;
 
 import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.*;
 
-/** 2.2.2 修复的崩溃、卡死与丢物品问题。 */
+/** 2.3.0 修复的崩溃、卡死与丢物品问题。 */
 @GameTestHolder(ContactQuestsTestMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class ContactQuestsReliabilityGameTests {

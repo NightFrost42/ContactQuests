@@ -2,7 +2,36 @@
 
 适用组合：Minecraft 1.21.1、NeoForge 21.1.267、FTB Quests 2101.1.39、FTB Library 2101.1.40、FTB Teams 2101.1.12、KotlinForForge 5.13.0、KubeJS 2101.7.2-build.382。具体依赖固定在 `gradle.properties`；FTB 旧版的 void claim 接口不在本次新构件支持范围。
 
-## 2.2.2 修复回归
+## 2.3.0 新增回归
+
+逐项断言写在 `scenarios/common/coverage.json`，这里只列范围。
+
+| 范围 | 用例 | 重点 |
+| --- | --- | --- |
+| 批量定义 | `batchDefinesQuestsAndRepeatsQuietly`、`failedBatchRestoresEverything`、`batchReportsEveryProblem`、`batchKeepsProgressEditorWorkAndWorldEdits`、`keysWorkInEveryScriptCall`、`scriptsDefineQuestsOnReload` | 重复执行不写盘、不同步；任何一步出错都恢复原样；一次列出全部错误 |
+| 局部同步 | `largeOrUnclearChangesSendEveryQuest`、`client.local_sync.*` | 真实客户端 60 轮随机改动后，逐个对象与服务器相同 |
+| 导入导出与模板 | `exportedChaptersReadBackUnchanged`、`everyChapterCanBeExported`、`templatesFillInQuests`、`questFileCommands`、`typesOfOtherModsKeepTheirData`、`copiedQuestsWithInlineTablesReadBack`、`itemsCanBeWrittenAsInTheGiveCommand` | 导出再导入没有差别；写错时说明位置 |
+| 示例、类型与文档 | `typeDeclarationsMatchTheCode`、`bundledExamplesDefineQuests`、`*Example`、`documentedExamplesWork` | 七个示例和 Wiki 里能复制的内容都照原文执行 |
+| 玩家体验 | `client.comfort.*`、`loginRemindsAboutWaitingMail`、`internalTagNamesStayHidden`、`lockReasonsDoNotLeakNames`、`aiNpcConfirmsTheFirstLetter`、`defaultRepliesFollowThePlayersLanguage`、`untitledMailHasReadableNames` | 收件人不会填错，不动剪贴板，不显示内部名字 |
+| 界面 | `client.mail_ui.*`、`client.gallery.*` | 中文、英文、最小窗口和浅色主题下逐个打开，控件不越界、不重叠 |
+| 检查与状态命令 | `everyProblemIsReportedOnItsQuest`、`workingQuestsAreNotReported`、`configurationProblemsAreReported`、`statusExplainsWhereMailIsStuck` | 只读，不误报，不显示信件内容 |
+| 存档一致 | `changingQuestsDoesNotSaveProgressAhead`、`autosaveIncludesRewardsClaimedInTheSameTick`、`teammatesClaimingTogetherGetTheRightShare`、`leavingRightAfterSubmittingKeepsTheTeamsProgress`、`server.recovery.*` | 见下面的 recovery |
+| 规模 | `aThousandQuestsAndLettersStayFast` | 1000 个任务和 1000 封信，耗时写进日志 |
+
+单独运行：
+
+```bash
+python3 tests/runner/run-tests.py recovery        # 同一存档连续强制结束服务器五次，核对物品、进度和领奖记录
+python3 tests/resources/check-languages.py        # 语言文件缺漏与参数是否一致
+python3 docs/check-docs.py                        # 文档的链接、图片、例子、命令和速查页
+python3 docs/build-reference.py                   # 改了 contactquests.d.ts 后重新生成速查页
+npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types
+```
+
+- 文档只放在 `master` 分支。要在 1.20.1 上执行文档里的例子，把环境变量 `CQ_WIKI` 指向这里的 `docs/wiki`。
+- `.github/workflows/latest-dependencies.yml` 每周用最新的 FTB 三件和 Contact 测试两个分支：先按平常的依赖编译，再把这个 jar 放进最新依赖里运行。本地可以用 `CQ_GRADLE_ARGS` 和 `CQ_PRODUCTION_JAR` 做同样的事。
+
+## 2.2.2 修复回归（随 2.3.0 发布）
 
 服务端新增 28 个必跑 GameTest，客户端自动填充生命周期新增 5 个必跑用例。
 
