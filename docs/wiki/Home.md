@@ -18,8 +18,9 @@
 | 读了信才出现的任务、二选一剧情 | [标签、互斥与分支](./标签互斥与分支) |
 | 改 NPC 的回信，或玩家寄错时怎么处理 | [NPC 回信与寄错处理](./NPC回信与寄错处理) |
 | 套用现成的样板，把任务搬到另一个整合包 | [模板与导入导出](./模板与导入导出) |
+| 每日订单、每周委托，到时间自动换新，不写脚本 | [轮换订单](./轮换订单) |
 | 用脚本做任务 | [第一个脚本](./第一个脚本) → [批量任务](./批量任务) |
-| 每日订单、阵营声望、动态商人…… | [七个示例](./七个示例) |
+| 阵营声望、动态商人、随机委托…… | [七个示例](./七个示例) |
 | 查某个接口、字段、事件 | [接口与事件速查](./接口与事件速查) |
 | 改服务器设置 | [配置文件](./配置文件) |
 | 让 AI 扮演 NPC | [AI NPC](./AI-NPC设置) |
@@ -47,8 +48,9 @@ For Minecraft **1.21.1 (NeoForge)** and **1.20.1 (Forge)**. Both have the same f
 | Unlock quests with letters, or let players choose a path | [Tags and Branches](./Tags-and-Branches) |
 | Change what NPCs answer, or what happens to wrong mail | [NPC Replies](./NPC-Replies) |
 | Use ready-made patterns, or move quests to another pack | [Templates and Import](./Templates-and-Import) |
+| Daily orders and weekly jobs that change by themselves, without scripts | [Rotating Orders](./Rotating-Orders) |
 | Make quests with scripts | [Your First Script](./First-Script) → [Batch Quests](./Batch-Quests) |
-| Daily orders, reputation, trading and more | [Seven Examples](./Seven-Examples) |
+| Reputation, trading, random jobs and more | [Seven Examples](./Seven-Examples) |
 | Look up a function, setting or event | [Script Reference](./Script-Reference) |
 | Change server settings | [Configuration](./Configuration) |
 | Let an AI play an NPC | [AI NPCs](./AI-NPC) |

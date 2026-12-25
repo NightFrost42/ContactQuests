@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.config
 
+import com.creeperyang.contactquests.order.OrderBoard
 import com.creeperyang.contactquests.quest.QuestTemplates
 import com.creeperyang.contactquests.quest.QuestValues
 import java.nio.file.Files
@@ -21,10 +22,16 @@ internal object StarterFiles {
     private val record: Path get() = FMLPaths.CONFIGDIR.get().resolve("contactquests/.starter_files.json")
 
     private fun files(): Map<Path, String> = QuestTemplates.bundled.associate { QuestTemplates.folder.resolve("$it.json") to QuestTemplates.bundled(it) } +
+        (OrderBoard.folder.resolve("daily_orders.json") to orders()) +
         if (ModList.get().isLoaded("kubejs")) (listOf("contactquests.d.ts") + examples.map { "$it.js" }).associate { FMLPaths.GAMEDIR.get().resolve(SCRIPTS).resolve(it) to script(it) }
         else emptyMap()
 
-    fun script(name: String): String = StarterFiles::class.java.getResourceAsStream("/contactquests/$SCRIPTS/$name")!!.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    fun script(name: String): String = read("$SCRIPTS/$name")
+
+    /** 轮换订单的示例，写出时没有启用。 */
+    fun orders(): String = read("orders/daily_orders.json")
+
+    private fun read(name: String): String = StarterFiles::class.java.getResourceAsStream("/contactquests/$name")!!.bufferedReader(Charsets.UTF_8).use { it.readText() }
 
     fun write(): Result {
         val root = FMLPaths.GAMEDIR.get()

@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.client.util
 
 import com.creeperyang.contactquests.client.ClientMailStatus
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.task.ParcelTask
 import com.flechazo.contact.client.gui.screen.EnvelopeScreen
 import com.flechazo.contact.client.gui.screen.WrappingPaperScreen
@@ -217,7 +218,7 @@ object ParcelAutoFiller : BaseAutoFiller<String>() {
 
         return questFile.allChapters.asSequence()
             .flatMap { it.quests }
-            .filter { teamData.canStartTasks(it) }
+            .filter { teamData.canStartTasks(it) && !OrderMarks.closed(it) }
             .flatMap { it.tasks }
             .filterIsInstance<ParcelTask>()
             .filter { task -> task.targetAddressee.trim() == targetName && !teamData.isCompleted(task) }

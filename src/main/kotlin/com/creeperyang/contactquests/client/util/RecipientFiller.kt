@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactClientConfig
 import com.creeperyang.contactquests.data.ChoiceRewardSavedData
 import com.creeperyang.contactquests.data.TaskMailAllocator
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.ParcelTask
 import com.flechazo.contact.client.gui.screen.PostboxScreen
@@ -172,7 +173,7 @@ object RecipientFiller {
     private fun fit(task: ContactTask, mail: ItemStack): Int {
         val player = Minecraft.getInstance().player ?: return 0
         val data = ClientQuestFile.INSTANCE?.selfTeamData ?: return 0
-        if (ChoiceRewardSavedData.hasChoiceMarker(mail) || !data.canStartTasks(task.quest) || data.isCompleted(task)) return 0
+        if (ChoiceRewardSavedData.hasChoiceMarker(mail) || !data.canStartTasks(task.quest) || data.isCompleted(task) || OrderMarks.closed(task.quest)) return 0
         val needed = ClientMailStatus.remaining(task, data)
         if (needed <= 0) return 0
         val parts = if (task is ParcelTask) contents(mail) else listOf(mail)

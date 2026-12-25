@@ -6176,6 +6176,96 @@
       ]
     },
     {
+      "id": "gametest.rotatingOrdersFollowTheirFile",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Rotating orders are written from their JSON file: the bundled example, templates with several quests, complete quests, automatic rewards, positions and deadlines; reading the files again changes nothing.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.rotatingOrdersChangeOnTime",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Orders change once when due with new keys and no progress, stay the same after a restart, catch up only once after a long shutdown, and survive clock and period changes.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.orderPeriodsStayAligned",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Real-time periods end at local midnight, on Mondays or on fixed hours, also on days with a clock change; in-game periods end at sunrise.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.orderDrawsAreWeightedAndVaried",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Orders are drawn by weight, never twice at once, and not twice in a row while others are left.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.ordersCountMailSentBeforeTheDeadline",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Mail sent before the deadline completes a closed order and its rewards arrive exactly once; mail sent afterwards does not count, and the closed order is hidden from everyone else.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.closedOrdersDoNotStayForever",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Closed orders wait for mail on its way without a limit and for unclaimed rewards at most 14 days.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.brokenOrderFilesKeepTheLastVersion",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A broken order file reports every problem with its position while the last working version keeps rotating, also after a restart.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.orderCommandsListAndRefresh",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The orders command lists groups, deadlines and problems and replaces a group at once; validate checks the order files.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.documentedOrderFiles",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The order files shown on the wiki pages work as they are.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.dailyOrdersExample",
       "scope": "server",
       "required": true,

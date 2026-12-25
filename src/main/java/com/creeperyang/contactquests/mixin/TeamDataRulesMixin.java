@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.mixin;
 
 import com.creeperyang.contactquests.bridge.IQuestExtension;
 import com.creeperyang.contactquests.bridge.ITeamDataExtension;
+import com.creeperyang.contactquests.order.OrderMarks;
 import com.creeperyang.contactquests.quest.DependencyMode;
 import com.creeperyang.contactquests.quest.TagNames;
 import dev.ftb.mods.ftbquests.quest.Quest;
@@ -36,6 +37,8 @@ public abstract class TeamDataRulesMixin {
         Component reason = null;
         if (team.contactQuests$isQuestBlocked(quest.id)) {
             reason = Component.translatable("contactquests.quest.locked.script").withStyle(ChatFormatting.RED);
+        } else if (OrderMarks.closed(quest)) {
+            reason = Component.translatable("contactquests.order.closed").withStyle(ChatFormatting.RED);
         } else if ((Object) quest instanceof IQuestExtension ext) {
             var rules = ext.contactQuests$getRules();
             var file = quest.getQuestFile();

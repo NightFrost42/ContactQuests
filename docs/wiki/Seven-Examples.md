@@ -7,7 +7,7 @@ After `/contactquests admin setup` they are in `kubejs/contactquests/`.
 | File | What it does | What it teaches |
 | --- | --- | --- |
 | `adventurer_guild.js` | Turns a table into a chapter of jobs | Creating quests in a loop |
-| `daily_orders.js` | New orders every day of the world | Changing and removing quests over time |
+| `daily_orders.js` | New orders every day of the world. For the way without scripts see [Rotating Orders](./Rotating-Orders) | Changing and removing quests over time |
 | `random_commissions.js` | A postcard to the notice board brings a job only your team can see | Receiving and answering mail |
 | `story_branch.js` | Two paths with different letters | Mutual exclusion and tags |
 | `faction_reputation.js` | Gifts raise reputation, which unlocks quests | Storing numbers in the world |

@@ -26,6 +26,7 @@
     "GuiProvidersMixin",
     "MailRewardPresentationMixin",
     "OtherButtonsPanelTopMixin",
+    "QuestDeadlineMixin",
     "QuestEditorMixin",
     "RewardButtonMixin",
     "TaskButtonMixin"

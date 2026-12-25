@@ -87,6 +87,7 @@ object ModCommands {
                         .then(QuestFileCommands.setup())
                         .then(AdminCommands.validate())
                         .then(AdminCommands.status())
+                        .then(OrderCommands.orders())
                         .then(
                             Commands.literal("returnkept")
                                 .then(

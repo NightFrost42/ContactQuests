@@ -422,5 +422,19 @@
   "contactquests.contacts.more": "还有 %s 样",
   "contactquests.contacts.quest": "任务：%s",
   "contactquests.contacts.open": "点击查看任务",
-  "contactquests.contacts.on_the_way_short": "%s 件邮件在路上"
+  "contactquests.contacts.on_the_way_short": "%s 件邮件在路上",
+  "contactquests.mail.days_hours": "%s 天 %s 小时",
+  "contactquests.order.left": "%s后截止，在这之前寄出都算数。",
+  "contactquests.order.left_in_game": "约 %s后截止，睡觉会提前。",
+  "contactquests.order.closing": "马上截止。",
+  "contactquests.order.closed": "已经截止，不再收件。",
+  "contactquests.command.orders.none": "没有启用的轮换订单。把文件放进 config/contactquests/orders，再执行 /reload；/contactquests admin setup 会写出一份示例。",
+  "contactquests.command.orders.group": "%s：%s",
+  "contactquests.command.orders.next": "%s更换（还有 %s）",
+  "contactquests.command.orders.day": "游戏第 %s 天天亮时",
+  "contactquests.command.orders.closed": "另有 %s 个已截止的订单，等邮件送达、奖励领完后删除",
+  "contactquests.command.orders.refreshed": "已更换 %s 的订单。",
+  "contactquests.command.orders.unknown": "没有启用叫“%s”的订单。",
+  "contactquests.command.orders.problems": "%s 有 %s 处问题，继续使用原来的内容：",
+  "contactquests.audit.orders": "config/contactquests/orders/%s.json 有问题，不会生效：%s。改好后执行 /reload。"
 }

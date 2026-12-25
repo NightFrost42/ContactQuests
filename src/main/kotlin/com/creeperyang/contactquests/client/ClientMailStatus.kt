@@ -5,8 +5,10 @@ import com.creeperyang.contactquests.data.MailRecord
 import com.creeperyang.contactquests.network.MailPageMessage
 import com.creeperyang.contactquests.network.RequestMailPage
 import com.creeperyang.contactquests.network.TaskTransitMessage
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.task.ContactTask
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
+import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.TeamData
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
@@ -79,6 +81,13 @@ object ClientMailStatus {
     }
 
     private fun time(key: String, vararg values: Any) = Component.translatable("contactquests.mail.$key", *values).string
+
+    /** 轮换订单还剩多久截止。不是轮换订单，或者已经完成时为 null。 */
+    fun deadline(quest: Quest): Component? {
+        val level = Minecraft.getInstance().level ?: return null
+        val note = OrderMarks.note(quest, level.dayTime, System.currentTimeMillis()) ?: return null
+        return note.takeUnless { ClientQuestFile.INSTANCE?.selfTeamData?.isCompleted(quest) == true }
+    }
 
     fun eta(task: ContactTask): Component {
         val left = (pending[task.id]?.due ?: 0) - clock

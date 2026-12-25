@@ -14,6 +14,7 @@ OWN_WIKI = "https://github.com/NightFrost42/ContactQuests/wiki"
 PAIRS = {
     "玩家指南": "Player-Guide", "第一个邮寄任务": "First-Mail-Quest", "任务与奖励": "Tasks-and-Rewards",
     "标签互斥与分支": "Tags-and-Branches", "NPC回信与寄错处理": "NPC-Replies", "模板与导入导出": "Templates-and-Import",
+    "轮换订单": "Rotating-Orders",
     "第一个脚本": "First-Script", "批量任务": "Batch-Quests", "七个示例": "Seven-Examples", "接口与事件速查": "Script-Reference",
     "配置文件": "Configuration", "AI-NPC设置": "AI-NPC", "命令与排错": "Commands-and-Troubleshooting",
     "常见问题": "FAQ", "版本差别": "Version-Differences",

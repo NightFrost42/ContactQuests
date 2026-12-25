@@ -26,6 +26,8 @@ Everything except `open` needs permission level 2. `open` is used by quest links
 | `/contactquests admin validate` | Checks all quests and config files |
 | `/contactquests admin export <chapter> [file]` | Exports a chapter, or `all` |
 | `/contactquests admin import <file> [check]` | Imports a file. `check` changes nothing |
+| `/contactquests admin orders` | Lists [rotating orders](./Rotating-Orders) and when they change |
+| `/contactquests admin orders refresh <group>` | Replaces a group at once. Its name is the file name |
 | `/contactquests open <quest ID>` | Opens a quest, for click events in texts |
 
 ### Helping players

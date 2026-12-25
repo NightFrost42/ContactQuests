@@ -22,6 +22,7 @@ import com.creeperyang.contactquests.quest.task.RedPacketTask
 import com.creeperyang.contactquests.quest.task.TaskRegistry
 import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
+import com.creeperyang.contactquests.order.OrderBoard
 import com.creeperyang.contactquests.quest.QuestGraphSync
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import java.util.Locale
@@ -150,6 +151,7 @@ object ContactQuests {
             // 在主世界 tick 循环开始前先导入早期按维度分开存储的奖励待派发队列，迁移标记会防止重复导入。
             event.server.allLevels.forEach { RewardDeliverySavedData.get(it) }
             loadScriptData(event.server)
+            loadOrders(event.server)
         } catch (e: Exception) {
             LOGGER.error("DataManager init failed", e)
         }
@@ -162,6 +164,16 @@ object ContactQuests {
         DataManager.ensureTargetsFresh()
         QuestGraphSync.changes.everything()
         loadScriptData(file.server)
+        loadOrders(file.server)
+    }
+
+    /** 轮换订单可以引用脚本里定义的任务，所以排在脚本之后。 */
+    private fun loadOrders(server: MinecraftServer) {
+        try {
+            OrderBoard.load(server)
+        } catch (e: Exception) {
+            LOGGER.error("Failed to load the rotating orders", e)
+        }
     }
 
     /** 执行脚本里的任务定义，并套用当前存档对任务的覆写。 */
@@ -200,7 +212,10 @@ object ContactQuests {
                     LOGGER.error("Failed to reload ContactQuests KubeJS integration", e)
                 }
             }
-            ServerLifecycleHooks.getCurrentServer()?.let(::loadScriptData)
+            ServerLifecycleHooks.getCurrentServer()?.let {
+                loadScriptData(it)
+                if (it.isReady) loadOrders(it)
+            }
         }
     }
 
@@ -215,6 +230,7 @@ object ContactQuests {
         }
         ContactCompat.call(ContactCompat.Feature.REPLIES, Unit) { com.creeperyang.contactquests.llm.NpcLlmService.tick(overworld) }
         RewardDistributionManager.onServerTick(overworld)
+        OrderBoard.tick(server)
         MailArrivals.tick(server)
         TaskDeliverySavedData[overworld].sync(overworld)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(overworld).applyLimit()
@@ -233,6 +249,7 @@ object ContactQuests {
         RewardDistributionManager.clear()
         MailArrivals.clear()
         QuestGraphSync.clear()
+        OrderBoard.clear()
         com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }
 

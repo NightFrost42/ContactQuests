@@ -142,6 +142,7 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
         if (ClientMailStatus.pending(this, teamData) > 0) {
             list.add(ClientMailStatus.eta(this).copy().withStyle(ChatFormatting.GOLD))
         }
+        ClientMailStatus.deadline(quest)?.let { list.add(it.copy().withStyle(ChatFormatting.GOLD)) }
         list.add(
             Component.translatable("contactquest.task.click_to_submit")
                 .withStyle(ChatFormatting.YELLOW, ChatFormatting.UNDERLINE)

@@ -12,6 +12,7 @@
 - [标签、互斥与分支](./标签互斥与分支)
 - [NPC 回信与寄错处理](./NPC回信与寄错处理)
 - [模板与导入导出](./模板与导入导出)
+- [轮换订单](./轮换订单)
 
 写脚本
 - [第一个脚本](./第一个脚本)
@@ -37,6 +38,7 @@ Without scripts
 - [Tags and Branches](./Tags-and-Branches)
 - [NPC Replies](./NPC-Replies)
 - [Templates and Import](./Templates-and-Import)
+- [Rotating Orders](./Rotating-Orders)
 
 With scripts
 - [Your First Script](./First-Script)

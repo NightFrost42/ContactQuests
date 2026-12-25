@@ -10,6 +10,7 @@ All files are in `config/contactquests/`.
 | `choice_templates.json` | Letters for choice rewards | `/reload` |
 | `npc_llm.json` | See [AI NPCs](./AI-NPC) | `/reload` |
 | `quests/` | Quests to import or export, see [Templates and Import](./Templates-and-Import) | With a command |
+| `orders/` | Quests that change by themselves, see [Rotating Orders](./Rotating-Orders) | `/reload` |
 
 You can also change both `.toml` files in the game: mod list → ContactQuests → Config. Wrong values are marked right away.
 

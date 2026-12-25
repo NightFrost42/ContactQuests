@@ -422,5 +422,19 @@
   "contactquests.contacts.more": "and %s more",
   "contactquests.contacts.quest": "Quest: %s",
   "contactquests.contacts.open": "Click to open the quest",
-  "contactquests.contacts.on_the_way_short": "%s on the way"
+  "contactquests.contacts.on_the_way_short": "%s on the way",
+  "contactquests.mail.days_hours": "%s d %s h",
+  "contactquests.order.left": "Closes in %s. Mail it before then.",
+  "contactquests.order.left_in_game": "Closes in about %s, sooner if you sleep.",
+  "contactquests.order.closing": "Closing any moment.",
+  "contactquests.order.closed": "Closed. No more mail is accepted.",
+  "contactquests.command.orders.none": "No rotating orders are active. Put a file in config/contactquests/orders and run /reload; /contactquests admin setup writes an example.",
+  "contactquests.command.orders.group": "%s: %s",
+  "contactquests.command.orders.next": "changes %s (in %s)",
+  "contactquests.command.orders.day": "at sunrise of in-game day %s",
+  "contactquests.command.orders.closed": "%s more closed order(s); removed once their mail has arrived and rewards are claimed",
+  "contactquests.command.orders.refreshed": "The orders of %s were replaced.",
+  "contactquests.command.orders.unknown": "There are no active orders called \"%s\".",
+  "contactquests.command.orders.problems": "%s has %s problem(s); the previous orders stay in use:",
+  "contactquests.audit.orders": "config/contactquests/orders/%s.json has a problem and is not applied: %s. Fix it, then run /reload."
 }

@@ -5,6 +5,11 @@
 //
 // 怎么用：把这个文件复制到 kubejs/server_scripts，改下面的“可以改的地方”，进游戏执行 /reload。
 // How to use: copy this file to kubejs/server_scripts, edit the settings below, then run /reload in game.
+//
+// 不写脚本也能做每日订单：看 config/contactquests/orders/daily_orders.json。那种做法里，截止前寄出、
+// 还在路上的邮件也算数；这个示例换天时会直接删掉旧订单，所以路上的邮件就白寄了。
+// Daily orders also work without a script, see config/contactquests/orders/daily_orders.json. There, mail that was
+// sent in time still counts. This example removes old orders at once, together with mail that is on its way.
 
 // ---------- 可以改的地方 / Settings ----------
 // 收件人。

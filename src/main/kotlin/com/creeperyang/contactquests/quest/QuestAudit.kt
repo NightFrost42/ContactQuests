@@ -8,6 +8,8 @@ import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.data.NpcTargetResolver
 import com.creeperyang.contactquests.llm.NpcLlmConfig
+import com.creeperyang.contactquests.order.OrderBoard
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.reward.*
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.ItemMatchingTask
@@ -38,7 +40,8 @@ internal class QuestAudit private constructor(private val file: ServerQuestFile)
     class Finding(val level: Level, val key: String, val quest: Quest?, val message: Component)
 
     private val findings = mutableListOf<Finding>()
-    private val quests = file.allChapters.flatMap { it.quests }
+    /** 已截止的轮换订单很快会删掉，不用检查。 */
+    private val quests = file.allChapters.flatMap { it.quests }.filterNot(OrderMarks::closed)
 
     private fun add(level: Level, key: String, quest: Quest?, vararg args: Any) {
         findings.add(Finding(level, key, quest, Component.translatable("contactquests.audit.$key", *args)))
@@ -68,6 +71,7 @@ internal class QuestAudit private constructor(private val file: ServerQuestFile)
         )) {
             if (problem != null) add(Level.ERROR, "config", null, name, problem)
         }
+        OrderBoard.current?.inspect().orEmpty().forEach { (name, problems) -> problems.forEach { add(Level.ERROR, "orders", null, name, it) } }
         val unused = NpcConfigManager.getAllNpcNames() - NpcTargetResolver.activeNames(file.server.overworld())
         if (unused.isNotEmpty()) add(Level.NOTE, "unused_npcs", null, unused.size, sample(unused))
     }
