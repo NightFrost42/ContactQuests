@@ -17,7 +17,7 @@ PAIRS = {
     "轮换订单": "Rotating-Orders",
     "第一个脚本": "First-Script", "批量任务": "Batch-Quests", "七个示例": "Seven-Examples", "接口与事件速查": "Script-Reference",
     "配置文件": "Configuration", "AI-NPC设置": "AI-NPC", "命令与排错": "Commands-and-Troubleshooting",
-    "常见问题": "FAQ", "版本差别": "Version-Differences",
+    "常见问题": "FAQ", "版本差别": "Version-Differences", "自动化与机械动力": "Automation-and-Create",
 }
 
 

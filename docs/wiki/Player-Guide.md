@@ -27,6 +27,7 @@ They all come from the Contact mod. Look up the recipes in JEI.
 - If you carry mail for different people, the postbox lists their names. Click one to switch.
 - Ender parcels and ender postcards arrive at once.
 - When a button is grey, the reason is written above it: a missing envelope, missing items, or a quest that is still locked.
+- For large amounts, let machines do the mailing. See [Automation and Create](./Automation-and-Create).
 
 ## Set up a mailbox
 

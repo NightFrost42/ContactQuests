@@ -25,6 +25,8 @@ If a JSON file has a mistake, the last working content stays in use and your tex
 | `mail_history_limit` | `100` | Entries kept in the mail log of each player (0 to 100) |
 | `default_target_addressee` | `"QuestNPC"` | Name filled into new tasks and rewards. Existing ones stay the same |
 | `auto_fill_speed` | `1` | Ticks between letters when a postcard is written, 0 for at once |
+| `mail_automation` | `true` | Whether Mail Collectors and Mail Dispatchers work, see [Automation and Create](./Automation-and-Create) |
+| `automation_needs_wrapping` | `true` | Whether Mail Dispatchers use up envelopes and wrapping paper |
 
 20 ticks are one second.
 

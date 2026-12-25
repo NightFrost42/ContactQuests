@@ -13,6 +13,7 @@
 | 我想…… | 看这里 |
 | --- | --- |
 | **我是玩家**，想知道怎么寄信、收奖励 | [玩家指南](./玩家指南) |
+| 让机器自动寄货、取货，和机械动力一起用 | [自动化与机械动力](./自动化与机械动力) |
 | 十分钟做出第一个邮寄任务，不写脚本 | [第一个邮寄任务](./第一个邮寄任务) |
 | 查每种任务和奖励怎么填 | [任务与奖励](./任务与奖励) |
 | 读了信才出现的任务、二选一剧情 | [标签、互斥与分支](./标签互斥与分支) |
@@ -43,6 +44,7 @@ For Minecraft **1.21.1 (NeoForge)** and **1.20.1 (Forge)**. Both have the same f
 | I want to… | Read |
 | --- | --- |
 | **Play**: send mail and get rewards | [Player Guide](./Player-Guide) |
+| Let machines send and receive goods, also with Create | [Automation and Create](./Automation-and-Create) |
 | Make a first mail quest in ten minutes, without scripts | [Your First Mail Quest](./First-Mail-Quest) |
 | Look up a task or reward | [Tasks and Rewards](./Tasks-and-Rewards) |
 | Unlock quests with letters, or let players choose a path | [Tags and Branches](./Tags-and-Branches) |

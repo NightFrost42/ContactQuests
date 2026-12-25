@@ -4,6 +4,7 @@
 
 玩家
 - [玩家指南](./玩家指南)
+- [自动化与机械动力](./自动化与机械动力)
 - [常见问题](./常见问题)
 
 不写脚本
@@ -30,6 +31,7 @@
 
 Players
 - [Player Guide](./Player-Guide)
+- [Automation and Create](./Automation-and-Create)
 - [FAQ](./FAQ)
 
 Without scripts
