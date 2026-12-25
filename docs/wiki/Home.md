@@ -29,7 +29,7 @@
 
 ### 需要安装
 
-Contact、FTB Quests、FTB Library、FTB Teams、Kotlin for Forge。写脚本再装 KubeJS；JEI 和 Jade 可选。
+Contact、FTB Quests、FTB Library、FTB Teams、Kotlin for Forge。写脚本再装 KubeJS；JEI、Jade 和机械动力 6 可选。
 
 下载：[Modrinth](https://modrinth.com/mod/contactquests) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/contactquests) · [更新日志](https://github.com/NightFrost42/ContactQuests/blob/master/CHANGELOG.md)
 
@@ -60,6 +60,6 @@ For Minecraft **1.21.1 (NeoForge)** and **1.20.1 (Forge)**. Both have the same f
 
 ### Required mods
 
-Contact, FTB Quests, FTB Library, FTB Teams and Kotlin for Forge. Add KubeJS for scripts. JEI and Jade are optional.
+Contact, FTB Quests, FTB Library, FTB Teams and Kotlin for Forge. Add KubeJS for scripts. JEI, Jade and Create 6 are optional.
 
 Download: [Modrinth](https://modrinth.com/mod/contactquests) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/contactquests) · [Changelog](https://github.com/NightFrost42/ContactQuests/blob/master/CHANGELOG.md)

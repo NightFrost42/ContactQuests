@@ -9,7 +9,7 @@ Both versions have the same features and are updated together. These differences
 | Loader | NeoForge | Forge |
 | Java | 21 | 17 |
 | Required mods | Contact, FTB Quests, FTB Library, FTB Teams, Kotlin for Forge | the same |
-| Optional mods | KubeJS, JEI, Jade | the same |
+| Optional mods | KubeJS, JEI, Jade, Create 6 | the same |
 
 ## Quest texts
 
