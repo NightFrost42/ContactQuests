@@ -585,7 +585,7 @@ class ReportGateTests(unittest.TestCase):
             phases += ["client-smoke", "client-rejoin", "client-escrow-rejoin", "client-parcel-autofill",
                        "client-red-packet-autofill", "client-postcard-autofill",
                        "dedicated-no-kubejs", "dedicated-no-kubejs-restart",
-                       "client-no-kubejs", "client-no-kubejs-rejoin"]
+                       "client-no-kubejs", "client-no-kubejs-rejoin", "recovery"]
         assertion_phases = set(phases) | {"client-smoke", "client-rejoin"}
         assertions = [{"id": entry["id"], "success": True, "message": "Synthetic report-gate evidence"}
                       for entry in manifest["scenarios"] if entry.get("required")

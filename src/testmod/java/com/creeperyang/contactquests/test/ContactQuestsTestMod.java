@@ -45,6 +45,7 @@ public final class ContactQuestsTestMod {
         if (Boolean.getBoolean("contactquests.test.noKubejs")) {
             MinecraftForge.EVENT_BUS.register(ContactQuestsNoKubejsFixtures.class);
         }
+        if (ContactQuestsRecoveryAssertions.ROUND > 0) MinecraftForge.EVENT_BUS.register(ContactQuestsRecoveryAssertions.class);
         if (Boolean.getBoolean("contactquests.test.server")) {
             net.minecraft.gametest.framework.GlobalTestReporter.replaceWith(new ContactQuestsGameTestReporter());
         }

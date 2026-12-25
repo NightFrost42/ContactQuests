@@ -116,7 +116,10 @@ internal class QuestGraphChanges {
 
 
     companion object {
-        /** 客户端每收到一处改动都要重算一遍任务书，超过这个数就不如整份重发。 */
-        const val MAX_UPDATES = 32
+        /**
+         * 超过这个数就整份重发。实测 300 个任务的任务书，客户端逐个处理 128 处约 7 毫秒，换掉整份约 11 毫秒；
+         * 1000 个任务时约 13 毫秒对 37 毫秒。
+         */
+        const val MAX_UPDATES = 128
     }
 }

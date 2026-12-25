@@ -328,9 +328,14 @@ public final class ContactQuestsReliabilityGameTests {
     public static void stoppingServerPersistsBufferedRewards(GameTestHelper helper) {
         ServerLevel level = helper.getLevel().getServer().overworld();
         ServerPlayer owner = player(level);
+        var queue = RewardDeliverySavedData.Companion.get(level);
+        RewardDistributionManager.INSTANCE.flush(level);
+        queue.setDirty(false);
         RewardDistributionManager.INSTANCE.distribute(owner, new ItemStack(Items.NETHERITE_INGOT, 3), "CQStopping", false);
-        helper.assertTrue(pending(level, owner.getUUID(), teamOf(owner), Items.NETHERITE_INGOT) == 0, "Fixture reward bypassed the buffer");
+        helper.assertTrue(queue.isDirty(), "Fixture reward bypassed the buffer");
         ContactQuests.INSTANCE.onServerStopping(new ServerStoppingEvent(level.getServer()));
+        queue.setDirty(false);
+        helper.assertTrue(!queue.isDirty(), "A reward is still unsent after the server stopped");
         helper.assertTrue(pending(level, owner.getUUID(), teamOf(owner), Items.NETHERITE_INGOT) == 3,
                 "Rewards granted just before shutdown were not written to the delivery queue");
         RewardDistributionManager.INSTANCE.flush(level);

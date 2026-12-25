@@ -24,26 +24,23 @@ object InlineQuestSettings {
     fun validateEntryIds(owner: QuestObjectBase, ids: Set<Long>) {
         require(owner is Reward && owner.id !in ids && owner.quest.id !in ids) { "Inline ID belongs to its parent" }
         val file = owner.questFile
-        val ownEntries = table(file.getReward(owner.id))?.takeIf { it.id == -1L }
-            ?.weightedRewards?.associate { it.reward.id to it.reward }.orEmpty()
-        for (id in ids) {
-            val registered = file.getBase(id)
-            require(registered == null || registered === ownEntries[id]) { "Inline ID belongs to an existing object" }
-        }
+        // 原来就在用的编号照旧：在 FTB 的编辑器里复制任务时，表里的编号会一起照搬，两个奖励用的就是同一组。
+        val added = ids - entryIds(file.getReward(owner.id)).toSet()
+        for (id in added) require(file.getBase(id) == null) { "Inline ID belongs to an existing object" }
         file.rewardTables.forEach { registered ->
-            require(registered.id !in ids && registered.weightedRewards.none { it.reward.id in ids }) {
+            require(registered.id !in added && registered.weightedRewards.none { it.reward.id in added }) {
                 "Inline ID belongs to a standalone reward table"
             }
         }
         file.allChapters.flatMap { it.quests }.forEach { quest -> quest.rewards.forEach { reward ->
             if (reward.id != owner.id) require(table(reward)?.takeIf { it.id == -1L }
-                    ?.weightedRewards?.none { it.reward.id in ids } != false) {
+                    ?.weightedRewards?.none { it.reward.id in added } != false) {
                 "Inline ID belongs to another reward"
             }
         } }
     }
 
-    fun entryIds(owner: QuestObjectBase, data: CompoundTag? = null): List<Long> {
+    fun entryIds(owner: QuestObjectBase?, data: CompoundTag? = null): List<Long> {
         val fromData = data?.takeIf { it.contains("table_data", Tag.TAG_COMPOUND.toInt()) }
             ?.getCompound("table_data")
             ?.getList("rewards", Tag.TAG_COMPOUND.toInt())

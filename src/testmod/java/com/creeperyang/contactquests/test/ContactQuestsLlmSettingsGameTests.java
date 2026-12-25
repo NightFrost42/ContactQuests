@@ -6,6 +6,7 @@ import com.creeperyang.contactquests.llm.NpcLlmService;
 import com.creeperyang.contactquests.llm.NpcLlmTools;
 import com.creeperyang.contactquests.llm.NpcLlmTransport;
 import com.creeperyang.contactquests.quest.QuestGraphService;
+import com.creeperyang.contactquests.quest.QuestGraphSync;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
@@ -320,7 +321,8 @@ public final class ContactQuestsLlmSettingsGameTests {
         publish(helper, player, c, npc, "third", contact, item("minecraft:apple", 1, 0));
         helper.assertTrue(chapter.getQuests().size() == 2 && c.getPublished().keySet().equals(Set.of("plain", "third")),
                 "A deleted quest still used up a publication slot");
-        // 对话记录会立即写盘，任务也必须已经写盘；找不到时 chapterFile 会抛出异常。
+        // 发布的任务在本 tick 结束时写盘；找不到时 chapterFile 会抛出异常。
+        QuestGraphSync.flush();
         for (var quest : chapter.getQuests()) ContactQuestsGraphSyncGameTests.chapterFile(quest);
         helper.succeed();
     }

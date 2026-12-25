@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.quest
 
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.compat.kubejs.ContactKubeJSPlugin
+import com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines
 import com.creeperyang.contactquests.data.DataManager
 import com.creeperyang.contactquests.mixin.QuestFileAccessor
 import dev.ftb.mods.ftbquests.integration.PermissionsHelper
@@ -67,14 +68,30 @@ object QuestGraphSync {
         joined += player.uuid
     }
 
-    /** 立即写盘，不发同步包。另有存档需要和任务文件同时落盘时使用，停服前也会调用。 */
+    /** 立即把任务文件写盘，不发同步包。停服前也会调用。 */
     @JvmStatic
     fun saveNow() {
         val current = file ?: return
         if (!save) return
         save = false
-        current.markDirty()
-        current.saveNow()
+        DataManager.invalidateTargets()
+        try {
+            writeBook(current)
+        } catch (changed: LinkageError) {
+            ContactQuests.warn("Saving through FTB Quests itself: %s", changed)
+            current.markDirty()
+            current.saveNow()
+        }
+    }
+
+    /**
+     * 只写任务和文字，不写队伍进度。进度要由自动保存和邮件、背包一起写：先写进度的话，
+     * 服务器这时被强制结束，奖励会显示已领取，邮件却还没存下来。
+     */
+    private fun writeBook(file: ServerQuestFile) {
+        val folder = file.folder ?: return
+        SavedOverrideBaselines.writeGlobal(file) { file.writeDataFull(folder) }
+        DataManager.ensureTargetsFresh()
     }
 
     /** 每个服务端 tick 末调用一次。 */

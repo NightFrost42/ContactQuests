@@ -19,6 +19,9 @@ from network_checks import inspect_log
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ("client-smoke.json", "client-parcel-autofill.json",
              "client-red-packet-autofill.json", "client-postcard-autofill.json")
+# The recovery test ends its server process with this code, exactly like a kill: nothing is saved.
+KILLED = 137
+RECOVERY_ROUNDS = 6
 FOCUSED_CLIENT_SCENARIOS = ("client-jade-mailbox.json", "client-autofill-lifecycle.json")
 INTEGRATED_SERVER_UI_ACTIONS = frozenset(("ui_navigation", "mailbox_binding_ui", "additional_ui", "jade_mailbox", "autofill_lifecycle", "local_sync"))
 INTEGRATED_SERVER_UI_CASE_PREFIXES = ("client.navigation.", "client.mailbox.binding_ui.", "client.additional_ui.", "client.jade.mailbox.", "client.autofill.lifecycle.",
@@ -198,7 +201,7 @@ def prepare(mode, result_dir):
         command += ["contactquestsExportServerLaunch"]
         if mode in ("client", "suite", "multiplayer", "no-kubejs"):
             command += ["contactquestsExportClientLaunch"]
-        if mode in ("suite", "multiplayer", "no-kubejs"):
+        if mode in ("suite", "multiplayer", "no-kubejs", "recovery"):
             command += ["contactquestsExportDedicatedLaunch"]
     env = os.environ.copy()
     home = java17_home()
@@ -396,7 +399,7 @@ def disable_early_window_control(game_dir):
 
 
 def prepare_launch(record, side, game_dir, result_dir, platform, scenario=None, snapshot=None, rejoin=False,
-                   server_address=None, server_result=None, dedicated=False, no_kubejs=False, real_llm=False):
+                   server_address=None, server_result=None, dedicated=False, no_kubejs=False, real_llm=False, recovery=0):
     windows = platform == "windows"
     scenario_path = None
     excluded_scenario_steps = []
@@ -467,6 +470,8 @@ def prepare_launch(record, side, game_dir, result_dir, platform, scenario=None, 
         vm += ["-Dcontactquests.test.rejoin=true"]
     if dedicated:
         vm += ["-Dcontactquests.test.dedicated=true"]
+    if recovery:
+        vm += [f"-Dcontactquests.test.recovery={recovery}", f"-Dcontactquests.test.recoveryRounds={RECOVERY_ROUNDS}"]
     if windows and side == "client":
         vm += ["-Dcontactquests.test.expectedClientPlatform=windows"]
     if server_address:
@@ -612,6 +617,35 @@ def required_phase_cases(coverage, phase, server_data, client_data=None):
             "failedCases": sorted(case_id for case_id in required & observed.keys() if not observed[case_id])}
 
 
+def write_server_properties(server_dir, port):
+    # This test server accepts only local test clients and never exposes an
+    # offline-mode server to the LAN or internet.
+    (server_dir / "server.properties").write_text(
+        f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
+        "level-name=world\nspawn-protection=0\nview-distance=3\nsimulation-distance=3\n"
+        "gamemode=creative\nallow-flight=true\nmax-tick-time=120000\n", encoding="utf-8")
+
+
+def run_recovery(record, game_root, result_dir, platform, timeout):
+    """Open one world again and again, killing the server at a random moment every time but the last."""
+    server_dir = game_root / "recovery"
+    stage(server_dir, kubejs=False)
+    write_server_properties(server_dir, reserve_local_port(platform))
+    for number in range(1, RECOVERY_ROUNDS + 1):
+        last = number == RECOVERY_ROUNDS
+        folder = result_dir / ("recovery" if last else f"recovery-round-{number}")
+        command, env, log = prepare_launch(record, "server", server_dir, folder, platform, dedicated=True, recovery=number)
+        code = execute(command, server_dir, env, log, min(timeout, 300))
+        cases = read_json(folder / "server-results.json").get("cases", {})
+        errors = inspect_log(log)
+        failed = [case_id + ": " + case.get("message", "") for case_id, case in cases.items() if not case.get("success")]
+        ok = code == (0 if last else KILLED) and cases and not failed and not errors
+        print(f"recovery round {number}: {'PASS' if ok else 'FAIL'}; exit={code}; {failed or errors[:3] or cases}", flush=True)
+        if not ok:
+            break
+    return {"recovery": {"exitCode": 0 if ok else code or 1, "success": bool(ok), "rounds": number, "networkErrors": errors[:10]}}
+
+
 def run_multiplayer(client_record, dedicated_record, game_root, result_dir, platform, timeout, world_source,
                     no_kubejs=False, real_llm=False):
     if no_kubejs:
@@ -631,12 +665,7 @@ def run_multiplayer(client_record, dedicated_record, game_root, result_dir, plat
     if world_source:
         shutil.copytree(world_source, server_dir / "world")
     port = reserve_local_port(platform)
-    # This test server accepts only local test clients and never exposes an
-    # offline-mode server to the LAN or internet.
-    (server_dir / "server.properties").write_text(
-        f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
-        "level-name=world\nspawn-protection=0\nview-distance=3\nsimulation-distance=3\n"
-        "gamemode=creative\nallow-flight=true\nmax-tick-time=120000\n", encoding="utf-8")
+    write_server_properties(server_dir, port)
     snapshot = result_dir / ("no-kubejs-persistence-snapshot.json" if no_kubejs else "multiplayer-persistence-snapshot.json")
     phases = {}
     phase_names = ((False, "dedicated-no-kubejs", "client-no-kubejs"),
@@ -711,7 +740,7 @@ def run_multiplayer(client_record, dedicated_record, game_root, result_dir, plat
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("compile", "server", "client", "suite", "multiplayer", "no-kubejs"))
+    parser.add_argument("mode", choices=("compile", "server", "client", "suite", "multiplayer", "no-kubejs", "recovery"))
     parser.add_argument("--scenario", choices=SCENARIOS + FOCUSED_CLIENT_SCENARIOS, default=SCENARIOS[0])
     parser.add_argument("--client-platform", choices=("host", "windows"), default=default_client_platform())
     parser.add_argument("--run-id", default=dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
@@ -768,11 +797,11 @@ def main():
         code = verify_runner(result_dir)
         metadata["runnerValidationExit"] = code
         needed_records = []
-        if args.mode not in ("compile", "no-kubejs"):
+        if args.mode not in ("compile", "no-kubejs", "recovery"):
             needed_records.append("runGameTestServer.json")
         if args.mode in ("client", "suite", "multiplayer", "no-kubejs"):
             needed_records.append("runClient.json")
-        if args.mode in ("suite", "multiplayer", "no-kubejs"):
+        if args.mode in ("suite", "multiplayer", "no-kubejs", "recovery"):
             needed_records.append("runServer.json")
         stale_prepared = any(record_needs_prepare(read_json(ROOT / "build/contactquests-tests" / name))
                              for name in needed_records)
@@ -794,7 +823,16 @@ def main():
             metadata["phases"].update(phases)
             if len(phases) != 4 or any(not phase["success"] for phase in phases.values()):
                 code = 1
-        if not code and args.mode not in ("compile", "no-kubejs"):
+        if not code and args.mode == "recovery":
+            dedicated_record = read_json(ROOT / "build/contactquests-tests/runServer.json")
+            if not dedicated_record:
+                raise ValueError("Export the dedicated server launch record before --prepared")
+            artifact = Path(dedicated_record["productionJar"])
+            metadata["productionJar"] = {"path": str(artifact), "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest()}
+            metadata["phases"].update(run_recovery(dedicated_record, game_root, result_dir, "host", args.timeout))
+            if not metadata["phases"]["recovery"]["success"]:
+                code = 1
+        if not code and args.mode not in ("compile", "no-kubejs", "recovery"):
             server_record = read_json(ROOT / "build/contactquests-tests/runGameTestServer.json")
             if not server_record:
                 raise ValueError("Run contactquestsExportServerLaunch before --prepared")
@@ -918,6 +956,9 @@ def main():
                                                      args.client_platform, args.timeout, None, no_kubejs=True)
                     metadata["phases"].update(optional_phases)
                     if len(optional_phases) != 4 or any(not phase["success"] for phase in optional_phases.values()):
+                        code = 1
+                    metadata["phases"].update(run_recovery(dedicated_record, game_root, result_dir, "host", args.timeout))
+                    if not metadata["phases"]["recovery"]["success"]:
                         code = 1
                     write_json(result_dir / "run.json", metadata)
     except Exception as error:

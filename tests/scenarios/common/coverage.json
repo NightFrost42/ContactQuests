@@ -6163,6 +6163,66 @@
       ]
     },
     {
+      "id": "gametest.changingQuestsDoesNotSaveProgressAhead",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A script edit writes the quest book at once, while claim records wait for the autosave that also stores the mail",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.autosaveIncludesRewardsClaimedInTheSameTick",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "An autosave stores rewards claimed earlier in the same tick; saving neither delivers them twice nor takes them from another queue",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.teammatesClaimingTogetherGetTheRightShare",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Two members claim every mail reward type twice in one tick; a team reward arrives once and a personal one once per member",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.leavingRightAfterSubmittingKeepsTheTeamsProgress",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Leaving the team while a parcel is on its way neither moves, loses nor doubles the submitted items",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aThousandQuestsAndLettersStayFast",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Batch, sync, validate, status and delivery stay within wide time limits with 1000 quests and 1000 letters; the numbers are logged",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.copiedQuestsWithInlineTablesReadBack",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Quests copied in the editor share reward table entry IDs; exporting and importing them, and changing one copy, still works",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,
@@ -6423,6 +6483,16 @@
       ]
     },
     {
+      "id": "gametest.configFilesInUseAreWrittenAfterAMoment",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A config file that another program has open for a moment, as virus scanners do on Windows, is still saved",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.mail.progress",
       "scope": "client",
       "required": true,
@@ -6663,6 +6733,26 @@
       "description": "浅色任务书主题下依次打开全部界面并截图，控件不越界、不重叠",
       "phases": [
         "client-smoke"
+      ]
+    },
+    {
+      "id": "server.recovery.consistent",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "任意时刻结束服务器进程，再次启动后物品、任务进度和领奖记录都对得上",
+      "phases": [
+        "recovery"
+      ]
+    },
+    {
+      "id": "server.recovery.killed_servers",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "五次强制结束分别停在寄件、奖励投递、满箱、NPC 回信和自选奖励途中；最后全部送达，不丢不多",
+      "phases": [
+        "recovery"
       ]
     }
   ]

@@ -50,6 +50,9 @@ object RewardDistributionManager {
     /** 在完成发奖或清空待处理请求前，先将已受理的邮件刷入持久化投递队列。 */
     fun flush(level: ServerLevel) = processBuffer(level)
 
+    /** 本 tick 刚领取、还没打包进队列的奖励。 */
+    internal val hasUnsent get() = buffer.isNotEmpty()
+
     private fun processBuffer(level: ServerLevel) {
         if (buffer.isEmpty()) return
 

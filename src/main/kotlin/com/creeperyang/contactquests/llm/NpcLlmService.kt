@@ -291,9 +291,9 @@ object NpcLlmService {
                         response.tools.forEach {
                             c.pendingTools.add(NpcLlmSavedData.ToolState(it.id, it.name, it.arguments.toString()))
                         }
-                        // 在修改任何任务图谱前先将工具调用计划落盘，确保崩溃重启后按原工具参数/结果继续。
+                        // 存进对话，重启后按原来的工具参数继续。不单独提前写盘：对话要和信件、背包一起保存，
+                        // 否则服务器被强制结束后，会有一部分退回到上次保存时，另一部分没有。
                         NpcLlmSavedData.get(level).setDirty()
-                        level.server.overworld().dataStorage.save()
                         executeAndFollowUp(level, c, npc, provider, input, key, id)
                     }
                 }
@@ -334,7 +334,6 @@ object NpcLlmService {
                     NpcLlmTools.execute(level, player, c, npc, provider, tool)
                 }.fold({ it }, { "rejected: ${it.message.orEmpty().take(240)}" })
                 NpcLlmSavedData.get(level).setDirty()
-                level.server.overworld().dataStorage.save()
             }
         }
         val results = c.pendingTools.map { it.result.orEmpty() }

@@ -28,7 +28,9 @@ def generate(run_id):
         selected_phases = {"server", "client-smoke", "client-parcel-autofill",
                            "client-red-packet-autofill", "client-postcard-autofill", "client-rejoin",
                            "dedicated-server", "dedicated-server-restart", "client-multiplayer", "client-multiplayer-rejoin",
-                           "dedicated-no-kubejs", "dedicated-no-kubejs-restart", "client-no-kubejs", "client-no-kubejs-rejoin"}
+                           "dedicated-no-kubejs", "dedicated-no-kubejs-restart", "client-no-kubejs", "client-no-kubejs-rejoin", "recovery"}
+    elif mode == "recovery":
+        selected_phases = {"recovery"}
     elif mode == "no-kubejs":
         selected_phases = {"dedicated-no-kubejs", "dedicated-no-kubejs-restart", "client-no-kubejs", "client-no-kubejs-rejoin"}
     elif mode == "multiplayer":

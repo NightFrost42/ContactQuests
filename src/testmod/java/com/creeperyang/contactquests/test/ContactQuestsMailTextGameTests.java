@@ -66,6 +66,22 @@ public final class ContactQuestsMailTextGameTests {
         helper.succeed();
     }
 
+    /** Windows 上，正被其他程序打开的文件不能替换。杀毒软件常常这样占用刚写过的文件，等一下再写就行。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void configFilesInUseAreWrittenAfterAMoment(GameTestHelper helper) throws Exception {
+        var file = java.nio.file.Files.createTempFile("cq-config", ".json");
+        var opened = new java.io.RandomAccessFile(file.toFile(), "r");
+        var release = new Thread(() -> {
+            try { Thread.sleep(70); opened.close(); } catch (Exception e) { throw new IllegalStateException(e); }
+        });
+        release.start();
+        com.creeperyang.contactquests.config.ConfigFiles.INSTANCE.replace(file, "{}".getBytes());
+        release.join();
+        helper.assertTrue(java.nio.file.Files.readString(file).equals("{}"), "The file was not written");
+        java.nio.file.Files.delete(file);
+        helper.succeed();
+    }
+
     private static ErrorSolveData rule(StyleType style, String template) {
         var rule = new ErrorSolveData(); rule.setReturnType(ErrorSolveType.NOW); rule.setStyleType(style);
         rule.setStyle("contact:creeper");

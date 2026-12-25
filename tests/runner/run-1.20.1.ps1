@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('compile', 'server', 'client', 'suite', 'multiplayer', 'no-kubejs')]
+    [ValidateSet('compile', 'server', 'client', 'suite', 'multiplayer', 'no-kubejs', 'recovery')]
     [string]$Mode = 'suite',
     [ValidateSet('client-smoke.json', 'client-parcel-autofill.json', 'client-red-packet-autofill.json', 'client-postcard-autofill.json', 'client-jade-mailbox.json', 'client-autofill-lifecycle.json')]
     [string]$Scenario = 'client-smoke.json',
