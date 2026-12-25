@@ -775,6 +775,56 @@
         "client-smoke",
         "client-no-kubejs"
       ]
+    },
+    {
+      "id": "server.orders.prepare",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Rotating orders from a plain JSON file change while a parcel sent through a real postbox is still on its way",
+      "phases": [
+        "client-no-kubejs"
+      ]
+    },
+    {
+      "id": "client.orders.open",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "客户端任务书里看得到新的一批订单、进度和剩余时间，寄过的队伍还能看到已截止的那个",
+      "phases": [
+        "client-no-kubejs"
+      ]
+    },
+    {
+      "id": "server.orders.rejoin",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A new process keeps the same orders, deadline and progress, and the closed order still waits for the parcel on its way",
+      "phases": [
+        "client-no-kubejs-rejoin"
+      ]
+    },
+    {
+      "id": "server.orders.settled",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The parcel sent before the deadline finishes the closed order after the restart; its reward is sent exactly once and the order is removed",
+      "phases": [
+        "client-no-kubejs-rejoin"
+      ]
+    },
+    {
+      "id": "client.orders.rejoin",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "重启后再进入，订单、进度和剩余时间不变，做完的旧订单已经消失",
+      "phases": [
+        "client-no-kubejs-rejoin"
+      ]
     }
   ]
 }

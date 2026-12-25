@@ -10,6 +10,9 @@ import com.creeperyang.contactquests.data.CollectionSavedData;
 import com.creeperyang.contactquests.data.DataManager;
 import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.data.TaskDeliverySavedData;
+import com.creeperyang.contactquests.order.OrderBoard;
+import com.creeperyang.contactquests.order.OrderMarks;
+import com.creeperyang.contactquests.order.OrderSavedData;
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward;
 import com.creeperyang.contactquests.quest.reward.RedPacketReward;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
@@ -17,6 +20,8 @@ import com.flechazo.contact.common.item.ParcelItem;
 import com.flechazo.contact.common.item.PostcardItem;
 import com.flechazo.contact.platform.PlatformHelper;
 import com.mojang.authlib.GameProfile;
+import dev.architectury.event.EventResult;
+import dev.ftb.mods.ftbquests.events.ObjectCompletedEvent;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import dev.ftb.mods.ftbquests.quest.TeamData;
@@ -50,7 +55,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.saveddata.SavedData;
 
 import static com.creeperyang.contactquests.test.ContactQuestsQuestBatchGameTests.*;
 
@@ -61,10 +70,10 @@ import static com.creeperyang.contactquests.test.ContactQuestsQuestBatchGameTest
 public final class ContactQuestsRecoveryAssertions {
     static final int ROUND = Integer.getInteger("contactquests.test.recovery", 0);
     private static final boolean LAST = ROUND == Integer.getInteger("contactquests.test.recoveryRounds", 0);
-    private static final int KILLED = 137, QUESTS = 80, START = 640;
-    private static final String CHAPTER = "cqtest:recovery", NPC = "CQRecovery";
+    private static final int KILLED = 137, QUESTS = 80, START = 640, STONES = 256;
+    private static final String CHAPTER = "cqtest:recovery", NPC = "CQRecovery", ORDERS = "cq_recovery";
     private static final Path STAGES = Path.of("recovery-stages.txt");
-    private static final Set<String> EXPECTED = Set.of("TASK", "TRANSIT", "FULL", "NPC", "CHOICE", "HELD", "LOST_WORK");
+    private static final Set<String> EXPECTED = Set.of("TASK", "TRANSIT", "FULL", "NPC", "CHOICE", "HELD", "LOST_WORK", "ORDER");
 
     private static final Random random = new Random(20260000L + ROUND);
     private static final List<ServerPlayer> players = new ArrayList<>();
@@ -73,6 +82,30 @@ public final class ContactQuestsRecoveryAssertions {
     private static boolean killAfterMod;
 
     private ContactQuestsRecoveryAssertions() {}
+
+    /** 轮换订单做完就从任务书里删掉，所以另外记下做完了哪些、换过几批，和其他数据一起存盘。 */
+    private static final class Ledger extends SavedData {
+        final Set<Long> done = new TreeSet<>();
+        int serial;
+
+        static Ledger get(ServerLevel level) {
+            return level.getDataStorage().computeIfAbsent(new Factory<>(Ledger::new, Ledger::load, DataFixTypes.LEVEL), "cqtest_recovery_orders");
+        }
+
+        private static Ledger load(CompoundTag tag, HolderLookup.Provider registries) {
+            var ledger = new Ledger();
+            ledger.serial = tag.getInt("serial");
+            for (long id : tag.getLongArray("done")) ledger.done.add(id);
+            return ledger;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            tag.putInt("serial", serial);
+            tag.putLongArray("done", List.copyOf(done));
+            return tag;
+        }
+    }
 
     @SubscribeEvent
     public static void onStarted(ServerStartedEvent event) throws Exception {
@@ -85,6 +118,13 @@ public final class ContactQuestsRecoveryAssertions {
 
     private static void start(MinecraftServer server) throws Exception {
         var level = server.overworld();
+        ObjectCompletedEvent.QUEST.register(completed -> {
+            var quest = completed.getQuest();
+            if (!quest.getTags().contains("cq_orders")) return EventResult.pass();
+            if (!Ledger.get(level).done.add(quest.id)) fail(server, "The order " + quest.getRawTitle() + " was completed twice", null);
+            Ledger.get(level).setDirty();
+            return EventResult.pass();
+        });
         for (int i = 1; i <= 2; i++) {
             var player = FakePlayerFactory.get(level, new GameProfile(new UUID(0x4351L, i), "CQRecovery" + i));
             // 其他模组会给在线玩家发同步包，空连接会报错；换成一个什么都不接收的连接。
@@ -117,6 +157,7 @@ public final class ContactQuestsRecoveryAssertions {
         for (var player : players) {
             for (int left = START; left > 0; left -= 64) player.getInventory().add(new ItemStack(Items.COAL, 64));
             player.getInventory().add(new ItemStack(Items.DIAMOND, 64));
+            for (int left = STONES; left > 0; left -= 64) player.getInventory().add(new ItemStack(Items.COBBLESTONE, 64));
         }
         var result = run(level, false, batch -> {
             batch.chapter(CHAPTER, Map.of("title", "Recovery"));
@@ -129,8 +170,49 @@ public final class ContactQuestsRecoveryAssertions {
         if (!result.getOk()) throw new IllegalStateException(result.toString());
         // 任务收不下的东西也要在路上走一段，才会到 NPC 手里。
         KubeJSNpcSavedData.Companion.get(level).setNpcData(NPC, 12, null);
+        createOrders(level);
         // 之后的核对都以存过一次盘为前提。
         level.getServer().saveEverything(true, false, false);
+    }
+
+    private static void createOrders(ServerLevel level) throws Exception {
+        var orders = new ArrayList<String>();
+        for (int i = 1; i <= 4; i++) orders.add("""
+                { "title": "Order %1$d", "tasks": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:cobblestone", "count": 2 }],
+                  "rewards": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:quartz" },
+                    { "type": "parcel", "npc": "%2$s", "item": "minecraft:amethyst_shard", "team_reward": true }] }""".formatted(i, NPC));
+        Files.createDirectories(OrderBoard.Companion.getFolder());
+        Files.writeString(OrderBoard.Companion.getFolder().resolve(ORDERS + ".json"),
+                "{ \"days\": 1000, \"amount\": 2, \"orders\": [" + String.join(",\n", orders) + "] }");
+        OrderBoard.Companion.load(level.getServer());
+        Ledger.get(level).serial = 1;
+        Ledger.get(level).setDirty();
+    }
+
+    private static OrderSavedData.Group orders(ServerLevel level) {
+        return OrderSavedData.Companion.get(level.getServer()).getGroups().get(ORDERS);
+    }
+
+    /** 每次存盘前都有一份寄件刚好赶在更换之前，所以强制结束时总有已截止、还在路上的订单。 */
+    private static void sendBeforeDeadline(ServerLevel level) {
+        changeOrders(level);
+        sendOrder();
+        changeOrders(level);
+    }
+
+    private static void changeOrders(ServerLevel level) {
+        var errors = OrderBoard.Companion.getCurrent().refresh(ORDERS);
+        if (!errors.isEmpty()) throw new IllegalStateException("The orders were not changed: " + errors);
+        Ledger.get(level).serial++;
+        Ledger.get(level).setDirty();
+    }
+
+    /** 一份寄件正好做完一个订单；两个订单都有人寄过时，由 NPC 收着再退回。 */
+    private static void sendOrder() {
+        var player = anyone();
+        var stones = take(player, Items.COBBLESTONE, 2);
+        if (stones.getCount() == 2) mail(player, new SimpleContainer(stones));
+        else if (!stones.isEmpty()) player.getInventory().add(stones);
     }
 
     /** 和真正的自动保存一样，排在本 tick 的领奖和寄件之后、模组的 tick 处理之前。 */
@@ -147,7 +229,10 @@ public final class ContactQuestsRecoveryAssertions {
             if (!LAST || tick < 60) for (int i = 0; i < 3; i++) act(level);
             else if (tick % 5 == 0) collect(true);
             if (tick % 25 == 0) {
-                if (!LAST || tick < 60) claim(level);
+                if (!LAST || tick < 60) {
+                    claim(level);
+                    sendBeforeDeadline(level);
+                }
                 level.getServer().saveEverything(true, false, false);
                 sinceSave = 0;
                 planKill(level);
@@ -174,6 +259,10 @@ public final class ContactQuestsRecoveryAssertions {
         var seen = String.join(" ", Files.readAllLines(STAGES));
         boolean all = EXPECTED.stream().allMatch(seen::contains);
         ContactQuestsTestServerController.recordCase("server.recovery.killed_servers", all, "Stages interrupted by a kill: " + seen + "; finally " + counts(level));
+        var ledger = Ledger.get(level);
+        ContactQuestsTestServerController.recordCase("server.recovery.orders", seen.contains("ORDER") && ledger.done.size() >= ROUND && ledger.serial > ROUND,
+                "Rotating orders changed " + ledger.serial + " times across " + ROUND + " starts; " + ledger.done.size()
+                        + " finished, each paid once: " + found(level, Items.QUARTZ) + " quartz, " + found(level, Items.AMETHYST_SHARD) + " amethyst shards");
         team = null;
         event.getServer().halt(false);
     }
@@ -200,11 +289,12 @@ public final class ContactQuestsRecoveryAssertions {
 
     private static void act(ServerLevel level) {
         sinceSave++;
-        switch (random.nextInt(8)) {
+        switch (random.nextInt(9)) {
             case 0, 1, 2 -> send(level);
             case 3, 4 -> claim(level);
             case 5 -> choose(level);
             case 6 -> { if (random.nextInt(4) == 0) collect(false); }
+            case 7 -> { if (random.nextInt(4) == 0) sendOrder(); }
             default -> run(level, false, batch -> batch.quest(CHAPTER, CHAPTER + "/" + random.nextInt(QUESTS), Map.of("subtitle", "Edited " + tick)));
         }
     }
@@ -230,7 +320,10 @@ public final class ContactQuestsRecoveryAssertions {
         var contents = new SimpleContainer(4);
         contents.setItem(0, take(player, Items.COAL, 1 + random.nextInt(4)));
         contents.setItem(1, take(player, Items.DIAMOND, random.nextInt(4)));
-        if (contents.isEmpty()) return;
+        if (!contents.isEmpty()) mail(player, contents);
+    }
+
+    private static void mail(ServerPlayer player, SimpleContainer contents) {
         ItemStack mail = ParcelItem.getParcel(contents, false, player.getGameProfile().getName());
         if (!DataManager.INSTANCE.matchParcelTaskItem(player, mail, mail.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY), NPC)) {
             throw new IllegalStateException("The NPC refused a parcel");
@@ -304,15 +397,17 @@ public final class ContactQuestsRecoveryAssertions {
         return list(ChoiceRewardSavedData.Companion.get(level).save(new CompoundTag(), level.registryAccess()), "Requests");
     }
 
+    private static int found(ServerLevel level, Item item) { return found(level, players, team.getId(), NPC, item); }
+
     /** 背包、邮箱、各队列和 NPC 手里一共有多少。 */
-    private static int found(ServerLevel level, Item item) {
+    static int found(ServerLevel level, List<ServerPlayer> players, UUID team, String npc, Item item) {
         var registries = level.registryAccess();
         int total = 0;
         for (var player : players) {
             for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) total += count(player.getInventory().getItem(slot), item);
-            for (var stack : CollectionSavedData.Companion.get(level).getStacks(player.getUUID(), NPC)) total += count(stack, item);
+            for (var stack : CollectionSavedData.Companion.get(level).getStacks(player.getUUID(), npc)) total += count(stack, item);
         }
-        var mailbox = PlatformHelper.getMailboxContents(team.getId());
+        var mailbox = PlatformHelper.getMailboxContents(team);
         for (int slot = 0; slot < mailbox.getContainerSize(); slot++) total += count(mailbox.getItem(slot), item);
         for (var tag : list(RewardDeliverySavedData.Companion.get(level).save(new CompoundTag(), registries), "PendingRewards")) {
             total += count(ItemStack.parseOptional(registries, tag.getCompound("parcel")), item);
@@ -324,15 +419,19 @@ public final class ContactQuestsRecoveryAssertions {
     }
 
     private static void check(ServerLevel level, String when) {
-        long delivered = 0, onTheWay = 0;
+        long delivered = 0, onTheWay = 0, ordered = 0;
         int emeralds = 0, lapis = 0, gold = 0;
+        var problems = new ArrayList<String>();
+        var jobs = new TreeSet<Long>();
         for (int i = 0; i < QUESTS; i++) {
             var quest = job(i);
             if (quest == null) {
                 fail(level.getServer(), "A quest is missing " + when, null);
                 return;
             }
-            delivered += progress().getProgress(quest.getTasks().stream().filter(ParcelTask.class::isInstance).findFirst().orElseThrow());
+            var task = quest.getTasks().stream().filter(ParcelTask.class::isInstance).findFirst().orElseThrow();
+            jobs.add(task.id);
+            delivered += progress().getProgress(task);
             for (var reward : quest.getRewards()) for (var player : players) {
                 if (!progress().isRewardClaimed(player.getUUID(), reward)) continue;
                 if (reward instanceof ParcelChoiceReward) gold += 5;
@@ -340,8 +439,27 @@ public final class ContactQuestsRecoveryAssertions {
                 else if (player == players.get(0)) lapis += 2;
             }
         }
-        for (var tag : list(TaskDeliverySavedData.Companion.get(level).save(new CompoundTag(), level.registryAccess()), "PendingParcels")) onTheWay += tag.getLong("amount");
-        var problems = new ArrayList<String>();
+        for (var tag : list(TaskDeliverySavedData.Companion.get(level).save(new CompoundTag(), level.registryAccess()), "PendingParcels")) {
+            if (jobs.contains(tag.getLong("taskId"))) {
+                onTheWay += tag.getLong("amount");
+                continue;
+            }
+            ordered += tag.getLong("amount");
+            if (ServerQuestFile.INSTANCE.getTask(tag.getLong("taskId")) == null) problems.add("an order was removed while mail was on its way to it");
+        }
+        var ledger = Ledger.get(level);
+        var live = orders(level).getLive();
+        for (var order : live) {
+            var quest = quest(order.getKey());
+            if (quest == null || OrderMarks.closed(quest) == order.getOpen()) problems.add("the order " + order.getKey() + " is " + (quest == null ? "missing" : "not in the right state"));
+            else if (!ledger.done.contains(quest.id)) for (var task : quest.getTasks()) ordered += progress().getProgress(task);
+        }
+        compare(problems, "changes of the orders", ledger.serial, orders(level).getSerial());
+        compare(problems, "orders in the quest book", live.size(), ServerQuestFile.INSTANCE.getAllChapters().stream()
+                .flatMap(chapter -> chapter.getQuests().stream()).filter(quest -> quest.getTags().contains("cq_orders")).count());
+        compare(problems, "cobblestone", 2L * STONES, found(level, Items.COBBLESTONE) + ordered + 2L * ledger.done.size());
+        compare(problems, "order rewards", (long) players.size() * ledger.done.size(), found(level, Items.QUARTZ));
+        compare(problems, "shared order rewards", ledger.done.size(), found(level, Items.AMETHYST_SHARD));
         compare(problems, "coal", 2L * START, found(level, Items.COAL) + delivered + onTheWay);
         compare(problems, "diamonds", 128, found(level, Items.DIAMOND));
         compare(problems, "parcel rewards", emeralds, found(level, Items.EMERALD));
@@ -362,6 +480,7 @@ public final class ContactQuestsRecoveryAssertions {
         list(RewardDeliverySavedData.Companion.get(level).save(new CompoundTag(), registries), "PendingRewards").forEach(tag -> result.add(tag.getString("state")));
         if (!list(KubeJSMailQueueSavedData.Companion.get(level).save(new CompoundTag(), registries), "PendingMails").isEmpty()) result.add("NPC");
         if (choices(level).stream().anyMatch(tag -> tag.getBoolean("accepted") && !tag.getBoolean("delivered") && !tag.getBoolean("cancelled"))) result.add("CHOICE");
+        if (orders(level).getLive().stream().anyMatch(order -> !order.getOpen())) result.add("ORDER");
         if (players.stream().anyMatch(player -> CollectionSavedData.Companion.get(level).getStacks(player.getUUID(), NPC).stream().anyMatch(stack -> !stack.isEmpty()))) result.add("HELD");
         return String.join(" ", result);
     }
@@ -369,6 +488,6 @@ public final class ContactQuestsRecoveryAssertions {
     private static String counts(ServerLevel level) {
         long done = java.util.stream.IntStream.range(0, QUESTS).filter(i -> progress().isCompleted(job(i))).count();
         return done + " finished quests, " + found(level, Items.EMERALD) + " emeralds, " + found(level, Items.LAPIS_LAZULI) + " lapis, "
-                + found(level, Items.GOLD_INGOT) + " gold; waiting: " + stages(level);
+                + found(level, Items.GOLD_INGOT) + " gold, " + Ledger.get(level).done.size() + " finished orders in " + orders(level).getSerial() + " sets; waiting: " + stages(level);
     }
 }

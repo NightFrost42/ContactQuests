@@ -117,6 +117,13 @@ public final class ContactQuestsTestMod {
                                                     StringArgumentType.getString(context, "phase"));
                                             return 1;
                                         })))
+                        .then(Commands.literal("orders")
+                                .then(Commands.argument("phase", StringArgumentType.word())
+                                        .executes(context -> {
+                                            ContactQuestsOrderFixtures.run(context.getSource().getPlayerOrException(),
+                                                    StringArgumentType.getString(context, "phase"));
+                                            return 1;
+                                        })))
                         .then(Commands.literal("editor_rules")
                                 .then(Commands.argument("phase", StringArgumentType.word())
                                         .executes(context -> {
