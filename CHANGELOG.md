@@ -2,39 +2,103 @@
 
 All notable changes to **ContactQuests** are documented in this file.
 
-## [2.2.2-1.20.1] - 2026-12-24
+## [2.3.0-1.20.1] - 2026-12-25
 
 ### 🇨🇳 中文更新日志
 
-- **红包自动填充**　按物品实际的堆叠上限填充，不再一律凑 64。末影珍珠每封装 16 个，工具每封装 1 个。一封装不下时提示还差多少，寄出后再填下一封。之前遇到这类物品会反复点击，直到关闭界面。包裹填充也会在没有进展时停下。
-- **填充失败提示**　自动填充没有完成时会说明原因，明信片正文可点击复制。正文含 `%` 时不再中断。
-- **崩溃与丢失**　修复以下问题：单人游戏同步任务出错后卡死；任务状态变更中途出错后，该队伍不再触发状态事件；停服前一刻领取的奖励可能丢失；团队奖励倍率很大时数量溢出，很小时一件都不发。单条记录损坏时只跳过该条，其余邮件照常读取。
+包含原定 2.2.2 的全部修复，2.2.2 没有单独发布。新的使用说明见 [Wiki](https://github.com/NightFrost42/ContactQuests/wiki)。
+
+**玩家**
+
+- **寄信少一步**　打包任务物品后，打开邮筒时收件人已经填好，仍可修改。带着几封寄给不同人的信时，点名字切换。不再占用剪贴板。
+- **收信像收信**　来信使用 Contact 的新邮件弹窗，写明寄件人，配一声轻响。同时到达的合并成一条，隐藏内容的奖励不透露内容。上线时邮箱里有信会提示一次。
+- **不再出戏**　界面不显示内部标签名和任务 ID。绑定卡图标只在手持绑定卡或看向邮箱时出现。AI NPC 收到信后会告诉你正在写回信。
+- **新界面**　任务提交改成“寄件单”，写明寄给谁、已送达、在途和还差多少，不能寄出时直接说明原因。邮件记录有物品图标、邮戳和处理办法。自选奖励可以预览真实的明信片。界面颜色跟随任务书主题。
+- **可以关掉**　自动填收件人、来信提示音和邮箱图标各有开关。“邮件记录”可以设快捷键。
+- **NPC 的默认回信**　没有写过回信的 NPC 不再回复 `Hello World!`，而是按玩家的语言说明东西是退回了还是先收着。
+
+**整合包作者**
+
+- **批量定义任务**　`ContactEvents.quests` 和 `ContactQuests.batch` 可以一次定义整章任务：没有就新建，有就改成脚本里的样子，进度跟着键名保留。前置、互斥等可以直接写键名。有一处错误就全部不生效，并一次列出所有错误和拼写建议。`ContactQuests.check` 只检查不改动。
+- **导入、导出和模板**　`/contactquests admin export` 和 `import` 用 JSON 搬运或批量修改任务，不需要 KubeJS。自带六个模板。
+- **示例和代码补全**　`/contactquests admin setup` 写出七个带注释的示例脚本、类型声明和模板，不覆盖你改过的文件。
+- **找问题**　`/contactquests admin validate` 检查任务和配置，每条附修改建议。`/contactquests admin status` 说明邮件为什么还没送到。
+- **编辑器**　收件人可以从用过的名字里选，明信片多行编辑并实时预览，每个选项有说明。标签转换列表可以搜索。模组设置填错时直接标出。
+- **物品写法**　物品可以带数量，例如 `16x minecraft:apple`，也可以和 `/give` 命令一样带附加数据。
+- **标签**　可以用语言文件给标签起名：`contactquests.tag.标签名`。标签命令会补全标签，中文标签自动加引号。
+
+**服主**
+
+- **FTB Quests 和 Contact 更新**　不再限制 FTB 三个模组的小版本。它们改动接口时，只停用受影响的功能，存档不受影响，管理员登录时会收到提示。如果改动的是寄信、邮箱或领奖的核心接口，仍需更新本模组。
+- **AI NPC 配置**　`npc_llm.json` 新增失败重试、奖励限制、并发数、客户端标识和 token 字段名，单个 NPC 可单独设置。旧文件会自动补上新字段，原文件备份为 `npc_llm.json.bak`。
+- **AI 奖励默认受限，旧配置同样生效**　每个 AI 任务默认最多 4 项奖励，单项最多 64 件，合计最多 128 件，且不能带自定义物品数据。需要更高上限请修改 `rewardLimits`。
+- **AI NPC 稳定性**　请求失败后按逐次加长的间隔重试，默认 5 次，之后保留信件继续等待，也可改为退回。玩家离线时默认暂停请求。`timeoutSeconds` 现在是整次请求的总时限。NPC 停用或删除后，管理员仍可用 `/contactquests admin returnkept <NPC> <玩家>` 退还它保管的物品。
+- **性能**　脚本新建 1000 个任务，测试电脑上从约 35 秒降到约 1.6 秒。改动少量任务时只发送改动的部分，不再让所有人重收整份任务。
+
+**修复**
+
+- **丢失与崩溃**　强制关闭服务器后，信件、奖励和任务进度会一起回到上次存档的样子，不再缺失或重复。停服前一刻领取的奖励不再丢失。单条记录损坏时只跳过该条。团队奖励倍率很大时不再溢出，很小时至少发一件。
+- **卡死**　单人游戏同步任务出错后不再卡死。任务状态变更中途出错后，该队伍仍会触发状态事件。
+- **自动填充**　按物品实际的堆叠上限填充，末影珍珠每封红包装 16 个，工具每封 1 个。之前会反复点击，直到关闭界面。没有完成时会说明原因。
 - **队伍变动**　队伍解散后，未送达的奖励改寄到收件人的当前队伍，在途邮件和 AI NPC 保管的物品退回寄件人。创建或加入队伍时，已解锁的标签和脚本设置的任务状态会一起带走。
-- **AI NPC 配置**　`config/contactquests/npc_llm.json` 新增失败重试、奖励限制、并发数、客户端标识和 token 字段名，单个 NPC 可单独设置。旧文件会自动补上新字段，原文件备份为 `npc_llm.json.bak`。配置有误时，日志会指出具体字段。
-- **AI 奖励默认受限，旧配置同样生效**　每个 AI 任务默认最多 4 项奖励，单项最多 64 件，合计最多 128 件，且不能带自定义物品数据。超出时拒绝发布，并把原因告诉 AI 让它调整。需要更高上限请修改 `rewardLimits`。
-- **AI NPC 稳定性**　请求失败后按逐次加长的间隔重试，默认 5 次。次数用尽后保留信件继续等待，恢复后自动回信；也可改为退回信件和附件。玩家离线时默认暂停请求。`timeoutSeconds` 现在是整次请求的总时限，服务商中途卡住也会按时断开。NPC 停用或删除后，管理员仍可用 `/contactquests admin returnkept <NPC> <玩家>` 退还它保管的物品。
-- **Contact 更新**　不设版本上限。Contact 改动接口时，只停用受影响的功能，并在日志中说明、在管理员登录时提示，未送达的邮件会保留。如果改动的是寄信或邮箱的核心接口，仍需更新本模组才能恢复该功能。
-- **自选奖励**　失效的领奖明信片会说明原因，并变回普通明信片。正文超过卡面上限时自动截断，不再影响领奖。
-- **团队绑定卡**　背包里已有卡时不再重复发放，领取有短暂冷却。创造模式绑定不消耗卡片。
-- **脚本与编辑器**　`editXxxSaved` 只影响当前存档，不再写进共用的任务文件。脚本修改任务后，管理员不再失去编辑权限。寄件数量小于 1 会被拒绝，无效的明信片样式改用默认样式。互斥任务会忽略已删除的任务。
-- **性能**　同一刻内的多次任务修改合并为一次保存和同步。同一刻送达的多个包裹只提示一次。
-- **升级说明**　网络协议与 2.2.1 相同。新提示和自动填充修复需要更新客户端，建议客户端与服务端一起升级。
+- **自选奖励**　失效的领奖明信片会说明原因，并变回普通明信片。正文超过卡面上限时自动截断。
+- **团队绑定卡**　背包里已有卡时不再重复发放。创造模式绑定不消耗卡片。绑定提示写明要潜行右键。
+- **脚本**　`moveQuest` 不再让任务重复。`/ftbquests reload` 不再丢失当前存档的单独设置。`event.isPostcard` 不再总是为真。`editXxxSaved` 只影响当前存档。脚本修改任务后，管理员不再失去编辑权限。寄件数量小于 1 会被拒绝，互斥任务会忽略已删除的任务。
+- **1.20.1 专有**　重新定义章节不再清掉章节图片。`createPostcard` 拼接标签不再报错。没有写标题的奖励不再显示语言键。
+- **配置文件**　`npc_config.json` 等文件被杀毒软件等短暂占用时会自动重试，不再停止保存。
+
+**升级说明**
+
+- 网络协议与 2.2.1 相同，但新界面和提示需要更新客户端，建议客户端与服务端一起升级。
+- 进度、邮件、绑定和旧脚本都照常可用。`createQuest` 的行为不变。
 
 ### 🇺🇸 English
 
-- **Red packet autofill** Autofill now follows each item's real stack limit instead of always aiming for 64. An envelope takes 16 ender pearls or 1 tool. When one envelope is not enough, a message shows how many are left; send it and fill the next one. Previously such items kept clicking until you closed the screen. Parcel autofill also stops when it makes no progress.
-- **Autofill messages** When autofill cannot finish, it explains why, and postcard text can be copied with a click. Text containing `%` no longer interrupts it.
-- **Crashes and lost items** Fixed the following: single-player worlds could freeze after a failed quest sync; a team could stop firing quest state events after an error during a progress change; rewards claimed right before a server stop could be lost; very large team reward multipliers overflowed, and very small ones sent nothing. A damaged record is now skipped on its own, and the rest of the mail still loads.
-- **Team changes** After a team disbands, undelivered rewards go to the recipient's current team, and mail in transit and items held by AI NPCs return to the sender. Unlocked tags and quest states set by scripts now carry over when you create or join a team.
-- **AI NPC settings** `config/contactquests/npc_llm.json` gains retries, reward limits, concurrency, client name and token field name. Each NPC can have its own retry and reward settings. Old files receive the new fields automatically, with the original kept as `npc_llm.json.bak`. A rejected file names the exact field in the log.
-- **AI rewards are limited by default, including for existing configs** Each AI quest may give at most 4 rewards, 64 items per reward and 128 items in total, without custom item data. A quest over the limit is rejected, and the AI is told why so it can adjust. Edit `rewardLimits` to allow more.
-- **AI NPC reliability** Failed requests are retried with growing intervals, 5 times by default. After that the letter is kept and answered once the provider recovers, or you can have the letter and attachments returned instead. Requests pause while the player is offline by default. `timeoutSeconds` now covers the whole request, so a provider that stalls midway is disconnected on time. Operators can still return items held by a disabled or removed NPC with `/contactquests admin returnkept <npc> <player>`.
-- **Contact updates** There is no upper version limit. If Contact changes an interface, only the affected feature turns off. The log explains it, operators are told when they log in, and undelivered mail is kept. If the core sending or mailbox interface changes, that feature still needs a ContactQuests update.
-- **Choice rewards** Expired claim postcards explain why and become ordinary postcards. Text longer than the card allows is cut and no longer blocks the reward.
-- **Team Binding Card** You no longer receive another card while you already have one, and requests have a short cooldown. Binding in creative mode does not use up the card.
-- **Scripts and editor** `editXxxSaved` only affects the current world and is no longer written to the shared quest file. Operators keep edit access after a script changes quests. Mail amounts below 1 are rejected, and invalid postcard styles use the default. Mutually exclusive quests ignore deleted quests.
-- **Performance** Quest changes made in the same tick are saved and synced once. Parcels delivered in the same tick produce one message.
-- **Upgrading** The network protocol is the same as 2.2.1. New messages and autofill fixes need the updated client, so updating both sides is recommended.
+Includes every fix planned for 2.2.2, which was not released on its own. The new documentation is on the [wiki](https://github.com/NightFrost42/ContactQuests/wiki).
+
+**Players**
+
+- **One step less** After packing a quest item, the recipient is already filled in when you open a postbox. You can still change it, and with letters for several people you pick the name. The clipboard is no longer used.
+- **Mail that feels like mail** New mail uses Contact's own notice with the sender's name and a soft sound. Letters that arrive together share one notice, and hidden rewards stay hidden. You are told once when you join and mail is waiting.
+- **No more internals** Tag names and quest IDs are no longer shown. The binding card icon only appears while you hold the card or look at a mailbox. AI NPCs tell you they have your letter and are writing back.
+- **New screens** Submitting a quest item is now a mailing slip with the recipient and what is delivered, on its way and still needed. If you cannot send it, the reason is written there. The mail log has item icons, postmarks and advice. Choice rewards preview the real postcard. Colours follow your quest book theme.
+- **Switches** Filling in recipients, the mail sound and the mailbox icon can be turned off, and the mail log can have a key.
+- **Default NPC replies** NPCs without replies of their own no longer answer `Hello World!`. They say in the player's language whether the items were returned or kept for now.
+
+**Pack authors**
+
+- **Many quests at once** `ContactEvents.quests` and `ContactQuests.batch` define whole chapters: missing quests are created, existing ones become what the script says, and progress stays with the key. Dependencies and other references can use keys. One mistake keeps everything unchanged, and all mistakes are listed with spelling suggestions. `ContactQuests.check` only checks.
+- **Import, export and templates** `/contactquests admin export` and `import` move or edit quests as JSON without KubeJS. Six templates are included.
+- **Examples and completion** `/contactquests admin setup` writes seven commented example scripts, type declarations and the templates. Files you changed are not overwritten.
+- **Finding problems** `/contactquests admin validate` checks quests and settings and suggests a fix for each problem. `/contactquests admin status` tells why mail is still waiting.
+- **Editor** Pick recipients from names already in use, edit postcards on several lines with a live preview, and read an explanation of every option. The tag conversion list can be searched. The settings screen marks mistakes.
+- **Writing items** Items can carry an amount, such as `16x minecraft:apple`, and extra data as in the `/give` command.
+- **Tags** Name tags with a language file: `contactquests.tag.<tag>`. Tag commands suggest tags and add quotes where needed.
+
+**Server owners**
+
+- **FTB Quests and Contact updates** Minor versions of the three FTB mods are no longer limited. If an interface changes, only the affected feature turns off, the world is not harmed, and operators are told when they join. If the core interface for sending, mailboxes or claiming changes, ContactQuests still needs an update.
+- **AI NPC settings** `npc_llm.json` gains retries, reward limits, concurrency, client name and token field name, which each NPC can override. Old files receive the new fields automatically, with the original kept as `npc_llm.json.bak`.
+- **AI rewards are limited by default, including for existing configs** Each AI quest may give at most 4 rewards, 64 items per reward and 128 items in total, without custom item data. Edit `rewardLimits` to allow more.
+- **AI NPC reliability** Failed requests are retried with growing intervals, 5 times by default. After that the letter waits for the provider, or is returned if you prefer. Requests pause while the player is offline by default. `timeoutSeconds` now covers the whole request. Operators can still return items held by a disabled or removed NPC with `/contactquests admin returnkept <npc> <player>`.
+- **Performance** Creating 1000 quests from a script went from about 35 seconds to about 1.6 on the test computer. Small changes are sent on their own instead of the whole quest book.
+
+**Fixes**
+
+- **Lost items and crashes** After a killed server, letters, rewards and progress return to the last save together, so nothing is missing or doubled. Rewards claimed right before a server stop are kept. A damaged record is skipped on its own. Large team multipliers no longer overflow, and small ones give at least one item.
+- **Freezes** Single-player worlds no longer freeze after a failed quest sync. Teams keep firing quest state events after an error during a progress change.
+- **Autofill** follows each item's real stack limit, so a red packet takes 16 ender pearls or 1 tool. It used to keep clicking until you closed the screen. It now explains why it could not finish.
+- **Team changes** After a team disbands, undelivered rewards go to the recipient's current team, and mail in transit and items held by AI NPCs return to the sender. Unlocked tags and quest states set by scripts carry over when you create or join a team.
+- **Choice rewards** Expired claim postcards explain why and become ordinary postcards. Text longer than the card allows is cut.
+- **Team Binding Card** You no longer receive another card while you have one. Binding in creative mode does not use it up. The instructions now say to sneak and right-click.
+- **Scripts** `moveQuest` no longer duplicates quests. `/ftbquests reload` no longer loses per-world settings. `event.isPostcard` is no longer always true. `editXxxSaved` only affects the current world. Operators keep edit access after a script changes quests. Mail amounts below 1 are rejected, and mutually exclusive quests ignore deleted quests.
+- **Only on 1.20.1** Redefining a chapter no longer removes its images. `createPostcard` no longer fails when joining tags. Rewards without a title no longer show a language key.
+- **Settings files** such as `npc_config.json` are written again when another program, such as a virus scanner, briefly holds them, instead of no longer being saved.
+
+**Upgrading**
+
+- The network protocol is the same as in 2.2.1, but the new screens and notices need the updated client, so update both sides.
+- Progress, mail, mailboxes and old scripts keep working. `createQuest` behaves as before.
 
 ## [2.2.1-1.20.1] - 2026-12-18
 
