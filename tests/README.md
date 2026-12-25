@@ -2,7 +2,9 @@
 
 适用组合：Minecraft 1.21.1、NeoForge 21.1.267、FTB Quests 2101.1.39、FTB Library 2101.1.40、FTB Teams 2101.1.12、KotlinForForge 5.13.0、KubeJS 2101.7.2-build.382。具体依赖固定在 `gradle.properties`；FTB 旧版的 void claim 接口不在本次新构件支持范围。
 
-## 2.4.0 新增回归：AI 每日上限
+## 2.4.0 新增回归
+
+### AI 每日上限
 
 | 必跑用例 | 固定断言 |
 | --- | --- |
@@ -11,12 +13,17 @@
 | `aiRequestLimitCountsRetriesAndTools` | 重试和工具往返都算请求。用完后，等重试的信留到次日，执行过工具的信照常写完。 |
 | `aiUsageCountsWhatTheServiceReports` | 汇总服务商报告的 token，内容不合格的回信也计入。没有报告时写明“没有提供”，没设密钥时不计数。旧存档可以读取。 |
 | `aiLimitSettingsInheritAndNameMistakes` | 旧配置补上默认上限，NPC 沿用没写的字段，填错时指出具体字段并保留原配置。 |
-## 2.4.0 新增回归
+
+### 通讯录
+
 | 范围 | 用例 | 重点 |
 | --- | --- | --- |
 | 通讯录 | `contactBookListsOnlyPeopleYouKnow`、`contactBookCountsMailOnTheWay`、`client.contacts.*`、`client.mail_ui.contacts`、`client.gallery.*` | 没解锁、隐藏的任务和没领取的奖励不透露名字；还差多少已减去在途的；只统计自己和队伍的邮件；搜索、翻页、点开任务、记住页签。`client.contacts.*` 在单机和独立服务器各跑一次 |
-## 2.4.0 新增回归：轮换订单
+
+### 轮换订单
+
 | 用例 | 重点 |
+| --- | --- |
 | `rotatingOrdersFollowTheirFile`、`documentedOrderFiles`、`brokenOrderFilesKeepTheLastVersion` | 自带示例和两页文档里的 JSON 都照原文执行；写错时一次列出全部问题，上一次正确的内容继续使用 |
 | `rotatingOrdersChangeOnTime`、`orderPeriodsStayAligned`、`orderDrawsAreWeightedAndVaried` | 用可以拨动的时间核对：只在到时间时更换一次，关服很久、改了周期、时间往回调都不会乱；按权重抽，不连着出同一个 |
 | `ordersCountMailSentBeforeTheDeadline`、`closedOrdersDoNotStayForever` | 截止前寄出的照样算数，奖励只寄一次；截止后不收；没人领的奖励最多等 14 天 |

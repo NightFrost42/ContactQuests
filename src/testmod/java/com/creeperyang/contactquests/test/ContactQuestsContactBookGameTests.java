@@ -15,6 +15,7 @@ import com.creeperyang.contactquests.llm.NpcLlmConfig;
 import com.creeperyang.contactquests.llm.NpcLlmSavedData;
 import com.creeperyang.contactquests.network.MailPageMessage;
 import com.creeperyang.contactquests.network.RequestMailPage;
+import com.creeperyang.contactquests.order.OrderMarks;
 import com.creeperyang.contactquests.quest.QuestGraphBatch;
 import com.creeperyang.contactquests.quest.QuestKeys;
 import dev.ftb.mods.ftbquests.quest.Quest;
@@ -94,6 +95,8 @@ public final class ContactQuestsContactBookGameTests {
         String root = "cqtest:contacts/" + id, tag = "CQContactTag" + id;
         var created = QuestGraphBatch.Companion.run(level, false, batch -> {
             define(batch, root, id, tag);
+            batch.quest(root, root + "/expired", Map.of("requiredTags", List.of(OrderMarks.CLOSED), "tagMode", "ALL", "hideWithoutTags", true, "tasks", List.of(
+                    mail(root + "/expired_task", "parcel", "已截止" + id, "item", "minecraft:coal", "count", 4))));
             return kotlin.Unit.INSTANCE;
         });
         try {
@@ -132,6 +135,13 @@ public final class ContactQuestsContactBookGameTests {
             helper.assertTrue(full.get("旅商").getMissing() == 1, "Other mail on the way hides a reward that still needs a postcard");
             var sent = list(player, id, Map.of(), List.of(new MailRecord(MailKind.TASK, MailState.FULL, "旅商" + id, 2, 1, 0, "")));
             helper.assertTrue(sent.get("旅商").getMissing() == 0 && sent.get("旅商").getOnTheWay() == 2, "A mailed reward postcard is still asked for");
+            // 轮换订单截止后，在途的邮件照样算数，但不再请玩家继续寄。
+            var expired = file.getTask(QuestKeys.INSTANCE.stableId(QuestKeys.Kind.TASK, root + "/expired_task"));
+            ((ITeamDataExtension) data).contactQuests$forceQuest(expired.getQuest().id);
+            helper.assertTrue(data.canStartTasks(expired.getQuest()), "The closed order does not accept mail that is on its way");
+            var late = list(player, id, Map.of(expired.id, 2L), List.of(new MailRecord(MailKind.TASK, MailState.TRANSIT, "已截止" + id, 1, 0, 0, "")));
+            helper.assertTrue(late.containsKey("已截止") && late.get("已截止").getMissing() == 0 && late.get("已截止").getWants().isEmpty()
+                    && late.get("已截止").getOnTheWay() == 1, "A closed order still asks for mail");
             data.markRewardAsClaimed(player.getUUID(), file.getReward(QuestKeys.INSTANCE.stableId(QuestKeys.Kind.REWARD, root + "/sealed")), 1);
             ((ITeamDataExtension) data).contactQuests$unlockTag(tag);
             known = list(player, id, Map.of(), List.of());
