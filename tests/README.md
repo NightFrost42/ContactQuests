@@ -2,6 +2,16 @@
 
 适用组合：Minecraft 1.21.1、NeoForge 21.1.267、FTB Quests 2101.1.39、FTB Library 2101.1.40、FTB Teams 2101.1.12、KotlinForForge 5.13.0、KubeJS 2101.7.2-build.382。具体依赖固定在 `gradle.properties`；FTB 旧版的 void claim 接口不在本次新构件支持范围。
 
+## 2.4.0 新增回归：AI 每日上限
+
+| 必跑用例 | 固定断言 |
+| --- | --- |
+| `aiLetterLimitReturnsMailUntilTheNextDay` | 每人的回信数到上限后，信和物品原样退回一次，附的话每天只写一张；重启不清零，次日从零开始。写了自己上限的 NPC 单独计数。 |
+| `aiQueuedLettersAboveTheLimitComeBack` | 已经在排队的信超出上限时逐封退回，物品总数不变。 |
+| `aiRequestLimitCountsRetriesAndTools` | 重试和工具往返都算请求。用完后，等重试的信留到次日，执行过工具的信照常写完。 |
+| `aiUsageCountsWhatTheServiceReports` | 汇总服务商报告的 token，内容不合格的回信也计入。没有报告时写明“没有提供”，没设密钥时不计数。旧存档可以读取。 |
+| `aiLimitSettingsInheritAndNameMistakes` | 旧配置补上默认上限，NPC 沿用没写的字段，填错时指出具体字段并保留原配置。 |
+
 ## 2.3.0 新增回归
 
 逐项断言写在 `scenarios/common/coverage.json`，这里只列范围。

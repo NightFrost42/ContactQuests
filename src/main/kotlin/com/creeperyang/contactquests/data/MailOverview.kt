@@ -34,7 +34,8 @@ internal class MailOverview(private val server: MinecraftServer, private val pla
     /** 各 NPC 替玩家收着的物品数量，包括 AI NPC 决定留下或打算随奖励退回的。 */
     val stored = sortedMapOf<String, Int>()
 
-    val conversations = NpcLlmSavedData.get(level).all().filter { player == null || it.owner == player || it.pendingPlayer == player || it.lastPlayer == player }
+    val ai = NpcLlmSavedData.get(level)
+    val conversations = ai.all().filter { player == null || it.owner == player || it.pendingPlayer == player || it.lastPlayer == player }
     val mailboxes = linkedMapOf<Team, Mailbox>()
 
     init {

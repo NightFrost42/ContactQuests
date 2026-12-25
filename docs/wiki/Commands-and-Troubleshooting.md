@@ -32,7 +32,7 @@ Everything except `open` needs permission level 2. `open` is used by quest links
 
 | Command | Purpose |
 | --- | --- |
-| `/contactquests admin status [player]` | Shows waiting mail |
+| `/contactquests admin status [player]` | Shows waiting mail and the AI usage of today |
 | `/contactquests admin givebinder <player>` | Gives a mailbox binding card |
 | `/contactquests admin tags view <player>` | Shows the tags of the team |
 | `/contactquests admin tags add <player> <tag>` | Unlocks a tag |

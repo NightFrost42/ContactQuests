@@ -54,7 +54,9 @@
 
 ## 花费和安全
 
-- **每来一封信，就向服务商请求一次。** 想省钱，把 `cooldownTicks` 调大，把 `historyTurns` 调小。
+- **每封信向服务商请求一次；发布或查询委托时请求两次，失败重试另算。** 想省钱，把 `cooldownTicks` 调大，把 `historyTurns` 调小。
+- **每天有上限，刷信也不会一直花钱。** 默认每位玩家 100 封回信，全服 1000 次请求。超过后信和物品会退回，附一句“明天再寄来吧”。要改就看[每天的上限](#每天的上限)。
+- `/contactquests admin status` 显示今天请求了几次、还剩几次、用了多少 token。用到八成和用完时，服务器日志也会提示。
 - 会发给服务商的内容：角色设定、玩家的名字、来信的文字和物品、最近几轮对话，以及发布委托需要的任务信息。介意的服务器请告诉玩家，或使用本机的模型。
 - AI 能给的奖励有上限，见[奖励限制](#奖励限制)。想完全放心，用 `allowedItems` 列出它可以给的物品。
 
@@ -67,7 +69,7 @@
 | `enabled` | `false` | 总开关 |
 | `workerThreads` | `2` | 同时处理几封信（1 到 16） |
 | `allowCheckmarkTasks` | `true` | 能不能发布“点一下就完成”的任务 |
-| `retry`、`rewardLimits` | 见下文 | 对全部 NPC 生效 |
+| `dailyLimit`、`retry`、`rewardLimits` | 见下文 | 对全部 NPC 生效 |
 
 ### `providers`：AI 服务
 
@@ -100,7 +102,35 @@
 | `cooldownTicks` | `40` | 两次回信至少隔多少刻（0 到 12000） |
 | `autoFill` | `false` | 玩家还没接触过它时，写收件人是否也提示这个名字 |
 | `model`、`reasoning` | 空 | 单独指定，不写就用服务里的 |
-| `retry`、`rewardLimits`、`allowCheckmarkTasks` | 沿用最外层 | 可以只写要改的那几项 |
+| `dailyLimit`、`retry`、`rewardLimits`、`allowCheckmarkTasks` | 沿用最外层 | 可以只写要改的那几项 |
+
+### 每天的上限
+
+写在 `dailyLimit` 里。按服务器电脑的时间，每天零点重新计数，重启不会清零。
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `maxLettersPerPlayer` | `100` | 每位玩家每天最多收到几封 AI 回信。`0` 表示不限 |
+| `maxRequests` | `1000` | 每天最多请求服务商几次，重试和发布委托也算。`0` 表示不限 |
+| `reply` | 空 | 超过后随信退回的话。空着就用自带的，中英文跟随玩家的语言 |
+
+也可以给某个角色单独设置：
+
+```json
+{
+  "dailyLimit": { "maxLettersPerPlayer": 30, "maxRequests": 500 },
+  "npcs": {
+    "老猎人": {
+      "enabled": true,
+      "dailyLimit": { "maxLettersPerPlayer": 5, "reply": "今天就聊到这儿，我得去查陷阱了。" }
+    }
+  }
+}
+```
+
+- 写了 `dailyLimit` 的角色单独计算信件数，不占用其他角色的份额。
+- 角色里的 `maxRequests` 只限制这个角色。全部角色加起来，仍不能超过最外层的次数。
+- 次数用完时，已经在发布委托的信会照常写完；因为连不上而在等待重试的信留到第二天，不会丢。
 
 ### 失败后怎么办
 
@@ -142,5 +172,6 @@ AI 可以决定收下、退回、随下次报酬一起寄回，或者处理掉�
 ## 常见错误
 
 - **一直没有回信**：先看 `/contactquests admin status`，再看服务器日志里的原因。最常见的是环境变量没设置，或设置后没有重启启动器。
+- **信和物品被退回，说明天再寄**：到了[每天的上限](#每天的上限)，`/contactquests admin status` 会列出是哪个角色。
 - **会聊天，但不发委托**：`providers` 和 `npcs` 两处的 `tools` 都要写 `publish_quest`，`chapterId` 要对应存在的章节。
 - **改了配置没反应**：执行 `/reload`。文件写错时会沿用上一次正确的内容，`/contactquests admin validate` 会写明错在哪里。

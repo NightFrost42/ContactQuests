@@ -18,7 +18,7 @@ public final class ContactQuestsLlmTransportGameTests {
     private record Request(String path, Map<String, String> headers, JsonObject body) {}
     private record Answer(int status, String body, boolean stall) {}
 
-    private static final class Endpoint implements AutoCloseable {
+    static final class Endpoint implements AutoCloseable {
         private final ServerSocket socket = new ServerSocket();
         private final BlockingQueue<Answer> answers = new LinkedBlockingQueue<>();
         private final BlockingQueue<Request> requests = new LinkedBlockingQueue<>();
@@ -86,7 +86,7 @@ public final class ContactQuestsLlmTransportGameTests {
                 List.of(new NpcLlmSavedData.Turn("user", "previous player postcard"),
                         new NpcLlmSavedData.Turn("assistant", "previous NPC reply")), "current postcard 正文", tools);
     }
-    private static String reaction(String text, String policy) {
+    static String reaction(String text, String policy) {
         var value = new JsonObject(); value.addProperty("reply", text);
         if (policy != null) value.addProperty("mail_policy", policy);
         return completion(new JsonPrimitive(value.toString()), null);

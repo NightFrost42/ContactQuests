@@ -49,6 +49,9 @@ class NpcLlmSavedData : SavedData() {
 
     private val conversations = linkedMapOf<String, Conversation>()
 
+    /** 改动后要调用 [setDirty]。 */
+    val usage = NpcLlmUsage()
+
     fun conversation(npc: String, team: UUID, player: UUID, scope: String): Conversation {
         val key = "$npc|$team|${if (scope == "team") "team" else player}"
         return conversations.getOrPut(key) {
@@ -168,6 +171,7 @@ class NpcLlmSavedData : SavedData() {
                 })
             }
         })
+        tag.put("Usage", usage.save())
         return tag
     }
 
@@ -210,6 +214,7 @@ class NpcLlmSavedData : SavedData() {
         )
 
         fun load(tag: CompoundTag, provider: HolderLookup.Provider): NpcLlmSavedData = NpcLlmSavedData().apply {
+            usage.load(tag.getCompound("Usage"))
             tag.getList("Conversations", Tag.TAG_COMPOUND.toInt()).forEachRecord("contactquests_npc_llm") { t ->
                 val c = Conversation(
                     t.getString("key"),

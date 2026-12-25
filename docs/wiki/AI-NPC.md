@@ -54,7 +54,9 @@ If not, `/contactquests admin status` says what is wrong.
 
 ## Cost and privacy
 
-- **Every letter is one request to the provider.** To save money, raise `cooldownTicks` and lower `historyTurns`.
+- **Every letter is one request to the provider, two when a quest is published or looked up. Retries come on top.** To save money, raise `cooldownTicks` and lower `historyTurns`.
+- **There is a daily limit, so nobody can run up the bill by sending letters all day.** By default players get 100 answers each, and the server sends 1000 requests. After that, letters and items are returned with a note to write again tomorrow. See [daily limit](#daily-limit) to change it.
+- `/contactquests admin status` shows the requests sent and left today, and the tokens used. The server log also says when 80% and all of the requests are used.
 - The provider receives the persona, the name of the player, the text and items of the letter, the recent conversation, and the quest data needed for new quests. Tell your players, or run a model on your own computer.
 - Rewards given by the AI are limited, see [reward limits](#reward-limits). To be sure, list the items it may give in `allowedItems`.
 
@@ -67,7 +69,7 @@ If not, `/contactquests admin status` says what is wrong.
 | `enabled` | `false` | Main switch |
 | `workerThreads` | `2` | Letters answered at the same time (1 to 16) |
 | `allowCheckmarkTasks` | `true` | Whether quests may be completed with a single click |
-| `retry`, `rewardLimits` | see below | For all NPCs |
+| `dailyLimit`, `retry`, `rewardLimits` | see below | For all NPCs |
 
 ### `providers`: AI services
 
@@ -100,7 +102,35 @@ If not, `/contactquests admin status` says what is wrong.
 | `cooldownTicks` | `40` | Shortest time between answers (0 to 12000) |
 | `autoFill` | `false` | Suggest this name at the postbox before players have met the character |
 | `model`, `reasoning` | empty | Replaces the setting of the service |
-| `retry`, `rewardLimits`, `allowCheckmarkTasks` | top level | Write only what differs |
+| `dailyLimit`, `retry`, `rewardLimits`, `allowCheckmarkTasks` | top level | Write only what differs |
+
+### Daily limit
+
+Inside `dailyLimit`. Counting starts over at midnight, by the clock of the server. A restart does not reset it.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `maxLettersPerPlayer` | `100` | Most AI answers for one player in a day. `0` means no limit |
+| `maxRequests` | `1000` | Most requests to the provider in a day, including retries and quest publishing. `0` means no limit |
+| `reply` | empty | What the character writes when it returns a letter. Leave it empty for the built-in text in Chinese or English, by the language of the player |
+
+One character can have its own limit:
+
+```json
+{
+  "dailyLimit": { "maxLettersPerPlayer": 30, "maxRequests": 500 },
+  "npcs": {
+    "Old Hunter": {
+      "enabled": true,
+      "dailyLimit": { "maxLettersPerPlayer": 5, "reply": "That is all for today. I have traps to check." }
+    }
+  }
+}
+```
+
+- Letters to a character with its own `dailyLimit` are counted separately and do not use up the share of the others.
+- `maxRequests` of a character limits only that character. All characters together still cannot exceed the top level number.
+- When the requests run out, a letter that is already publishing a quest is finished. A letter waiting for a retry is kept until the next day and is not lost.
 
 ### After a failure
 
@@ -142,5 +172,6 @@ This also works after the character was turned off or removed.
 ## Common mistakes
 
 - **No answer**: look at `/contactquests admin status`, then at the server log. Usually the environment variable is missing, or the launcher was not restarted after setting it.
+- **Letters come back with a note to write tomorrow**: the [daily limit](#daily-limit) is reached. `/contactquests admin status` names the character.
 - **It talks but gives no quests**: `publish_quest` has to be in `tools` of both the provider and the NPC, and `chapterId` has to exist.
 - **Changes do nothing**: run `/reload`. After a mistake the last working content stays in use, and `/contactquests admin validate` says what is wrong.
