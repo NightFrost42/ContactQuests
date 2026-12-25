@@ -1,20 +1,13 @@
 package com.creeperyang.contactquests.quest.task
 
 import com.creeperyang.contactquests.client.gui.ValidPostcardItemsScreen
-import com.creeperyang.contactquests.client.gui.PostcardStyleIcon
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
+import com.creeperyang.contactquests.config.addPostcard
 import com.creeperyang.contactquests.utils.PostcardUtils
 import com.flechazo.contact.common.item.PostcardItem
-import dev.ftb.mods.ftblibrary.config.ConfigCallback
 import dev.ftb.mods.ftblibrary.config.ConfigGroup
-import dev.ftb.mods.ftblibrary.config.ConfigValue
 import dev.ftb.mods.ftblibrary.icon.Icon
 import dev.ftb.mods.ftblibrary.icon.ItemIcon
-import dev.ftb.mods.ftblibrary.ui.Panel
-import dev.ftb.mods.ftblibrary.ui.SimpleTextButton
-import dev.ftb.mods.ftblibrary.ui.Widget
-import dev.ftb.mods.ftblibrary.ui.input.MouseButton
-import dev.ftb.mods.ftblibrary.ui.misc.AbstractButtonListScreen
 import dev.ftb.mods.ftblibrary.util.TooltipList
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
 import dev.ftb.mods.ftbquests.quest.Quest
@@ -131,6 +124,10 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
         return postcardText
     }
 
+    override fun itemName(): Component =
+        if (postcardStyle.isEmpty()) Component.translatable("item.contact.postcard")
+        else Component.translatable("contactquests.task.styled_postcard", PostcardUtils.styleName(postcardStyle))
+
     override fun getValidDisplayItems(): MutableList<ItemStack> {
         val styleId = PostcardUtils.resolveStyleId(postcardStyle)
         return mutableListOf(PostcardUtils.create(styleId, false), PostcardUtils.create(styleId, true))
@@ -146,75 +143,7 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
         super.fillConfigGroup(config)
 
 
-        fun getStyleDisplayName(id: String?): Component {
-            if (id.isNullOrEmpty()) {
-                return Component.translatable("contactquest.postcard.any")
-            }
-            val rl = ResourceLocation.tryParse(id)
-            if (rl != null) {
-                return Component.translatable("tooltip.postcard.${rl.namespace}.${rl.path}")
-            }
-            return Component.literal(id)
-        }
-
-        val customValue = object : ConfigValue<String>() {
-
-            init {
-                this.value = postcardStyle
-            }
-
-            override fun getStringForGUI(v: String?): Component {
-                return getStyleDisplayName(v)
-            }
-
-            override fun onClicked(widget: Widget, button: MouseButton, callback: ConfigCallback) {
-                val self = this
-
-                object : AbstractButtonListScreen() {
-                    init {
-
-                        title = Component.translatable("contactquest.task.postcard.style")
-
-                        setHasSearchBox(true)
-
-                        showBottomPanel(false)
-
-                        showCloseButton(true)
-                    }
-
-                    override fun addButtons(panel: Panel) {
-                        for (styleId in PostcardUtils.styleIds()) {
-                            val btnName = getStyleDisplayName(styleId)
-
-                            panel.add(object : SimpleTextButton(panel, btnName, PostcardStyleIcon(styleId)) {
-                                override fun onClicked(btn: MouseButton?) {
-                                    playClickSound()
-
-                                    self.value = styleId
-
-                                    callback.save(true)
-
-                                    closeGui()
-                                }
-                            })
-                        }
-                    }
-
-                    override fun doCancel() {
-                        closeGui()
-                    }
-
-                    override fun doAccept() {
-                        closeGui()
-                    }
-                }.openGui()
-            }
-        }
-
-        config.add("postcard_style", customValue, postcardStyle, { postcardStyle = it }, "")
-            .nameKey = "contactquest.task.postcard.style"
-
-        config.addString("postcard_text", postcardText, { postcardText = it }, "").nameKey = "contactquest.task.postcard.text"
+        config.addPostcard("contactquest.postcard.any", postcardStyle, { postcardStyle = it }, postcardText, { postcardText = it }, 4)
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -228,15 +157,8 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
         list.add(Component.translatable("contactquest.task.parcel.recipient", targetAddressee).withStyle(ChatFormatting.GRAY))
 
         if (postcardStyle.isNotEmpty()) {
-            val rl = ResourceLocation.tryParse(postcardStyle)
-            if (rl != null) {
-                val styleName =
-                    Component.translatable("tooltip.postcard.${rl.namespace}.${rl.path}").withStyle(ChatFormatting.AQUA)
-                list.add(
-                    Component.translatable("contactquest.task.postcard.req_style")
-                        .append(styleName.withStyle(ChatFormatting.AQUA))
-                )
-            }
+            list.add(Component.translatable("contactquest.task.postcard.req_style",
+                PostcardUtils.styleName(postcardStyle).copy().withStyle(ChatFormatting.AQUA)).withStyle(ChatFormatting.GRAY))
         }
         if (postcardText.isNotEmpty()) {
 
@@ -246,8 +168,8 @@ class PostcardTask(id: Long, quest: Quest) : ContactTask(id, quest) {
             val textToDraw = resolvedText.replace("\\n", "\n")
 
             list.add(
-                Component.translatable("contactquest.task.postcard.req_text").withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(textToDraw).withStyle(ChatFormatting.GOLD))
+                Component.translatable("contactquest.task.postcard.req_text", Component.literal(textToDraw).withStyle(ChatFormatting.GOLD))
+                    .withStyle(ChatFormatting.GRAY)
             )
         }
 

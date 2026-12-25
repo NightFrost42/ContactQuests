@@ -25,6 +25,18 @@ object PostcardUtils {
         else ResourceLocation.tryBuild("contact", trimmed)
     }
 
+    /** 款式名称。附属包没有给卡面起名时显示编号，不露出语言键。 */
+    fun styleName(style: String): Component {
+        val id = ResourceLocation.tryParse(style) ?: return Component.literal(style)
+        return Component.translatableWithFallback("tooltip.postcard.${id.namespace}.${id.path}", id.path)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun styleOf(card: ItemStack): ResourceLocation? {
+        val id = ResourceLocation.fromNamespaceAndPath("contact", "postcard_style_id")
+        return (BuiltInRegistries.DATA_COMPONENT_TYPE[id] as? DataComponentType<ResourceLocation>)?.let { card[it] }
+    }
+
     /** 可选的全部卡面，第一项是空字符串，表示不指定。 */
     fun styleIds(): List<String> = listOf("") + ContactCompat.call(ContactCompat.Feature.CARDS, emptyList()) {
         PostcardDataManager.getPostcards().keys.map { it.toString() }.sorted()

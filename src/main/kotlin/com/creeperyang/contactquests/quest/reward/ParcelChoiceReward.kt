@@ -70,11 +70,11 @@ class ParcelChoiceReward(id: Long, quest: Quest) : ParcelRandomReward(id, quest)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
         config.addString("template_group", templateGroup, { templateGroup = it.ifBlank { "default" } }, "default")
-            .setNameKey("contactquests.reward.template_group")
+            .setNameKey("contactquests.reward.template_group").setOrder(4)
         config.addList(
             "option_labels", optionLabels, dev.ftb.mods.ftblibrary.config.StringConfig(),
             { optionLabels = it.toMutableList() }, ""
-        ).setNameKey("contactquests.reward.option_labels")
+        ).setNameKey("contactquests.reward.option_labels").setOrder(3)
     }
 
     @OnlyIn(Dist.CLIENT)

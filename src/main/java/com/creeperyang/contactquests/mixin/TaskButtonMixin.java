@@ -1,13 +1,12 @@
 package com.creeperyang.contactquests.mixin;
 
+import com.creeperyang.contactquests.client.gui.MailUi;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
 import com.creeperyang.contactquests.quest.task.ContactTask;
 import com.creeperyang.contactquests.client.util.TooltipUtils;
 import com.creeperyang.contactquests.quest.task.RedPacketTask;
 import com.creeperyang.contactquests.client.gui.ParcelTagSelectionScreen;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ftb.mods.ftblibrary.icon.Icon;
 import dev.ftb.mods.ftblibrary.ui.ContextMenuItem;
 import dev.ftb.mods.ftblibrary.ui.Theme;
@@ -66,21 +65,7 @@ public abstract class TaskButtonMixin {
         }
         else return;
 
-        PoseStack pose = graphics.pose();
-        pose.pushPose();
-        pose.translate(0, 0, 300);
-
-
-        RenderSystem.enableBlend();
-
-        int size = (h >= 32 ? 16 : 10);
-        int drawX = x + w - size - 10;
-        int drawY = y + h - size;
-
-        icon.draw(graphics, drawX, drawY, size, size);
-
-        RenderSystem.disableBlend();
-        pose.popPose();
+        MailUi.INSTANCE.badge(graphics, icon, x, y, h);
     }
 
     @Inject(method = "onClicked", at = @At(value = "INVOKE", target = "Ldev/ftb/mods/ftbquests/client/gui/ContextMenuBuilder;openContextMenu(Ldev/ftb/mods/ftblibrary/ui/BaseScreen;)V"), remap = false)

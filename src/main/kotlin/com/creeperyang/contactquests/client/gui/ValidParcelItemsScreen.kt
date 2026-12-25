@@ -4,6 +4,7 @@ import com.creeperyang.contactquests.client.util.ParcelAutoFiller
 import com.creeperyang.contactquests.quest.task.ParcelTask
 import com.flechazo.contact.common.item.EnvelopeItem
 import com.flechazo.contact.common.item.WrappingPaperItem
+import dev.ftb.mods.ftblibrary.icon.Icon
 import dev.ftb.mods.ftblibrary.util.TooltipList
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
@@ -12,7 +13,10 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 
 class ValidParcelItemsScreen(task: ParcelTask, validItems: MutableList<ItemStack>) :
-    BaseGridTaskScreen<ParcelTask>(task, "contactquest.task.ftbquests.parcel.valid_for", task.targetAddressee, validItems) {
+    BaseGridTaskScreen<ParcelTask>(task, "contactquests.slip.pack_parcel", validItems) {
+
+    override fun stampIcon(): Icon = Icon.getIcon("contact:item/parcel")
+    override fun missingPaper(): Component = Component.translatable("contactquests.slip.no_envelope")
 
     override fun findValidSlot(player: Player): Int {
         return player.inventory.items.indexOfFirst {

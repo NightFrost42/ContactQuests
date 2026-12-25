@@ -1,11 +1,10 @@
 package com.creeperyang.contactquests.mixin;
 
+import com.creeperyang.contactquests.client.gui.MailUi;
 import com.creeperyang.contactquests.quest.reward.ParcelRewardBase;
 import com.creeperyang.contactquests.quest.reward.PostcardReward;
 import com.creeperyang.contactquests.quest.reward.RedPacketReward;
 import com.creeperyang.contactquests.client.util.TooltipUtils;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ftb.mods.ftblibrary.icon.Icon;
 import dev.ftb.mods.ftblibrary.ui.Theme;
 import dev.ftb.mods.ftblibrary.util.TooltipList;
@@ -71,20 +70,7 @@ public abstract class RewardButtonMixin {
         }
         if (overlayIcon == null) return;
 
-        PoseStack pose = graphics.pose();
-        pose.pushPose();
-        pose.translate(0, 0, 300);
-
-        RenderSystem.enableBlend();
-
-        int size = (h >= 32 ? 16 : 10);
-        int drawX = x + w + size - 29;
-        int drawY = y + h - size;
-
-        overlayIcon.draw(graphics, drawX, drawY, size, size);
-
-        RenderSystem.disableBlend();
-        pose.popPose();
+        MailUi.INSTANCE.badge(graphics, overlayIcon, x, y, h);
     }
 
     @Unique

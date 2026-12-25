@@ -46,10 +46,23 @@ object ClientMailStatus {
         Component.translatable("contactquests.mail.progress", data.getProgress(task), task.count,
             pending(task, data), remaining(task, data))
 
-    fun duration(seconds: Long): String {
-        return if (seconds < 60) Component.translatable("contactquests.mail.seconds", seconds).string
-        else Component.translatable("contactquests.mail.minutes", seconds / 60, seconds % 60).string
+    /** 还要等多久，精确到秒。 */
+    fun duration(seconds: Long): String = when {
+        seconds < 60 -> time("seconds", seconds)
+        seconds % 60 == 0L && seconds < 3600 -> time("whole_minutes", seconds / 60)
+        seconds < 3600 -> time("minutes", seconds / 60, seconds % 60)
+        else -> time("hours_minutes", seconds / 3600, seconds % 3600 / 60)
     }
+
+    /** 过去了多久，只说最大的单位。 */
+    fun roughly(seconds: Long): String = when {
+        seconds < 60 -> time("seconds", seconds)
+        seconds < 3600 -> time("whole_minutes", seconds / 60)
+        seconds < 86400 -> time("hours", seconds / 3600)
+        else -> time("days", seconds / 86400)
+    }
+
+    private fun time(key: String, vararg values: Any) = Component.translatable("contactquests.mail.$key", *values).string
 
     fun eta(task: ContactTask): Component {
         val left = (pending[task.id]?.due ?: 0) - clock

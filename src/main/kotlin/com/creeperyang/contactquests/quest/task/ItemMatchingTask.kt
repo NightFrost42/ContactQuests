@@ -9,6 +9,7 @@ import dev.ftb.mods.ftbquests.quest.Quest
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 import net.neoforged.api.distmarker.Dist
 import net.neoforged.api.distmarker.OnlyIn
@@ -55,14 +56,17 @@ abstract class ItemMatchingTask(id: Long, quest: Quest) : ContactTask(id, quest)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
         config.addItemStack("item", itemStack, { v: ItemStack -> itemStack = v }, ItemStack.EMPTY, true, false)
-            .nameKey = getConfigNameKey()
+            .setNameKey(getConfigNameKey()).setOrder(2)
         config.addEnum<ComponentMatchType?>("match_components", matchComponents,
-            { v: ComponentMatchType? -> matchComponents = v }, ComponentMatchType.NAME_MAP)
+            { v: ComponentMatchType? -> matchComponents = v }, ComponentMatchType.NAME_MAP).setOrder(4)
     }
 
     override fun getValidDisplayItems(): MutableList<ItemStack> {
         return ItemMatchingSystem.INSTANCE.getAllMatchingStacks(itemStack, RegistryUtils.registryAccess)
     }
+
+    override fun itemName(): Component =
+        if (itemStack.isEmpty) Component.translatable("contactquests.task.any_item") else itemStack.hoverName
 
     fun isTargetItem(stack: ItemStack): Boolean {
         if (itemStack.isEmpty) return false

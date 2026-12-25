@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.quest.task
 
 import com.creeperyang.contactquests.client.ClientMailStatus
 import com.creeperyang.contactquests.config.ContactConfig
+import com.creeperyang.contactquests.config.RecipientConfig
 import dev.ftb.mods.ftblibrary.config.ConfigGroup
 import dev.ftb.mods.ftblibrary.icon.Icon
 import dev.ftb.mods.ftblibrary.icon.IconAnimation
@@ -32,6 +33,18 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     var count: Long = 1
 
     override fun getMaxProgress(): Long = count
+
+    /** 要寄的东西，不含数量，例如“铁锭”。 */
+    protected abstract fun itemName(): Component
+
+    /** 要寄的东西和数量，例如“铁锭 ×64”。 */
+    fun contentName(): Component =
+        if (count > 1) Component.empty().append(itemName()).append(" ×$count") else itemName()
+
+    /** 作者没写标题时，直接说明寄什么、寄给谁。 */
+    override fun getAltTitle(): Component =
+        if (targetAddressee.isBlank()) contentName()
+        else Component.translatable("contactquests.task.title", targetAddressee, contentName())
 
     fun getAmountNeeded(teamData: TeamData): Long {
         return max(0L, count - teamData.getProgress(this))
@@ -84,9 +97,9 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     @OnlyIn(Dist.CLIENT)
     override fun fillConfigGroup(config: ConfigGroup) {
         super.fillConfigGroup(config)
-        config.addString("target_addressee", targetAddressee, { targetAddressee = it }, ContactConfig.defaultTargetAddressee.get())
-            .nameKey = "contactquest.task.parcel.recipient_setting"
-        config.addLong("count", count, { v: Long? -> count = v!! }, 1, 1, Long.MAX_VALUE)
+        config.add("target_addressee", RecipientConfig(), targetAddressee, { targetAddressee = it }, ContactConfig.defaultTargetAddressee.get())
+            .setNameKey("contactquest.task.parcel.recipient_setting").setOrder(1)
+        config.addLong("count", count, { v: Long? -> count = v!! }, 1, 1, Long.MAX_VALUE).setOrder(3)
     }
 
     @OnlyIn(Dist.CLIENT)

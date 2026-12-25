@@ -883,6 +883,42 @@
       "action": "player_comfort"
     },
     {
+      "action": "mail_ui"
+    },
+    {
+      "action": "ui_gallery",
+      "prefix": "ui-zh",
+      "lang": "zh_cn",
+      "scale": 3,
+      "width": 1440,
+      "height": 810
+    },
+    {
+      "action": "ui_gallery",
+      "prefix": "ui-en",
+      "lang": "en_us",
+      "scale": 3,
+      "width": 1440,
+      "height": 810
+    },
+    {
+      "action": "ui_gallery",
+      "prefix": "ui-min",
+      "lang": "zh_cn",
+      "scale": 3,
+      "width": 960,
+      "height": 720
+    },
+    {
+      "action": "ui_gallery",
+      "prefix": "ui-light",
+      "lang": "zh_cn",
+      "scale": 2,
+      "width": 1440,
+      "height": 810,
+      "light": true
+    },
+    {
       "action": "close_screen"
     },
     {
