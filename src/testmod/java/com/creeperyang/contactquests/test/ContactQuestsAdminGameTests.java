@@ -95,7 +95,7 @@ public final class ContactQuestsAdminGameTests {
     }
 
     /** 让假玩家既能按编号、也能按名字查到。 */
-    private static void join(ServerPlayer player) throws Exception {
+    static void join(ServerPlayer player) throws Exception {
         ContactQuestsReliabilityGameTests.online(player.serverLevel()).put(player.getUUID(), player);
         players(player).add(player);
     }

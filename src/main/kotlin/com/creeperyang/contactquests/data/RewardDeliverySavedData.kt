@@ -15,6 +15,7 @@ import net.minecraft.world.level.saveddata.SavedData
 import java.util.*
 import net.minecraft.network.chat.Component
 import net.minecraft.ChatFormatting
+import net.neoforged.neoforge.server.ServerLifecycleHooks
 
 class RewardDeliverySavedData : SavedData() {
 
@@ -105,7 +106,12 @@ class RewardDeliverySavedData : SavedData() {
         }
     }
 
+    /** 自动保存排在本 tick 打包奖励之前。这时领奖记录已经要写盘，刚领取的奖励必须一起写。 */
+    override fun isDirty() = super.isDirty() || RewardDistributionManager.hasUnsent
+
     override fun save(tag: CompoundTag, provider: HolderLookup.Provider): CompoundTag {
+        if (RewardDistributionManager.hasUnsent) ServerLifecycleHooks.getCurrentServer()?.overworld()
+            ?.takeIf { get(it) === this }?.let(RewardDistributionManager::flush)
         val list = ListTag()
         for (ticket in queue.all()) {
             val p = ticket.mail

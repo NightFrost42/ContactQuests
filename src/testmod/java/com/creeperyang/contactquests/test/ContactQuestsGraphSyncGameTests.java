@@ -146,7 +146,8 @@ public final class ContactQuestsGraphSyncGameTests {
         var graph = com.creeperyang.contactquests.quest.QuestGraphService.INSTANCE;
         graph.createChapter(level, id, "Partial");
         graph.createChapter(level, id + "/other", "Other");
-        for (int i = 0; i < 40; i++) graph.createQuest(level, id, id + "/" + i, "Quest " + i, java.util.Map.of("description", List.of("Text")));
+        int most = com.creeperyang.contactquests.quest.QuestGraphChanges.MAX_UPDATES;
+        for (int i = 0; i < most + 8; i++) graph.createQuest(level, id, id + "/" + i, "Quest " + i, java.util.Map.of("description", List.of("Text")));
         QuestGraphSync.INSTANCE.flush();
         var recorder = new Recorder(player);
         var everyone = players(player);
@@ -154,8 +155,8 @@ public final class ContactQuestsGraphSyncGameTests {
         try {
             record Case(String name, boolean everything, Runnable change) {}
             var cases = List.of(
-                    new Case("32 edits", false, () -> { for (int i = 0; i < 32; i++) graph.updateQuest(level, id + "/" + i, java.util.Map.of("x", 40 + i)); }),
-                    new Case("33 edits", true, () -> { for (int i = 0; i < 33; i++) graph.updateQuest(level, id + "/" + i, java.util.Map.of("x", 80 + i)); }),
+                    new Case(most + " edits", false, () -> { for (int i = 0; i < most; i++) graph.updateQuest(level, id + "/" + i, java.util.Map.of("x", 200 + i)); }),
+                    new Case(most + 1 + " edits", true, () -> { for (int i = 0; i <= most; i++) graph.updateQuest(level, id + "/" + i, java.util.Map.of("x", 400 + i)); }),
                     new Case("a new task", false, () -> graph.addTask(level, id + "/0", id + "/task", "checkmark", new CompoundTag())),
                     new Case("removing a quest others need", false, () -> {
                         graph.updateQuest(level, id + "/3", java.util.Map.of("dependencies", List.of(id + "/4"), "mutex", List.of(id + "/4")));

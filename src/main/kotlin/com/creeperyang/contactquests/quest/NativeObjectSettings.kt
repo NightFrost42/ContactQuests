@@ -340,6 +340,8 @@ object NativeObjectSettings {
             ) { "Invalid table rewards" }
             val fakeQuest = dev.ftb.mods.ftbquests.quest.loot.RewardTable(-1, obj.questFile).fakeQuest
             val entryIds = mutableSetOf<Long>()
+            val given = (0 until rewards.size).mapNotNullTo(hashSetOf()) { rewards.getCompound(it).getString("id").toULongOrNull(16)?.toLong() }
+            val own = InlineQuestSettings.entryIds(obj.questFile.getReward(obj.id))
             for (i in 0 until rewards.size) {
                 val input = rewards.getCompound(i)
                 if (input["id"] is StringTag && input.getString("id").isBlank()) input.remove("id")
@@ -349,11 +351,9 @@ object NativeObjectSettings {
                             java.lang.Long.parseUnsignedLong(input.getString("id"), 16) != 0L
                     ) { "Inline reward id must be a nonzero hex string" }
                 } else {
-                    val hash = java.security.MessageDigest.getInstance("SHA-256")
-                        .digest("contactquests:inline:${obj.codeString}:$i".toByteArray())
-                    val id = java.nio.ByteBuffer.wrap(hash).long.let {
-                        (it and 0x0fffffffffffffffL) or 0x5000000000000000L
-                    }
+                    // 没写编号的沿用这个位置原来的编号，重复定义时内容才不会变。
+                    val id = own.getOrNull(i)?.takeIf { it !in given && it !in entryIds }
+                        ?: generateSequence(i) { it + rewards.size }.map { inlineId(obj, it) }.first { it !in given && it !in entryIds && it !in own }
                     input.putString("id", dev.ftb.mods.ftbquests.quest.QuestObjectBase.getCodeString(id))
                 }
                 val entryId = java.lang.Long.parseUnsignedLong(input.getString("id"), 16)
@@ -391,6 +391,11 @@ object NativeObjectSettings {
             }
             InlineQuestSettings.validateEntryIds(obj, entryIds)
         }
+    }
+
+    private fun inlineId(owner: QuestObjectBase, index: Int): Long {
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest("contactquests:inline:${owner.codeString}:$index".toByteArray())
+        return (java.nio.ByteBuffer.wrap(hash).long and 0x0fffffffffffffffL) or 0x5000000000000000L
     }
 
     private fun omitBlankFields(data: CompoundTag) {

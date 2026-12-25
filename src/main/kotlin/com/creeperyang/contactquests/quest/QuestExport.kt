@@ -18,6 +18,10 @@ internal class QuestExport(private val level: ServerLevel, private val file: Ser
         listOf(chapter.id) + chapter.quests.flatMap { quest -> listOf(quest.id) + quest.tasks.map { it.id } }
     }
     private val locales = QuestTexts.locales(file)
+    /** 内嵌奖励表里的编号各有几个奖励在用。在 FTB 的编辑器里复制任务时，编号会一起照搬。 */
+    private val entryUses by lazy {
+        file.allChapters.flatMap { it.quests }.flatMap { it.rewards }.flatMap(InlineQuestSettings::entryIds).groupingBy { it }.eachCount()
+    }
 
     val quests = chapters.sumOf { it.quests.size }
     val images = chapters.sumOf { it.images.size }
@@ -110,6 +114,7 @@ internal class QuestExport(private val level: ServerLevel, private val file: Ser
             values[QuestObjectSettings.shortName(field, obj, fields)] = when (field) {
                 "item", "inner_item", "icon" -> QuestValues.item(value)
                 "table_id" -> table((value as NumericTag).asLong) ?: continue
+                "table_data" -> QuestValues.setting(inline(value as CompoundTag))
                 else -> if (known) QuestValues.setting(value) else QuestValues.exact(value)
             }
         }
@@ -129,6 +134,14 @@ internal class QuestExport(private val level: ServerLevel, private val file: Ser
     private fun table(id: Long): String? = file.getRewardTable(id)?.takeIf { id != -1L }?.let {
         tables += it.codeString
         it.codeString
+    }
+
+    /** 几个奖励共用的编号不写出来，读回时各自重新编号。 */
+    private fun inline(table: CompoundTag): CompoundTag = table.copy().also { copy ->
+        copy.getList("rewards", Tag.TAG_COMPOUND.toInt()).forEach { entry ->
+            entry as CompoundTag
+            if ((entryUses[QuestKeys.parse(entry.getString("id")) ?: return@forEach] ?: 0) > 1) entry.remove("id")
+        }
     }
 
     private companion object {

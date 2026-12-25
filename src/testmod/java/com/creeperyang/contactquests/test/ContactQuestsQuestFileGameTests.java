@@ -187,6 +187,53 @@ public final class ContactQuestsQuestFileGameTests {
         helper.succeed();
     }
 
+    private static List<Long> entries(dev.ftb.mods.ftbquests.quest.Quest quest) {
+        var table = ((com.creeperyang.contactquests.quest.reward.ParcelRandomReward) quest.getRewards().iterator().next()).getTable();
+        return table.getWeightedRewards().stream().map(entry -> entry.getReward().getId()).toList();
+    }
+
+    /** 在 FTB 的编辑器里复制任务时，内嵌奖励表里的编号会原样照搬，两个任务用的就是同一组。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void copiedQuestsWithInlineTablesReadBack(GameTestHelper helper) throws Exception {
+        var level = helper.getLevel();
+        var file = ServerQuestFile.INSTANCE;
+        String id = "cqtest:copied/" + player(level).getUUID(), name = "copied " + id.substring(14);
+        var prizes = table(Map.of("item", "minecraft:apple"), Map.of("item", "minecraft:bread"));
+        apply(helper, batch -> {
+            batch.chapter(id);
+            batch.quest(id, id + "/a", Map.of("rewards", List.of(job("parcel_choice", "npc", "CQCopied", "tableData", prizes))));
+        });
+        var chapter = QuestGraphService.INSTANCE.getChapter(level, id);
+        var original = quest(id + "/a");
+        var copy = dev.ftb.mods.ftbquests.quest.QuestObjectBase.copy(original, () -> new dev.ftb.mods.ftbquests.quest.Quest(file.newID(), chapter));
+        chapter.addQuest(copy);
+        for (var reward : original.getRewards()) copy.addReward(dev.ftb.mods.ftbquests.quest.QuestObjectBase.copy(reward,
+                () -> dev.ftb.mods.ftbquests.quest.reward.RewardType.createReward(file.newID(), copy, reward.getType().getTypeForNBT())));
+        ContactQuestsTestUtil.refreshIndex(file);
+        String copied = copy.getCodeString();
+        helper.assertTrue(entries(copy).equals(entries(original)) && entries(copy).size() == 2, "FTB Quests now gives copies their own IDs; this case is no longer needed");
+
+        var before = state(helper, chapter);
+        QuestFiles.INSTANCE.save(level, List.of(chapter), name);
+        expect(helper, QuestFiles.INSTANCE.load(level, name, false), 0, 0, 0);
+        same(helper, before, state(helper, chapter), "Reading an export back changed copied quests");
+        String copiedReward = copy.getRewards().iterator().next().getCodeString();
+        expect(helper, apply(helper, batch -> batch.quest(id, copied, Map.of("rewards", List.of(job("parcel_choice", "key", copiedReward, "npc", "CQCopied", "tableData", prizes))))), 0, 0, 0);
+        var changed = table(Map.of("item", "minecraft:apple"), Map.of("item", "minecraft:carrot"));
+        expect(helper, apply(helper, batch -> batch.quest(id, copied, Map.of("rewards", List.of(job("parcel_choice", "key", copiedReward, "npc", "CQCopied", "tableData", changed))))), 0, 1, 0);
+        expect(helper, apply(helper, batch -> batch.quest(id, copied, Map.of("rewards", List.of(job("parcel_choice", "key", copiedReward, "npc", "CQCopied", "tableData", prizes))))), 0, 1, 0);
+        same(helper, before, state(helper, chapter), "Changing a copied reward table and back left traces");
+
+        QuestGraphService.INSTANCE.deleteChapter(level, id);
+        expect(helper, QuestFiles.INSTANCE.load(level, name, false), 3, 0, 0);
+        var first = entries(quest(id + "/a"));
+        var second = entries(quest(copied));
+        helper.assertTrue(first.size() == 2 && second.size() == 2 && java.util.Collections.disjoint(first, second), "Imported copies still share IDs: " + first + " and " + second);
+        expect(helper, QuestFiles.INSTANCE.load(level, name, false), 0, 0, 0);
+        QuestGraphService.INSTANCE.deleteChapter(level, id);
+        helper.succeed();
+    }
+
     /** 去掉指向已删除对象的引用。它们本来就不起作用，读回时会顺便清掉。 */
     private static String withoutDeadReferences(String value) {
         return java.util.regex.Pattern.compile("(autofocus_id:)?\"([0-9A-F]{16})\",?").matcher(value).replaceAll(match ->

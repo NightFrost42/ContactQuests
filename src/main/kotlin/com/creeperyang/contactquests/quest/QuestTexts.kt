@@ -35,8 +35,8 @@ internal object QuestTexts {
     /** 任务文件里出现过的全部语言，默认语言在最前面。 */
     fun locales(file: ServerQuestFile): Set<String> {
         // 还没写盘的文字也要算上。
-        file.saveNow()
         val folder = file.folder.resolve("lang")
+        file.translationManager.saveToNBT(folder, false)
         val written = if (!Files.isDirectory(folder)) emptyList() else Files.list(folder).use { files -> files.map { it.nameWithoutExtension }.sorted().toList() }
         return linkedSetOf(file.locale) + written
     }
