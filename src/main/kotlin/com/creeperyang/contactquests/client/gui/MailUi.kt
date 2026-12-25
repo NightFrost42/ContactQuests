@@ -3,6 +3,7 @@ package com.creeperyang.contactquests.client.gui
 import com.creeperyang.contactquests.utils.PostcardUtils
 import com.flechazo.contact.data.PostcardStyle
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.math.Axis
 import dev.ftb.mods.ftblibrary.icon.Color4I
 import dev.ftb.mods.ftblibrary.icon.Icon
 import dev.ftb.mods.ftblibrary.icon.ImageIcon
@@ -32,6 +33,7 @@ object MailUi {
     const val TRANSIT = 0xFFE8B55B.toInt()
     /** 明信片上每行字的高度，与 Contact 一致。 */
     const val CARD_LINE = 12
+    const val STAMP = 20
 
     /** 说明文字的颜色。浅色主题的整合包改用深色字，保证看得清。 */
     enum class Tone(private val onDark: Int, private val onLight: Int) {
@@ -92,18 +94,31 @@ object MailUi {
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, PAPER)
     }
 
-    /** 带齿孔的邮票，[size] 取 3 的倍数加 2 时齿孔左右对称。 */
-    fun stamp(g: GuiGraphics, icon: Icon, x: Int, y: Int, size: Int = 23) {
-        val cream = 0xFFFBF6E6.toInt()
-        g.fill(x + 1, y + 1, x + size - 1, y + size - 1, cream)
-        for (offset in 1 until size - 1 step 3) {
-            g.fill(x + offset, y, x + offset + 2, y + 1, cream)
-            g.fill(x + offset, y + size - 1, x + offset + 2, y + size, cream)
-            g.fill(x, y + offset, x + 1, y + offset + 2, cream)
-            g.fill(x + size - 1, y + offset, x + size, y + offset + 2, cream)
+    /** 贴在信封纸面上的邮票，边长 [STAMP]。略微贴歪、颜色印淡，看上去是信封的一部分，不会被当成按钮。 */
+    fun stamp(g: GuiGraphics, icon: Icon, x: Int, y: Int) {
+        val pose = g.pose()
+        pose.pushPose()
+        pose.translate(x + STAMP / 2f, y + STAMP / 2f, 0f)
+        pose.mulPose(Axis.ZP.rotationDegrees(5f))
+        pose.translate(-STAMP / 2f, -STAMP / 2f, 0f)
+        perforated(g, 1, 0x40000000)
+        perforated(g, 0, 0xFFFBF6E6.toInt())
+        g.fill(2, 2, STAMP - 2, STAMP - 2, 0xFFC9D6D6.toInt())
+        icon.draw(g, 2, 2, 16, 16)
+        g.fill(2, 2, STAMP - 2, STAMP - 2, 0x58F3E7C9)
+        pose.popPose()
+    }
+
+    /** 边缘带齿孔的方块。边长是 3 的倍数加 2 时齿孔左右对称。 */
+    private fun perforated(g: GuiGraphics, at: Int, color: Int) {
+        val end = at + STAMP
+        g.fill(at + 1, at + 1, end - 1, end - 1, color)
+        for (offset in at + 1 until end - 1 step 3) {
+            g.fill(offset, at, offset + 2, at + 1, color)
+            g.fill(offset, end - 1, offset + 2, end, color)
+            g.fill(at, offset, at + 1, offset + 2, color)
+            g.fill(end - 1, offset, end, offset + 2, color)
         }
-        g.fill(x + 3, y + 3, x + size - 3, y + size - 3, 0xFFBFD3DC.toInt())
-        icon.draw(g, x + (size - 16) / 2, y + (size - 16) / 2, 16, 16)
     }
 
     /** 物品框，边长 20。 */

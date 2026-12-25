@@ -70,12 +70,13 @@ abstract class MailSlipScreen : BaseScreen() {
         super.drawBackground(g, theme, x, y, w, h)
         shortened.clear()
         MailUi.airmail(g, x + 3, y + 3, w - 6)
-        val tag = w - 16 - 27
-        MailUi.paper(g, x + 8, y + 9, tag, 23)
-        line(g, Component.translatable("contactquests.mail.to", recipient), x + 13, y + 12, tag - 10, MailUi.INK)
-        line(g, contentLine(), x + 13, y + 22, tag - 10, MailUi.INK_SOFT)
-        MailUi.stamp(g, stampIcon(), x + w - 31, y + 9)
-        if (postmarked()) MailUi.postmark(g, x + w - 48, y + 9, 25, 0xD02E7D4F.toInt())
+        MailUi.paper(g, x + 8, y + 9, w - 16, 23)
+        val room = w - 16 - 5 - 42
+        line(g, Component.translatable("contactquests.mail.to", recipient), x + 13, y + 12, room, MailUi.INK)
+        line(g, contentLine(), x + 13, y + 22, room, MailUi.INK_SOFT)
+        MailUi.stamp(g, stampIcon(), x + w - 32, y + 10)
+        // 寄出前是信封上淡淡的底纹，完成后盖上清楚的绿色邮戳。
+        MailUi.postmark(g, x + w - 50, y + 10, 21, if (postmarked()) 0xE02E7D4F.toInt() else 0x604A3A22)
         drawDetail(g, theme, x + 8, y + HEADER, w - 16)
         val player = Minecraft.getInstance().player ?: return
         val lines = noteLines(player, w).take(noteLines)
