@@ -278,6 +278,8 @@ internal class QuestAudit private constructor(private val file: ServerQuestFile)
             if ("publish_quest" in npc.tools && "publish_quest" in provider.tools && QuestKeys.find(file, npc.chapterId, QuestKeys.Kind.CHAPTER) !is Chapter) {
                 add(Level.ERROR, "ai_chapter", null, name, npc.chapterId)
             }
+            val own = npc.dailyLimit?.maxRequests ?: 0
+            if (config.dailyLimit.maxRequests in 1 until own) add(Level.WARNING, "ai_limit", null, name, own, config.dailyLimit.maxRequests)
         }
     }
 

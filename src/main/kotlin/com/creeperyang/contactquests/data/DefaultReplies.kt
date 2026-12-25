@@ -9,6 +9,11 @@ internal object DefaultReplies {
     /** 2.3.0 之前的默认回信是 `Hello World!`，已经写进了许多配置文件。 */
     fun isDefault(text: String) = text == "<default>" || text == "Hello World!"
 
+    /** AI NPC 到了今天的回信上限，信和物品原样退回时附的话。 */
+    fun tooManyLetters(language: String) =
+        if (language.startsWith("zh")) "今天的信太多了，我实在写不动了。先把信还给你，明天再寄来吧。"
+        else "So many letters today that my hand is sore. I am sending yours back, so please write again tomorrow."
+
     fun text(type: ErrorSolveType, received: List<ItemStack>, language: String): String {
         val chinese = language.startsWith("zh")
         val onlyLetters = received.isNotEmpty() && received.all { it.item is PostcardItem }

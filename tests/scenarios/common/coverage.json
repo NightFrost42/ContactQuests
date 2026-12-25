@@ -5693,6 +5693,56 @@
       ]
     },
     {
+      "id": "gametest.aiLetterLimitReturnsMailUntilTheNextDay",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Letters above the daily limit come back with one answer, separate limits count separately, counters survive a restart and start over the next day",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aiQueuedLettersAboveTheLimitComeBack",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Letters that were already queued when the limit is reached come back without losing or duplicating items",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aiRequestLimitCountsRetriesAndTools",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Retries and tool rounds count as requests, a letter in progress waits for the next day and a tool round is always finished",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aiUsageCountsWhatTheServiceReports",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Tokens reported by the service are added up, missing reports are named as missing, and older saves load",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aiLimitSettingsInheritAndNameMistakes",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Older files gain the daily limit, NPCs inherit what they leave out, and mistakes name the exact field",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.llmOldConfigGainsNewSettingsWithoutLosingContent",
       "scope": "server",
       "required": true,

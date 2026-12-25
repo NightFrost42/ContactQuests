@@ -54,7 +54,19 @@ object NpcLlmConfig {
         val deniedItems: List<String> = emptyList()
     )
 
-    /** [retry]、[rewardLimits]、[allowCheckmarkTasks] 留空时使用全局设置。 */
+    /**
+     * 每天的上限，服务器所在时区的零点重新计数，0 表示不限。写在 NPC 里时，这个 NPC 的信单独计数；
+     * [maxRequests] 此时只限制这个 NPC，全部 NPC 的合计仍受全局设置限制。
+     */
+    data class DailyLimit @JvmOverloads constructor(
+        val maxLettersPerPlayer: Int = 100,
+        /** 发给服务商的次数，包括失败后的重试，以及使用工具后的第二次请求。 */
+        val maxRequests: Int = 1000,
+        /** 到上限后随信退回的话；留空时用自带的，跟随玩家的语言。 */
+        val reply: String = ""
+    )
+
+    /** [retry]、[rewardLimits]、[allowCheckmarkTasks]、[dailyLimit] 留空时使用全局设置。 */
     data class Npc @JvmOverloads constructor(
         val enabled: Boolean = false,
         val provider: String = "mock",
@@ -71,7 +83,8 @@ object NpcLlmConfig {
         val autoFill: Boolean = false,
         val retry: Retry? = null,
         val rewardLimits: RewardLimits? = null,
-        val allowCheckmarkTasks: Boolean? = null
+        val allowCheckmarkTasks: Boolean? = null,
+        val dailyLimit: DailyLimit? = null
     )
 
     data class Config @JvmOverloads constructor(
@@ -81,12 +94,13 @@ object NpcLlmConfig {
         val workerThreads: Int = 2,
         val retry: Retry = Retry(),
         val rewardLimits: RewardLimits = RewardLimits(),
-        val allowCheckmarkTasks: Boolean = true
+        val allowCheckmarkTasks: Boolean = true,
+        val dailyLimit: DailyLimit = DailyLimit()
     )
 
     val toolNames = setOf("publish_quest", "get_quest")
     private val reasoningLevels = setOf("default", "none", "minimal", "low", "medium", "high", "xhigh", "max")
-    private val npcOverrides = listOf("retry", "rewardLimits")
+    private val npcOverrides = listOf("retry", "rewardLimits", "dailyLimit")
     private val gson = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create()
     private val path get() = FMLPaths.CONFIGDIR.get().resolve("contactquests/npc_llm.json")
 
@@ -98,6 +112,7 @@ object NpcLlmConfig {
     fun retry(npc: Npc): Retry = npc.retry ?: config.retry
     fun rewardLimits(npc: Npc): RewardLimits = npc.rewardLimits ?: config.rewardLimits
     fun allowCheckmarkTasks(npc: Npc): Boolean = npc.allowCheckmarkTasks ?: config.allowCheckmarkTasks
+    fun dailyLimit(npc: Npc): DailyLimit = npc.dailyLimit ?: config.dailyLimit
 
     /** 配置文件没有生效的原因，正常时为 null。 */
     @Volatile var problem: String? = null
@@ -171,6 +186,7 @@ object NpcLlmConfig {
         require(replacement.workerThreads in 1..16) { "workerThreads must be 1..16" }
         validate(replacement.retry, "retry")
         validate(replacement.rewardLimits, "rewardLimits")
+        validate(replacement.dailyLimit, "dailyLimit")
         replacement.providers.forEach { (id, provider) -> validate(id, provider) }
         replacement.npcs.forEach { (name, npc) -> validate(name, npc, replacement) }
         config = replacement.copy(
@@ -226,6 +242,13 @@ object NpcLlmConfig {
         require(npc.reasoning.isBlank() || npc.reasoning in reasoningLevels) { "$at.reasoning must be one of $reasoningLevels" }
         npc.retry?.let { validate(it, "$at.retry") }
         npc.rewardLimits?.let { validate(it, "$at.rewardLimits") }
+        npc.dailyLimit?.let { validate(it, "$at.dailyLimit") }
+    }
+
+    private fun validate(limit: DailyLimit, at: String) {
+        require(limit.maxLettersPerPlayer in 0..1_000_000) { "$at.maxLettersPerPlayer must be 0..1000000" }
+        require(limit.maxRequests in 0..1_000_000) { "$at.maxRequests must be 0..1000000" }
+        require(limit.reply.length <= 2000) { "$at.reply must contain at most 2000 characters" }
     }
 
     private fun validate(retry: Retry, at: String) {

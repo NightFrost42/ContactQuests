@@ -18,6 +18,9 @@ import java.util.concurrent.TimeoutException
 object NpcLlmTransport {
     data class Tool(val id: String, val name: String, val arguments: JsonObject)
     data class Response(val text: String, val tools: List<Tool>, val mailPolicy: String? = null)
+
+    /** 服务商报告的一次请求的用量，单位是 token。 */
+    data class Usage(val input: Long, val output: Long)
     data class Input @JvmOverloads constructor(
         val npc: String,
         val persona: String,
@@ -35,7 +38,9 @@ object NpcLlmTransport {
             .version(HttpClient.Version.HTTP_1_1).followRedirects(HttpClient.Redirect.NEVER).build()
     }
 
-    fun call(provider: NpcLlmConfig.Provider, input: Input): Response {
+    /** 服务商报告了用量时交给 [spent]；回信不合格也已经计费，所以先于检查内容。 */
+    @JvmOverloads
+    fun call(provider: NpcLlmConfig.Provider, input: Input, spent: (Usage) -> Unit = {}): Response {
         if (provider.transport == "mock") {
             val command = input.text.lineSequence().firstOrNull { it.startsWith("CQ_MOCK_") }.orEmpty()
             if (command == "CQ_MOCK_FAIL") error("Fixed mock connection failure")
@@ -64,10 +69,17 @@ object NpcLlmTransport {
                 }
             )
         }
-        return send(provider, input, messages(input), true)
+        return send(provider, input, messages(input), true, spent)
     }
 
-    fun followUp(provider: NpcLlmConfig.Provider, input: Input, response: Response, results: List<String>): Response {
+    @JvmOverloads
+    fun followUp(
+        provider: NpcLlmConfig.Provider,
+        input: Input,
+        response: Response,
+        results: List<String>,
+        spent: (Usage) -> Unit = {}
+    ): Response {
         require(results.size == response.tools.size)
         if (provider.transport == "mock") return Response(
             response.text + "\n" + results.joinToString("\n"),
@@ -98,8 +110,11 @@ object NpcLlmTransport {
                 addProperty("content", result)
             })
         }
-        return send(provider, input, messages, false)
+        return send(provider, input, messages, false, spent)
     }
+
+    /** 需要密钥却没有设置时，请求不会发出。 */
+    fun hasCredential(provider: NpcLlmConfig.Provider) = provider.apiKeyEnv.isBlank() || System.getenv(provider.apiKeyEnv) != null
 
     private fun messages(input: Input) = JsonArray().apply {
         add(JsonObject().apply {
@@ -139,7 +154,8 @@ object NpcLlmTransport {
         provider: NpcLlmConfig.Provider,
         input: Input,
         messages: JsonArray,
-        allowTools: Boolean
+        allowTools: Boolean,
+        spent: (Usage) -> Unit
     ): Response {
         val hasTools = allowTools && input.tools.isNotEmpty()
         val body = JsonObject().apply {
@@ -167,6 +183,7 @@ object NpcLlmTransport {
         val text = String(result.body(), Charsets.UTF_8)
         require(result.statusCode() in 200..299) { "Provider request failed (${result.statusCode()})" }
         val envelope = parseObject(text, "HTTP response")
+        usage(envelope)?.let(spent)
         val choices = envelope["choices"]?.takeIf { it.isJsonArray }?.asJsonArray
             ?: error("Provider HTTP response has no choices array")
         require(!choices.isEmpty) { "Provider HTTP response has no choices" }
@@ -259,6 +276,12 @@ object NpcLlmTransport {
                 }
             }
         }
+
+    private fun usage(envelope: JsonObject): Usage? {
+        val usage = envelope["usage"] as? JsonObject ?: return null
+        fun tokens(key: String) = runCatching { usage[key].asLong }.getOrNull()?.takeIf { it >= 0 }
+        return Usage(tokens("prompt_tokens") ?: return null, tokens("completion_tokens") ?: return null)
+    }
 
     private fun normalizeMailPolicy(policy: String): String = when (policy) {
         "with_rewards", "with_reward" -> "withReward"

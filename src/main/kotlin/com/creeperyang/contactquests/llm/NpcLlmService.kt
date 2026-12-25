@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.llm
 
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.compat.contact.ContactCompat
+import com.creeperyang.contactquests.data.DefaultReplies
 import com.creeperyang.contactquests.data.DisbandedTeams
 import com.creeperyang.contactquests.data.RewardDistributionManager
 import com.flechazo.contact.common.item.PostcardItem
@@ -20,6 +21,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import net.minecraft.ChatFormatting
 
 /** 已启用的 LLM NPC 全权接管自身交互反馈；即便模型调用失败也绝不回退到旧版 NPC 错信规则。 */
@@ -51,6 +53,10 @@ object NpcLlmService {
         player: ServerPlayer, c: NpcLlmSavedData.Conversation, npc: NpcLlmConfig.Npc,
         store: NpcLlmSavedData, input: String, valid: List<ItemStack>
     ) {
+        if (!requestsLeft(store, c.npc, npc) || !lettersLeft(store, c.npc, npc, player.uuid)) {
+            refuse(player.serverLevel(), c, npc, store, player.uuid, valid)
+            return
+        }
         if (c.queuedCount >= 64 || store.all().sumOf { it.queuedCount } >= 2048) {
             // 触发背压时原样退回未受理信件，不额外合成 NPC 假回复。
             valid.forEach { RewardDistributionManager.distributeTo(player.uuid, c.teamId, it, c.npc, false, true) }
@@ -188,7 +194,9 @@ object NpcLlmService {
             }
             if (level.gameTime < c.retryAfterTick || running.containsKey(runtimeKey(level, c))) return
             if (ready(c.pendingPlayer)) {
-                start(level, c, npc)
+                // 次数用完后，没请求成功的信留到明天再试；已经执行过工具的，要让它把话说完。
+                if (c.pendingTools.isEmpty() && !requestsLeft(store, c.npc, npc)) c.retryAfterTick = level.gameTime + ABSENT_RETRY_TICKS
+                else start(level, c, npc)
                 return
             }
             // 寄信人离线：先让出位置处理队友的信，这封仍留在收件箱。已执行过工具的必须接着完成。
@@ -199,6 +207,11 @@ object NpcLlmService {
         }
         val mail = c.inbox.firstOrNull { ready(it.playerId) } ?: return
         if (c.lastTick != Long.MIN_VALUE && level.gameTime - c.lastTick in 0 until npc.cooldownTicks.toLong()) return
+        if (!requestsLeft(store, c.npc, npc) || !lettersLeft(store, c.npc, npc, mail.playerId)) {
+            c.inbox.remove(mail)
+            refuse(level, c, npc, store, mail.playerId, mail.items)
+            return
+        }
         clearPending(c)
         c.mailPolicy = ""
         c.pendingId = mail.id
@@ -207,6 +220,88 @@ object NpcLlmService {
         c.lastTick = level.gameTime
         store.setDirty()
         start(level, c, npc)
+    }
+
+    /** 今天还能不能向服务商请求。全局的次数限制全部 NPC 的合计，NPC 自己的只限制它自己。 */
+    private fun requestsLeft(store: NpcLlmSavedData, name: String, npc: NpcLlmConfig.Npc): Boolean {
+        fun left(limit: Int, used: Int) = limit == 0 || used < limit
+        return left(NpcLlmConfig.current().dailyLimit.maxRequests, store.usage.total().requests) &&
+            (npc.dailyLimit == null || left(npc.dailyLimit.maxRequests, store.usage.requests(name)))
+    }
+
+    /** 这位玩家今天还能不能收到回信；正在写的回信也算在内。 */
+    private fun lettersLeft(store: NpcLlmSavedData, name: String, npc: NpcLlmConfig.Npc, player: UUID): Boolean {
+        val limit = NpcLlmConfig.dailyLimit(npc).maxLettersPerPlayer
+        if (limit == 0) return true
+        fun counted(other: String) =
+            if (npc.dailyLimit != null) other == name else NpcLlmConfig.current().npcs[other]?.dailyLimit == null
+        val writing = store.all().count { it.pendingId != null && !it.resolved && it.pendingPlayer == player && counted(it.npc) }
+        return store.usage.letters(player, ::counted) + writing < limit
+    }
+
+    /** 今天不能再回信的 NPC，供管理员查看。 */
+    fun exhausted(store: NpcLlmSavedData): List<String> = NpcLlmConfig.names().filter { name ->
+        NpcLlmConfig.npc(name)?.let { !requestsLeft(store, name, it) } == true
+    }
+
+    /**
+     * 到了今天的上限：不请求服务商，原样退回这封信。物品已经全部用来交任务时没有可退的，不必回信。
+     * 附的话每人每个 NPC 每天只写一次，否则自动投递把退信和附的话一起寄回来，会越寄越多。
+     */
+    private fun refuse(
+        level: ServerLevel,
+        c: NpcLlmSavedData.Conversation,
+        npc: NpcLlmConfig.Npc,
+        store: NpcLlmSavedData,
+        playerId: UUID,
+        items: List<ItemStack>
+    ) {
+        if (items.isEmpty()) return
+        val player = level.server.playerList.getPlayer(playerId)
+        if (store.usage.refused(c.npc, playerId)) {
+            val text = NpcLlmConfig.dailyLimit(npc).reply.ifBlank { DefaultReplies.tooManyLetters(player?.language.orEmpty()) }
+            ContactCompat.call(ContactCompat.Feature.REPLIES, null) { NpcPostcardLetters.create(c.npc, text) }
+                ?.forEach { RewardDistributionManager.distributeTo(playerId, c.teamId, it, c.npc, false) }
+        }
+        items.forEach { RewardDistributionManager.distributeTo(playerId, c.teamId, it, c.npc, false, true) }
+        RewardDistributionManager.flush(level)
+        player?.sendSystemMessage(Component.translatable("contactquests.llm.daily_limit", c.npc))
+        store.setDirty()
+    }
+
+    /** 在工作线程里请求服务商，并计入今天的次数和用量。线程池满时抛出异常，不计数。 */
+    private fun request(
+        level: ServerLevel,
+        name: String,
+        npc: NpcLlmConfig.Npc,
+        provider: NpcLlmConfig.Provider,
+        call: ((NpcLlmTransport.Usage) -> Unit) -> NpcLlmTransport.Response
+    ): CompletableFuture<NpcLlmTransport.Response> {
+        val spent = AtomicReference<NpcLlmTransport.Usage>()
+        val response = CompletableFuture.supplyAsync({ call(spent::set) }, executor)
+        if (!NpcLlmTransport.hasCredential(provider)) return response
+        val store = NpcLlmSavedData.get(level)
+        store.usage.sent(name)
+        store.setDirty()
+        warnNearLimit(NpcLlmConfig.current().dailyLimit.maxRequests, store.usage.total().requests, "all NPCs")
+        if (npc.dailyLimit != null) warnNearLimit(npc.dailyLimit.maxRequests, store.usage.requests(name), name)
+        return response.whenComplete { _, _ ->
+            level.server.execute {
+                if (!level.server.isRunning) return@execute
+                store.usage.received(name, spent.get())
+                store.setDirty()
+            }
+        }
+    }
+
+    /** 次数逐一增加，因此每天在八成和用完时各提示一次。 */
+    private fun warnNearLimit(limit: Int, used: Int, whom: String) {
+        if (limit == 0) return
+        if (used == limit) {
+            ContactQuests.warn("AI requests for %s are used up for today (%s). Letters are returned until midnight; see dailyLimit in npc_llm.json", whom, limit)
+        } else if (used == limit * 4 / 5) {
+            ContactQuests.warn("AI requests for %s: %s of %s used today; see dailyLimit in npc_llm.json", whom, used, limit)
+        }
     }
 
     /** 清除正在处理的信件状态；信件本身仍在收件箱里，由调用方决定是否移除。 */
@@ -267,7 +362,7 @@ object NpcLlmService {
             return
         }
         try {
-            CompletableFuture.supplyAsync({ NpcLlmTransport.call(provider, input) }, executor)
+            request(level, c.npc, npc, provider) { NpcLlmTransport.call(provider, input, it) }
                 .whenComplete { response, error ->
                     level.server.execute responseWork@{
                         if (!level.server.isRunning || c.pendingId != id) {
@@ -339,7 +434,7 @@ object NpcLlmService {
         val results = c.pendingTools.map { it.result.orEmpty() }
         val response = NpcLlmTransport.Response(c.toolReplyText, tools, c.toolMailPolicy.takeUnless { it.isBlank() })
         try {
-            CompletableFuture.supplyAsync({ NpcLlmTransport.followUp(provider, input, response, results) }, executor)
+            request(level, c.npc, npc, provider) { NpcLlmTransport.followUp(provider, input, response, results, it) }
                 .whenComplete { finalResponse, finalError ->
                     level.server.execute followupWork@{
                         if (!level.server.isRunning || c.pendingId != id) {
@@ -424,6 +519,7 @@ object NpcLlmService {
         c.turns.add(NpcLlmSavedData.Turn("user", c.pendingText))
         if (c.replyText.isNotBlank()) c.turns.add(NpcLlmSavedData.Turn("assistant", c.replyText))
         val store = NpcLlmSavedData.get(level)
+        c.pendingPlayer?.let { store.usage.answered(c.npc, it) }
         store.trim(c, npc.historyTurns)
         deliver(level, c, store)
     }

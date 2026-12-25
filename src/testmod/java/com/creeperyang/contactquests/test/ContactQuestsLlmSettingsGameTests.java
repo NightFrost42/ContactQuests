@@ -141,6 +141,8 @@ public final class ContactQuestsLlmSettingsGameTests {
         } finally {
             if (original == null) Files.deleteIfExists(path); else Files.write(path, original);
             if (originalBackup == null) Files.deleteIfExists(backup); else Files.write(backup, originalBackup);
+            // 重新读取，否则“配置没有生效”的记录会留给其他测试。
+            NpcLlmConfig.INSTANCE.reload();
             NpcLlmConfig.INSTANCE.configure(active);
         }
         helper.succeed();

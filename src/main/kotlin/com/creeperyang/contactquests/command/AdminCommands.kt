@@ -4,6 +4,8 @@ import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.data.MailKind
 import com.creeperyang.contactquests.data.MailOverview
 import com.creeperyang.contactquests.llm.NpcLlmConfig
+import com.creeperyang.contactquests.llm.NpcLlmService
+import com.creeperyang.contactquests.llm.NpcLlmUsage
 import com.creeperyang.contactquests.quest.QuestAudit
 import com.creeperyang.contactquests.quest.QuestTexts
 import com.creeperyang.contactquests.quest.TagNames
@@ -94,6 +96,9 @@ internal object AdminCommands {
         if (NpcLlmConfig.current().enabled || waiting > 0) {
             source.say(row("ai", overview.conversations.size, waiting, overview.conversations.count { it.pendingId != null }))
             if (failing.isNotEmpty()) source.say(row("ai_failing", failing.joinToString { "${it.npc} ×${it.failures}" }).withStyle(ChatFormatting.YELLOW))
+            if (player != null) source.say(row("ai_letters", overview.ai.usage.letters(player) { true })) else aiUsage(source, overview.ai.usage)
+            val exhausted = NpcLlmService.exhausted(overview.ai)
+            if (exhausted.isNotEmpty()) source.say(row("ai_exhausted", exhausted.joinToString()).withStyle(ChatFormatting.YELLOW))
         }
         mailboxes(source, overview, player)
 
@@ -106,6 +111,17 @@ internal object AdminCommands {
         }
         if (overview.holdups.size > MAX_HOLDUPS) source.say(row("more", overview.holdups.size - MAX_HOLDUPS))
         return 1
+    }
+
+    private fun aiUsage(source: CommandSourceStack, usage: NpcLlmUsage) {
+        val total = usage.total()
+        val limit = NpcLlmConfig.current().dailyLimit.maxRequests
+        source.say(if (limit == 0) row("ai_today_unlimited", total.requests) else row("ai_today", total.requests, (limit - total.requests).coerceAtLeast(0)))
+        if (total.input + total.output > 0) {
+            source.say(row("ai_tokens", total.input, total.output).apply {
+                if (total.unreported > 0) append(Component.translatable("contactquests.command.status.ai_tokens_partial", total.unreported))
+            })
+        } else if (total.unreported > 0) source.say(row("ai_tokens_missing"))
     }
 
     private fun mailboxes(source: CommandSourceStack, overview: MailOverview, player: UUID?) {

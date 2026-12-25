@@ -1,0 +1,392 @@
+package com.creeperyang.contactquests.test;
+
+import com.creeperyang.contactquests.data.DefaultReplies;
+import com.creeperyang.contactquests.data.RewardDeliverySavedData;
+import com.creeperyang.contactquests.llm.NpcLlmConfig;
+import com.creeperyang.contactquests.llm.NpcLlmSavedData;
+import com.creeperyang.contactquests.llm.NpcLlmService;
+import com.creeperyang.contactquests.llm.NpcLlmUsage;
+import com.creeperyang.contactquests.quest.QuestAudit;
+import com.creeperyang.contactquests.quest.QuestGraphService;
+import com.creeperyang.contactquests.utils.ContactMailNbt;
+import com.flechazo.contact.common.item.PostcardItem;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
+import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+import java.nio.file.Files;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+
+import static com.creeperyang.contactquests.test.ContactQuestsLlmSettingsGameTests.listener;
+import static com.creeperyang.contactquests.test.ContactQuestsLlmTransportGameTests.reaction;
+import static com.creeperyang.contactquests.test.ContactQuestsReliabilityGameTests.online;
+import static com.creeperyang.contactquests.test.ContactQuestsReliabilityGameTests.pending;
+
+/** AI NPC 每天的上限：每人的回信数、全服的请求数、换日、重启、退信和用量统计。 */
+@GameTestHolder(ContactQuestsTestMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class ContactQuestsLlmLimitGameTests {
+    private ContactQuestsLlmLimitGameTests() {}
+
+    /** 换上独立的存档和配置，结束时全部还原。其他测试的 NPC 留在配置里，免得它们的回信被当成过期。 */
+    private static final class World implements AutoCloseable {
+        final ServerLevel level;
+        final NpcLlmConfig.Config before = NpcLlmConfig.INSTANCE.current();
+        final NpcLlmSavedData previous;
+        final Clock clock = NpcLlmUsage.getClock();
+        final Map<UUID, ServerPlayer> online;
+        final List<ServerPlayer> joined = new ArrayList<>();
+        NpcLlmSavedData store = new NpcLlmSavedData();
+
+        World(GameTestHelper helper) throws Exception {
+            level = helper.getLevel().getServer().overworld();
+            previous = NpcLlmSavedData.Companion.get(level);
+            online = online(level);
+            level.getDataStorage().set("contactquests_npc_llm", store);
+        }
+        ContactQuestsLlmSettingsGameTests.Listener join() {
+            var player = listener(level);
+            online.put(player.getUUID(), player);
+            joined.add(player);
+            return player;
+        }
+        void configure(NpcLlmConfig.DailyLimit limit, NpcLlmConfig.Provider provider, Map<String, NpcLlmConfig.Npc> npcs) {
+            var providers = new LinkedHashMap<>(before.getProviders());
+            providers.putIfAbsent("mock", new NpcLlmConfig.Provider("mock", "", "", "fixed-mock", "low", 30, 1024, List.of("publish_quest")));
+            providers.put("cqlimit", provider);
+            var all = new LinkedHashMap<>(before.getNpcs());
+            all.putAll(npcs);
+            NpcLlmConfig.INSTANCE.configure(new NpcLlmConfig.Config(true, providers, all, 2, new NpcLlmConfig.Retry(),
+                    new NpcLlmConfig.RewardLimits(), true, limit));
+        }
+        void restart() {
+            store = ContactQuestsTestUtil.roundTrip(store);
+            level.getDataStorage().set("contactquests_npc_llm", store);
+        }
+        void days(int days) { NpcLlmUsage.setClock(Clock.offset(clock, Duration.ofDays(days))); }
+        NpcLlmSavedData.Conversation talk(ServerPlayer player, String npc) {
+            return store.conversation(npc, team(player), player.getUUID(), "player");
+        }
+        /** 在主线程上等工作线程的结果，和服务器两刻之间处理任务时一样。 */
+        void await(BooleanSupplier done, String what) {
+            long end = System.nanoTime() + 5_000_000_000L;
+            level.getServer().managedBlock(() -> done.getAsBoolean() || System.nanoTime() > end);
+            if (!done.getAsBoolean()) throw new AssertionError("Timed out: " + what);
+        }
+        /** 寄一封信；会回信时等到回信写完。 */
+        void send(ServerPlayer player, String npc, String text, ItemStack... items) {
+            var stacks = new ArrayList<ItemStack>();
+            stacks.add(PostcardItem.setText(PostcardItem.getPostcard(new ResourceLocation("contact:default"), false), text));
+            stacks.addAll(List.of(items));
+            NpcLlmService.INSTANCE.receive(player, npc, stacks);
+            await(() -> talk(player, npc).getPendingId() == null, "reply of " + npc);
+        }
+        int letters(ServerPlayer player) { return store.getUsage().letters(player.getUUID(), name -> true); }
+        /** 正在投递给这位玩家的明信片里，正文含 [part] 的张数。 */
+        int cards(ServerPlayer player, String part) {
+            int count = 0;
+            for (Tag raw : RewardDeliverySavedData.Companion.get(level).save(new CompoundTag()).getList("PendingRewards", Tag.TAG_COMPOUND)) {
+                var entry = (CompoundTag) raw;
+                if (!entry.getUUID("uuid").equals(player.getUUID())) continue;
+                var mail = ItemStack.of(entry.getCompound("parcel"));
+                if (ContactMailNbt.INSTANCE.getText(mail).contains(part)) count += mail.getCount();
+            }
+            return count;
+        }
+        int returned(ServerPlayer player, Item item) { return pending(level, player.getUUID(), team(player), item); }
+
+        @Override public void close() {
+            store.all().forEach(talk -> talk.setPendingId(null));
+            joined.forEach(player -> online.remove(player.getUUID()));
+            NpcLlmUsage.setClock(clock);
+            NpcLlmConfig.INSTANCE.configure(before);
+            level.getDataStorage().set("contactquests_npc_llm", previous);
+        }
+    }
+
+    private static UUID team(ServerPlayer player) {
+        return FTBTeamsAPI.api().getManager().getTeamForPlayerID(player.getUUID()).orElseThrow().getId();
+    }
+
+    private static NpcLlmConfig.Npc npc(String provider, NpcLlmConfig.DailyLimit limit) { return npc(provider, limit, List.of(), "", 0); }
+
+    private static NpcLlmConfig.Npc npc(String provider, NpcLlmConfig.DailyLimit limit, List<String> tools, String chapter, int cooldown) {
+        return new NpcLlmConfig.Npc(true, provider, "Persona", "player", 12, "", "", tools, chapter, "npc", 16, cooldown, false, null, null, null, limit);
+    }
+
+    private static final class Messages implements CommandSource {
+        final List<String> lines = new ArrayList<>();
+        @Override public void sendSystemMessage(Component message) { lines.add(message.getString()); }
+        @Override public boolean acceptsSuccess() { return true; }
+        @Override public boolean acceptsFailure() { return true; }
+        @Override public boolean shouldInformAdmins() { return false; }
+    }
+
+    private static String status(ServerLevel level, String player) throws Exception {
+        var messages = new Messages();
+        level.getServer().getCommands().getDispatcher().execute("contactquests admin status" + player,
+                level.getServer().createCommandSourceStack().withSource(messages));
+        return String.join("\n", messages.lines);
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiLetterLimitReturnsMailUntilTheNextDay(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper)) {
+            var player = world.join();
+            var other = world.join();
+            String a = "CQLimitA_" + player.getUUID(), b = "CQLimitB_" + player.getUUID(), own = "CQLimitOwn_" + player.getUUID();
+            world.configure(new NpcLlmConfig.DailyLimit(2, 0), new NpcLlmConfig.Provider(),
+                    Map.of(a, npc("mock", null), b, npc("mock", null), own, npc("mock", new NpcLlmConfig.DailyLimit(1, 0, "Own words of this NPC"))));
+            String standard = DefaultReplies.INSTANCE.tooManyLetters("en_us");
+            helper.assertTrue(DefaultReplies.INSTANCE.tooManyLetters("zh_cn").contains("明天") && !standard.contains("明天"), "The reply ignores the language");
+
+            world.send(player, a, "first", new ItemStack(Items.DIAMOND));
+            world.send(player, b, "second", new ItemStack(Items.DIAMOND));
+            helper.assertTrue(world.letters(player) == 2 && world.returned(player, Items.DIAMOND) == 0 && world.store.getUsage().total().getRequests() == 2,
+                    "Letters below the limit were not answered: " + world.letters(player));
+
+            player.messages.clear();
+            world.send(player, a, "third", new ItemStack(Items.EMERALD, 4));
+            helper.assertTrue(world.returned(player, Items.EMERALD) == 4 && world.cards(player, "third") == 1 && world.cards(player, standard) == 1
+                            && world.talk(player, a).getInbox().isEmpty() && player.messages.equals(List.of("contactquests.llm.daily_limit")),
+                    "The letter above the limit was not returned once with an answer: " + player.messages);
+            // 自动投递把退回的信再寄来：物品照样退回，不再多写一张。
+            for (int i = 0; i < 3; i++) world.send(player, a, "fourth", new ItemStack(Items.EMERALD, 4));
+            helper.assertTrue(world.returned(player, Items.EMERALD) == 16 && world.cards(player, "fourth") == 3 && world.cards(player, standard) == 1,
+                    "Repeated letters lost items or multiplied: " + world.returned(player, Items.EMERALD) + ", " + world.cards(player, standard));
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 2 && world.letters(player) == 2, "A returned letter used the AI service");
+
+            // 写了自己上限的 NPC 单独计数，不占用也不受制于合计。
+            world.send(player, own, "own first", new ItemStack(Items.GOLD_INGOT));
+            world.send(player, own, "own second", new ItemStack(Items.GOLD_INGOT, 5));
+            helper.assertTrue(world.returned(player, Items.GOLD_INGOT) == 5 && world.cards(player, "Own words of this NPC") == 1
+                    && world.store.getUsage().requests(own) == 1, "The own limit of an NPC was not used");
+            world.send(other, a, "someone else", new ItemStack(Items.APPLE));
+            helper.assertTrue(world.letters(other) == 1 && world.returned(other, Items.APPLE) == 0, "One player used up the letters of another");
+
+            world.restart();
+            world.send(player, b, "after the restart", new ItemStack(Items.COAL, 3));
+            helper.assertTrue(world.returned(player, Items.COAL) == 3 && world.letters(player) == 3 && world.store.getUsage().total().getRequests() == 4,
+                    "A restart reset the counters");
+
+            world.days(1);
+            world.send(player, a, "next day", new ItemStack(Items.IRON_INGOT));
+            helper.assertTrue(world.letters(player) == 1 && world.returned(player, Items.IRON_INGOT) == 0 && world.store.getUsage().total().getRequests() == 1,
+                    "The next day did not start from zero");
+            world.restart();
+            world.days(2);
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 0 && world.letters(player) == 0, "Counters of yesterday were loaded as today");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiQueuedLettersAboveTheLimitComeBack(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper)) {
+            var player = world.join();
+            String name = "CQQueue_" + player.getUUID();
+            world.configure(new NpcLlmConfig.DailyLimit(2, 0), new NpcLlmConfig.Provider(), Map.of(name, npc("mock", null)));
+            var talk = world.talk(player, name);
+            for (int i = 1; i <= 4; i++) {
+                talk.getInbox().add(new NpcLlmSavedData.Mail(UUID.randomUUID(), player.getUUID(), "queued " + i, List.of(new ItemStack(Items.EMERALD, i))));
+            }
+            // 物品已经用来交任务、没有剩余的信，超出上限时不必再寄什么。
+            talk.getInbox().add(new NpcLlmSavedData.Mail(UUID.randomUUID(), player.getUUID(), "[Task submission]", List.of()));
+            for (int i = 0; i < 12 && !talk.getInbox().isEmpty(); i++) {
+                NpcLlmService.INSTANCE.tick(world.level);
+                world.await(() -> talk.getPendingId() == null, "queued letter");
+            }
+            int kept = talk.getKeptItems().stream().mapToInt(ItemStack::getCount).sum();
+            helper.assertTrue(talk.getInbox().isEmpty() && kept == 3 && world.returned(player, Items.EMERALD) == 7 && world.letters(player) == 2
+                            && world.cards(player, DefaultReplies.INSTANCE.tooManyLetters("en_us")) == 1,
+                    "Queued letters: kept " + kept + ", returned " + world.returned(player, Items.EMERALD) + ", left " + talk.getInbox().size());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiRequestLimitCountsRetriesAndTools(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper)) {
+            var player = world.join();
+            var level = world.level;
+            String busy = "CQRequests_" + player.getUUID(), quests = "CQTools_" + player.getUUID(), single = "CQSingle_" + player.getUUID();
+            var chapter = QuestGraphService.INSTANCE.createChapter(level, "cqtest:llm-daily-" + player.getUUID(), "Daily");
+            var npcs = Map.of(busy, npc("mock", null), quests, npc("cqlimit", null, List.of("publish_quest"), chapter.getCodeString(), 0),
+                    single, npc("mock", new NpcLlmConfig.DailyLimit(0, 1)));
+            var tools = new NpcLlmConfig.Provider("mock", "", "", "fixed-mock", "low", 30, 1024, List.of("publish_quest"));
+            world.configure(new NpcLlmConfig.DailyLimit(0, 3), tools, npcs);
+
+            NpcLlmService.INSTANCE.receive(player, busy, List.of(PostcardItem.setText(
+                    PostcardItem.getPostcard(new ResourceLocation("contact:default"), false), "CQ_MOCK_FAIL"), new ItemStack(Items.GOLD_INGOT, 5)));
+            var talk = world.talk(player, busy);
+            for (int tries = 1; tries <= 3; tries++) {
+                int expected = tries;
+                world.await(() -> talk.getFailures() == expected, "failure " + expected);
+                helper.assertTrue(world.store.getUsage().total().getRequests() == expected, "Retry " + expected + " was not counted");
+                talk.setRetryAfterTick(level.getGameTime());
+                NpcLlmService.INSTANCE.tick(level);
+            }
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 3 && talk.getFailures() == 3 && talk.getPendingId() != null
+                            && talk.getInbox().size() == 1 && talk.getRetryAfterTick() > level.getGameTime() && world.returned(player, Items.GOLD_INGOT) == 0,
+                    "A letter waiting for its answer was retried or lost above the limit");
+            world.send(player, quests, "CQ_MOCK_PUBLISH", new ItemStack(Items.COAL, 2));
+            helper.assertTrue(world.returned(player, Items.COAL) == 2 && world.store.getUsage().total().getRequests() == 3, "A new letter was sent above the limit");
+            String text = status(level, "");
+            helper.assertTrue(text.contains("AI requests today: 3, 0 left") && text.contains(busy) && text.contains("until midnight"), "Status: " + text);
+
+            // 次日接着处理原来的信。
+            world.days(1);
+            talk.setRetryAfterTick(level.getGameTime());
+            NpcLlmService.INSTANCE.tick(level);
+            world.await(() -> talk.getFailures() == 4, "retry on the next day");
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 1, "The letter was not picked up the next day");
+            talk.setPendingId(null);
+            talk.getInbox().clear();
+
+            // 使用工具的信要请求两次；第一次用完次数时，仍然让它把话说完。
+            world.days(2);
+            world.configure(new NpcLlmConfig.DailyLimit(0, 1), tools, npcs);
+            world.send(player, quests, "CQ_MOCK_PUBLISH", new ItemStack(Items.COAL, 2));
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 2 && world.letters(player) == 1 && chapter.getQuests().size() == 1
+                            && world.returned(player, Items.COAL) == 2, "A letter with tools: " + world.store.getUsage().total().getRequests());
+
+            world.days(3);
+            world.configure(new NpcLlmConfig.DailyLimit(0, 0), tools, npcs);
+            world.send(player, single, "one", new ItemStack(Items.APPLE));
+            world.send(player, single, "two", new ItemStack(Items.APPLE, 6));
+            world.send(player, busy, "others go on", new ItemStack(Items.BREAD));
+            helper.assertTrue(world.returned(player, Items.APPLE) == 6 && world.returned(player, Items.BREAD) == 0
+                    && world.store.getUsage().requests(single) == 1 && world.store.getUsage().requests(busy) == 1, "The request limit of one NPC was not its own");
+            text = status(level, "");
+            helper.assertTrue(text.contains("AI requests today: 2, no limit") && text.contains("until midnight, letters are returned: " + single), "Status: " + text);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiUsageCountsWhatTheServiceReports(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper); var endpoint = new ContactQuestsLlmTransportGameTests.Endpoint()) {
+            var player = world.join();
+            String name = "CQUsage_" + player.getUUID();
+            var npcs = Map.of(name, npc("cqlimit", null));
+            var limit = new NpcLlmConfig.DailyLimit(0, 100);
+            var answer = JsonParser.parseString(reaction("Counted reply", "discard")).getAsJsonObject();
+
+            world.configure(limit, new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "CQ_ABSENT_" + UUID.randomUUID().toString().replace("-", ""),
+                    "model", "default", 5, 512, List.of()), npcs);
+            NpcLlmService.INSTANCE.receive(player, name, List.of(new ItemStack(Items.DIAMOND)));
+            var talk = world.talk(player, name);
+            world.await(() -> talk.getFailures() == 1, "missing credential");
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 0 && world.store.getUsage().total().getUnreported() == 0,
+                    "A request without a key never left the server but was counted");
+            talk.setPendingId(null);
+            talk.getInbox().clear();
+            talk.setFailures(0);
+
+            world.configure(limit, new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "", "model", "default", 5, 512, List.of()), npcs);
+            endpoint.answer(200, answer.toString());
+            world.send(player, name, "no usage");
+            String text = status(world.level, "");
+            helper.assertTrue(text.contains("AI requests today: 1, 99 left") && text.contains("Tokens used today: not reported"), "Status: " + text);
+
+            answer.add("usage", JsonParser.parseString("{\"prompt_tokens\":1200,\"completion_tokens\":34,\"total_tokens\":1234}"));
+            endpoint.answer(200, answer.toString());
+            world.send(player, name, "with usage");
+            // 内容不合格的回信同样已经计费。
+            JsonObject unusable = JsonParser.parseString(reaction("No decision", null)).getAsJsonObject();
+            unusable.add("usage", JsonParser.parseString("{\"prompt_tokens\":800,\"completion_tokens\":6}"));
+            endpoint.answer(200, unusable.toString());
+            NpcLlmService.INSTANCE.receive(player, name, List.of(new ItemStack(Items.DIAMOND)));
+            world.await(() -> talk.getFailures() == 1, "unusable answer");
+            world.restart();
+            var total = world.store.getUsage().total();
+            helper.assertTrue(total.getRequests() == 3 && total.getInput() == 2000 && total.getOutput() == 40 && total.getUnreported() == 1 && world.letters(player) == 2,
+                    "Usage after a restart: " + total.getRequests() + ", " + total.getInput() + "/" + total.getOutput() + ", " + total.getUnreported());
+            text = status(world.level, "");
+            helper.assertTrue(text.contains("Tokens used today: 2000 in, 40 out (1 requests did not report theirs)"), "Status: " + text);
+            ContactQuestsAdminGameTests.join(player);
+            try {
+                text = status(world.level, " \"" + player.getScoreboardName() + "\"");
+            } finally {
+                ContactQuestsAdminGameTests.leave(player);
+            }
+            helper.assertTrue(text.contains("Letters answered by AI today: 2") && !text.contains("Tokens"), "Status of a player: " + text);
+
+            // 2.3.0 的存档没有这些记录。
+            var old = ContactQuestsTestUtil.roundTrip(world.store, tag -> tag.remove("Usage"));
+            helper.assertTrue(old.getUsage().total().getRequests() == 0 && old.all().size() == world.store.all().size(), "An older save could not be read");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void aiLimitSettingsInheritAndNameMistakes(GameTestHelper helper) throws Exception {
+        var path = FMLPaths.CONFIGDIR.get().resolve("contactquests/npc_llm.json");
+        var backup = path.resolveSibling("npc_llm.json.bak");
+        byte[] original = Files.exists(path) ? Files.readAllBytes(path) : null, originalBackup = Files.exists(backup) ? Files.readAllBytes(backup) : null;
+        var active = NpcLlmConfig.INSTANCE.current();
+        String start = "{\"enabled\": true, \"providers\": {\"mock\": {}}, ";
+        String npcs = "\"npcs\": {\"CQPlain\": {\"enabled\": true}, \"CQOwn\": {\"enabled\": true, \"dailyLimit\": {\"maxRequests\": 50}}}";
+        try {
+            Files.writeString(path, start + npcs + "}");
+            NpcLlmConfig.INSTANCE.reload();
+            var written = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+            helper.assertTrue(NpcLlmConfig.INSTANCE.getProblem() == null && written.getAsJsonObject("dailyLimit").get("maxLettersPerPlayer").getAsInt() == 100
+                            && written.getAsJsonObject("dailyLimit").get("maxRequests").getAsInt() == 1000
+                            && written.getAsJsonObject("npcs").getAsJsonObject("CQOwn").getAsJsonObject("dailyLimit").size() == 1,
+                    "An older file was rejected or did not gain the new setting: " + NpcLlmConfig.INSTANCE.getProblem());
+
+            Files.writeString(path, start + npcs + ", \"dailyLimit\": {\"maxLettersPerPlayer\": 7, \"maxRequests\": 30, \"reply\": \"Too much\"}}");
+            NpcLlmConfig.INSTANCE.reload();
+            var config = NpcLlmConfig.INSTANCE.current();
+            var plain = NpcLlmConfig.INSTANCE.dailyLimit(config.getNpcs().get("CQPlain"));
+            var own = NpcLlmConfig.INSTANCE.dailyLimit(config.getNpcs().get("CQOwn"));
+            helper.assertTrue(plain.equals(new NpcLlmConfig.DailyLimit(7, 30, "Too much")) && own.equals(new NpcLlmConfig.DailyLimit(7, 50, "Too much")),
+                    "An NPC did not inherit the settings it leaves out: " + plain + ", " + own);
+            var findings = QuestAudit.Companion.run(ServerQuestFile.INSTANCE).stream().filter(finding -> finding.getKey().equals("ai_limit"))
+                    .map(finding -> finding.getMessage().getString()).toList();
+            helper.assertTrue(findings.size() == 1 && findings.get(0).contains("CQOwn") && findings.get(0).contains("50") && findings.get(0).contains("30"),
+                    "An unreachable limit was not reported: " + findings);
+
+            for (var bad : Map.of("\"dailyLimit\": {\"maxRequests\": -1}", "dailyLimit.maxRequests", "\"dailyLimit\": {\"maxLettersPerPlayer\": 1000001}",
+                    "dailyLimit.maxLettersPerPlayer", "\"dailyLimit\": {\"reply\": \"" + "x".repeat(2001) + "\"}", "dailyLimit.reply").entrySet()) {
+                Files.writeString(path, start + npcs + ", " + bad.getKey() + "}");
+                NpcLlmConfig.INSTANCE.reload();
+                String problem = String.valueOf(NpcLlmConfig.INSTANCE.getProblem());
+                helper.assertTrue(problem.contains(bad.getValue()) && NpcLlmConfig.INSTANCE.current() == config, bad.getValue() + ": " + problem);
+            }
+            Files.writeString(path, start + "\"npcs\": {\"CQOwn\": {\"dailyLimit\": {\"maxRequests\": -1}}}}");
+            NpcLlmConfig.INSTANCE.reload();
+            helper.assertTrue(String.valueOf(NpcLlmConfig.INSTANCE.getProblem()).contains("npcs.CQOwn.dailyLimit.maxRequests"), "The NPC with the mistake was not named");
+        } finally {
+            if (original == null) Files.deleteIfExists(path); else Files.write(path, original);
+            if (originalBackup == null) Files.deleteIfExists(backup); else Files.write(backup, originalBackup);
+            NpcLlmConfig.INSTANCE.reload();
+            NpcLlmConfig.INSTANCE.configure(active);
+        }
+        helper.succeed();
+    }
+}

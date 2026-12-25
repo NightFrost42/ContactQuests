@@ -132,7 +132,7 @@ public final class ContactQuestsAdminGameTests {
         players(player).add(player);
     }
 
-    private static void leave(ServerPlayer player) throws Exception {
+    static void leave(ServerPlayer player) throws Exception {
         ContactQuestsReliabilityGameTests.online(player.serverLevel()).remove(player.getUUID());
         players(player).remove(player);
     }
