@@ -140,6 +140,14 @@ def windows_java(preferred=None):
     return java
 
 
+def launch_record(name):
+    """The exported launch settings. CQ_PRODUCTION_JAR tests another build of the mod with them."""
+    record = read_json(ROOT / "build/contactquests-tests" / name)
+    if record and os.environ.get("CQ_PRODUCTION_JAR"):
+        record["productionJar"] = str(Path(os.environ["CQ_PRODUCTION_JAR"]).resolve())
+    return record
+
+
 def record_needs_prepare(record):
     if not record:
         return True
@@ -492,7 +500,7 @@ def reserve_local_port(platform):
     if platform == "windows":
         # A port freed by WSL can remain reserved by Windows' WSL forwarding.
         # Probe using the native Windows JVM which will run the dedicated server.
-        java = windows_java(read_json(ROOT / "build/contactquests-tests/runServer.json").get("java"))
+        java = windows_java(launch_record("runServer.json").get("java"))
         result = subprocess.run([java, windows_path(ROOT / "tests/runner/ProbePort.java")],
                                 check=True, capture_output=True, text=True, timeout=30)
         return int(result.stdout.strip())
@@ -755,15 +763,15 @@ def main():
             needed_records.append("runClient.json")
         if args.mode in ("suite", "multiplayer", "no-kubejs", "recovery"):
             needed_records.append("runServer.json")
-        stale_prepared = any(record_needs_prepare(read_json(ROOT / "build/contactquests-tests" / name))
+        stale_prepared = any(record_needs_prepare(launch_record(name))
                              for name in needed_records)
         if not args.prepared or stale_prepared:
             if not code:
                 code = prepare(args.mode, result_dir)
                 metadata["prepareExit"] = code
         if not code and args.mode == "no-kubejs":
-            client_record = read_json(ROOT / "build/contactquests-tests/runClient.json")
-            dedicated_record = read_json(ROOT / "build/contactquests-tests/runServer.json")
+            client_record = launch_record("runClient.json")
+            dedicated_record = launch_record("runServer.json")
             if not client_record or not dedicated_record:
                 raise ValueError("Export client and dedicated server launch records before --prepared")
             artifact = Path(dedicated_record["productionJar"])
@@ -776,7 +784,7 @@ def main():
             if len(phases) != 4 or any(not phase["success"] for phase in phases.values()):
                 code = 1
         if not code and args.mode == "recovery":
-            dedicated_record = read_json(ROOT / "build/contactquests-tests/runServer.json")
+            dedicated_record = launch_record("runServer.json")
             if not dedicated_record:
                 raise ValueError("Export the dedicated server launch record before --prepared")
             artifact = Path(dedicated_record["productionJar"])
@@ -785,7 +793,7 @@ def main():
             if not metadata["phases"]["recovery"]["success"]:
                 code = 1
         if not code and args.mode not in ("compile", "no-kubejs", "recovery"):
-            server_record = read_json(ROOT / "build/contactquests-tests/runGameTestServer.json")
+            server_record = launch_record("runGameTestServer.json")
             if not server_record:
                 raise ValueError("Run contactquestsExportServerLaunch before --prepared")
             if server_record.get("productionJar"):
@@ -819,7 +827,7 @@ def main():
             # A failing business assertion need not suppress independent client cases;
             # a startup crash without a usable world does.
             if args.mode in ("client", "suite") and (game_dir / "world/level.dat").is_file():
-                client_record = read_json(ROOT / "build/contactquests-tests/runClient.json")
+                client_record = launch_record("runClient.json")
                 if not client_record:
                     raise ValueError("Run contactquestsExportClientLaunch before --prepared")
                 for scenario in SCENARIOS if args.mode == "suite" else [args.scenario]:
@@ -893,8 +901,8 @@ def main():
                 metadata["error"] = "Server did not produce a usable test world; client cases were not run"
                 code = 1
             if args.mode in ("suite", "multiplayer") and (game_dir / "world/level.dat").is_file():
-                client_record = read_json(ROOT / "build/contactquests-tests/runClient.json")
-                dedicated_record = read_json(ROOT / "build/contactquests-tests/runServer.json")
+                client_record = launch_record("runClient.json")
+                dedicated_record = launch_record("runServer.json")
                 if not client_record or not dedicated_record:
                     raise ValueError("Export both client and dedicated server launch records before --prepared")
                 phases = run_multiplayer(client_record, dedicated_record, game_root, result_dir, args.client_platform,

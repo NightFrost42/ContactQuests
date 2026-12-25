@@ -244,7 +244,7 @@
   "contactquests.mail.to": "寄给 %s",
   "contactquests.mail.from": "来自 %s",
   "contactquests.mail.empty_hint": "寄出邮件或领取包裹奖励后，可以在这里看到它们到了哪里。",
-  "contactquests.mail.advice.unbound": "点下面的“领取绑定卡”，再拿着它右键你的邮箱。",
+  "contactquests.mail.advice.unbound": "点下面的“领取绑定卡”，再拿着它潜行右键你的邮箱。",
   "contactquests.mail.advice.full": "从邮箱里取走一些邮件，之后会自动送达。",
   "contactquests.mail.advice.waiting_team": "暂时找不到原来的队伍。邮件已保留，会自动重试。",
   "contactquests.mail.advice.locked": "任务解锁或队伍恢复后会自动送达。",
@@ -368,7 +368,7 @@
   "contactquests.command.status.ai_failing": "连续回复失败：%s。原因见服务器日志。",
   "contactquests.command.status.no_mailbox": "所在队伍还没有绑定邮箱",
   "contactquests.command.status.mailboxes": "已绑定的邮箱：%s 个",
-  "contactquests.command.status.mailbox_mismatch": "邮箱方块和绑定记录对不上：%s。请让队员用绑定卡重新右键邮箱。",
+  "contactquests.command.status.mailbox_mismatch": "邮箱方块和绑定记录对不上：%s。请让队员拿着绑定卡，潜行右键邮箱重新绑定。",
   "contactquests.command.status.mailbox_unloaded": "有 %s 个邮箱所在的区块没有加载，状态未知",
   "contactquests.command.status.stuck": "卡住的邮件：",
   "contactquests.command.status.holdup": "%s 的%s ×%s：%s。%s",
@@ -392,5 +392,8 @@
   "contactquests.status.advice.waiting_team": "玩家回到原来的队伍，或原来的队伍解散后，会自动处理。",
   "contactquests.status.advice.locked": "解锁队伍进度后会自动送达。",
   "contactquests.status.advice.task_removed": "送达时不会计入进度。如果是误删，请在送达前恢复任务。",
-  "contactquests.status.advice.npc_removed": "送达后按普通来信处理。如果是改了名字，请改回原来的收件人。"
+  "contactquests.status.advice.npc_removed": "送达后按普通来信处理。如果是改了名字，请改回原来的收件人。",
+  "contactquests.config.tag_mode.tooltip": "需要上面的全部标签，还是有任意一个就行。",
+  "contactquests.config.mutex_mode.tooltip": "上面的任务完成到什么程度时，锁定这个任务。",
+  "contactquests.config.hide_if_locked.tooltip": "这个任务被锁定后，任务书里就看不到它。"
 }

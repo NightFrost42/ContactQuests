@@ -244,7 +244,7 @@
   "contactquests.mail.to": "To %s",
   "contactquests.mail.from": "From %s",
   "contactquests.mail.empty_hint": "Mail you send and rewards on their way to you will show up here.",
-  "contactquests.mail.advice.unbound": "Press \"Get binding card\" below, then right-click your mailbox with it.",
+  "contactquests.mail.advice.unbound": "Press \"Get binding card\" below, then sneak and right-click your mailbox with it.",
   "contactquests.mail.advice.full": "Take some mail out of your mailbox. Delivery then continues by itself.",
   "contactquests.mail.advice.waiting_team": "The original team is unavailable. Your mail is kept and will be retried.",
   "contactquests.mail.advice.locked": "It will arrive once the quest unlocks or the team is available again.",
@@ -368,7 +368,7 @@
   "contactquests.command.status.ai_failing": "Replies keep failing: %s. See the server log for the reason.",
   "contactquests.command.status.no_mailbox": "The team has no mailbox yet",
   "contactquests.command.status.mailboxes": "Bound mailboxes: %s",
-  "contactquests.command.status.mailbox_mismatch": "The mailbox block does not match the saved binding: %s. Ask a team member to right-click the mailbox with a binding card again.",
+  "contactquests.command.status.mailbox_mismatch": "The mailbox block does not match the saved binding: %s. Ask a team member to sneak and right-click the mailbox with a binding card again.",
   "contactquests.command.status.mailbox_unloaded": "%s mailboxes are in unloaded chunks, so their state is unknown",
   "contactquests.command.status.stuck": "Mail that is stuck:",
   "contactquests.command.status.holdup": "%s: %s ×%s, %s. %s",
@@ -392,5 +392,8 @@
   "contactquests.status.advice.waiting_team": "It continues once the player returns to that team or the team is disbanded.",
   "contactquests.status.advice.locked": "It is delivered once the team progress is unlocked.",
   "contactquests.status.advice.task_removed": "It will not count when it arrives. If the task was deleted by mistake, restore it before then.",
-  "contactquests.status.advice.npc_removed": "It is handled as ordinary mail when it arrives. If the NPC was renamed, restore the old name."
+  "contactquests.status.advice.npc_removed": "It is handled as ordinary mail when it arrives. If the NPC was renamed, restore the old name.",
+  "contactquests.config.tag_mode.tooltip": "Whether the team needs all of the tags above or just one of them.",
+  "contactquests.config.mutex_mode.tooltip": "How many of the quests above have to be completed to lock this one.",
+  "contactquests.config.hide_if_locked.tooltip": "Once this quest is locked, it no longer appears in the quest book."
 }

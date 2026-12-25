@@ -6296,6 +6296,46 @@
       ]
     },
     {
+      "id": "gametest.untitledMailHasReadableNames",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Tasks and rewards without a title appear in server messages under a readable name, never as a language key",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.defaultRepliesFollowThePlayersLanguage",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "NPCs without their own replies answer in the language of the player and say whether the mail was returned, kept or thrown away",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.tagCommandsSuggestTagsThatWork",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Choosing a tag offered by command completion works, including tags with Chinese characters and spaces",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.configFilesInUseAreWrittenAfterAMoment",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A config file that another program has open for a moment, as virus scanners do on Windows, is still saved",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "client.additional_ui.mailbox_renderer.prepare",
       "scope": "client",
       "required": true,

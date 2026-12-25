@@ -185,7 +185,8 @@ dependencies {
     implementation("dev.ftb.mods:ftb-quests-neoforge:${ftbquests_version}") { transitive = false }
     implementation("dev.ftb.mods:ftb-library-neoforge:${ftblibrary_version}") { transitive = false }
     implementation("dev.ftb.mods:ftb-teams-neoforge:${ftbteams_version}") { transitive = false }
-    implementation "curse.maven:contact-love-rekindled-1326820:${contact_love_rekindled_neoforge_21}"
+    // The weekly test passes another Contact version from here.
+    implementation(project.findProperty('contact_dependency') ?: "curse.maven:contact-love-rekindled-1326820:${contact_love_rekindled_neoforge_21}")
     implementation "curse.maven:jade-324717:${jade_neoforge_21}"
     implementation("dev.latvian.mods:kubejs-neoforge:${kubejs_version}") {
         exclude group: 'dev.latvian.apps', module: 'tiny-java-server'

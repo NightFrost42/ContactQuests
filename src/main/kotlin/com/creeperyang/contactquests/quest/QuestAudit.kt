@@ -299,5 +299,10 @@ internal class QuestAudit private constructor(private val file: ServerQuestFile)
 
     companion object {
         fun run(file: ServerQuestFile): List<Finding> = QuestAudit(file).run()
+
+        /** 任务要求的和奖励会给出的全部标签。 */
+        fun tags(file: ServerQuestFile): Set<String> = QuestAudit(file).run {
+            quests.flatMapTo(sortedSetOf()) { unlocked(it) + ((it as Any) as? IQuestExtension)?.`contactQuests$getRequiredTags`().orEmpty() }
+        }
     }
 }

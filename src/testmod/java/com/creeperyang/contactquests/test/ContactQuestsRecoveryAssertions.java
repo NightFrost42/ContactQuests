@@ -69,7 +69,7 @@ public final class ContactQuestsRecoveryAssertions {
     private static final Random random = new Random(20260000L + ROUND);
     private static final List<ServerPlayer> players = new ArrayList<>();
     private static Team team;
-    private static int tick, killAt, sinceSave, quiet;
+    private static int tick, killFrom, killAt = Integer.MAX_VALUE, sinceSave, quiet;
     private static boolean killAfterMod;
 
     private ContactQuestsRecoveryAssertions() {}
@@ -99,12 +99,9 @@ public final class ContactQuestsRecoveryAssertions {
         if (ROUND == 1) create(level);
         team = FTBTeamsAPI.api().getManager().getTeamForPlayer(players.get(0)).orElseThrow();
         ContactConfig.INSTANCE.getRetryInterval().set(20);
-        var npc = NpcConfigManager.INSTANCE.getNpcData(NPC);
-        npc.setDeliveryTime(12);
-        npc.getErrorSolve().get(0).setReturnType(ErrorSolveType.WITHREWARDS);
         check(level, "after starting round " + ROUND);
         if (ROUND > 1) Files.writeString(STAGES, stages(level) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        killAt = 90 + random.nextInt(70);
+        killFrom = 50 + random.nextInt(60);
         killAfterMod = random.nextBoolean();
         ContactQuestsTestServerController.recordCase("server.recovery.consistent", true, "Round " + ROUND + " opened with " + counts(level));
     }
@@ -142,6 +139,10 @@ public final class ContactQuestsRecoveryAssertions {
         if (team == null) return;
         var level = event.getServer().overworld();
         tick++;
+        // 任务里的 NPC 可能在开服后才登记，登记之前改的只是临时对象，所以每次都确认一遍。
+        var npc = NpcConfigManager.INSTANCE.getNpcData(NPC);
+        npc.setDeliveryTime(12);
+        npc.getErrorSolve().get(0).setReturnType(ErrorSolveType.WITHREWARDS);
         try {
             if (!LAST || tick < 60) for (int i = 0; i < 3; i++) act(level);
             else if (tick % 5 == 0) collect(true);
@@ -149,6 +150,7 @@ public final class ContactQuestsRecoveryAssertions {
                 if (!LAST || tick < 60) claim(level);
                 level.getServer().saveEverything(true, false, false);
                 sinceSave = 0;
+                planKill(level);
             }
         } catch (Throwable error) {
             fail(event.getServer(), "Tick " + tick + ": " + error, error);
@@ -174,6 +176,14 @@ public final class ContactQuestsRecoveryAssertions {
         ContactQuestsTestServerController.recordCase("server.recovery.killed_servers", all, "Stages interrupted by a kill: " + seen + "; finally " + counts(level));
         team = null;
         event.getServer().halt(false);
+    }
+
+    /** 重启后看到的是这次存盘的样子，所以每一轮都等到存盘里有还没试过的阶段，再在下次存盘之前结束。 */
+    private static void planKill(ServerLevel level) throws Exception {
+        if (LAST || killAt != Integer.MAX_VALUE || tick < killFrom) return;
+        String tried = Files.exists(STAGES) ? Files.readString(STAGES) : "";
+        boolean everything = EXPECTED.stream().allMatch(tried::contains);
+        if (tick > 300 || everything || !java.util.Arrays.stream(stages(level).split(" ")).allMatch(tried::contains)) killAt = tick + random.nextInt(24);
     }
 
     private static void kill() throws Exception {

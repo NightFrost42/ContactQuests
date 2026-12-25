@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.config
 
+import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -14,13 +15,27 @@ internal object ConfigFiles {
         val temp = Files.createTempFile(path.parent, path.fileName.toString(), ".tmp")
         try {
             Files.write(temp, bytes)
-            try {
-                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING)
+            for (attempt in 1..ATTEMPTS) {
+                try {
+                    return move(temp, path)
+                } catch (busy: AccessDeniedException) {
+                    // Windows 上，杀毒软件和编辑器会短暂占用刚写过的文件，稍等就好。
+                    if (attempt == ATTEMPTS) throw busy
+                    Thread.sleep(20)
+                }
             }
         } finally {
             Files.deleteIfExists(temp)
+        }
+    }
+
+    private const val ATTEMPTS = 10
+
+    private fun move(temp: Path, path: Path) {
+        try {
+            Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING)
         }
     }
 }
