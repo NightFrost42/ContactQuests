@@ -1,5 +1,14 @@
+// dump 照 ProbeJS 8 为这个模组真正生成的声明写成，只留下检查所需的部分。
+// 两份声明同时存在时，示例要能通过检查，写错的地方也照样要报错。
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": { "skipLibCheck": true },
-  "include": ["probejs.d.ts", "../globals.d.ts", "../../../../src/main/resources/contactquests/kubejs/contactquests/*"]
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "module": "commonjs",
+    "paths": {
+      "@package/*": ["./dump/@package/*"],
+      "@side-only/server/*": ["./dump/@side-only/server/*"]
+    }
+  },
+  "include": ["../usage.js", "../globals.d.ts", "../../../../src/main/resources/contactquests/kubejs/contactquests/*", "dump/**/*.d.ts"]
 }

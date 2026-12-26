@@ -29,7 +29,14 @@ internal object NpcLlmMailCodec {
         val attachments = remaining.filter { it.item !is PostcardItem }
             .joinToString(", ", transform = ::describe)
             .take(1000)
-        val receipt = "[Task submission: $consumed units accepted]" +
+        // 写明收下了什么。只写数量时，模型会编造一样东西出来。
+        val accepted = LinkedHashMap<String, Long>()
+        fun count(stacks: List<ItemStack>, sign: Int) = stacks.flatMap { if (it.item is RedPacketItem) parcelContents(it).toList() else listOf(it) }
+            .filterNot { it.isEmpty }.forEach { accepted.merge(BuiltInRegistries.ITEM.getKey(it.item).toString(), sign.toLong() * it.count, Long::plus) }
+        count(originals, 1)
+        count(remaining, -1)
+        val receipt = "[Task submission: $consumed units accepted and used up: " +
+            accepted.filterValues { it > 0 }.entries.joinToString { (item, amount) -> "$item x$amount" }.take(600) + "]" +
             (if (originalText.isBlank()) "" else "\n$originalText") +
             (if (attachments.isBlank()) "" else "\n[Remaining attachments: $attachments]")
         return receipt.take(2000)

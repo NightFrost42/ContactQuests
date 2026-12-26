@@ -41,12 +41,17 @@ def real_llm_settings():
         return None
     from urllib.parse import urlparse
     parsed = urlparse(endpoint)
-    if parsed.scheme not in ("http", "https") or parsed.hostname not in ("127.0.0.1", "localhost", "::1") \
-            or parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise ValueError("Real-provider acceptance requires a loopback endpoint without credentials or query parameters")
+    if parsed.scheme not in ("http", "https") or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Real-provider acceptance requires an endpoint without credentials or query parameters")
+    # Only the name of the variable is recorded. The key stays in the environment of the game.
+    key_env = os.environ.get("CQ_TEST_LLM_KEY_ENV", "").strip()
+    if key_env and not (re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env) and os.environ.get(key_env)):
+        raise ValueError("CQ_TEST_LLM_KEY_ENV must name an environment variable that holds the key")
+    if parsed.hostname not in ("127.0.0.1", "localhost", "::1") and not (key_env and parsed.scheme == "https"):
+        raise ValueError("A provider on another computer needs https and CQ_TEST_LLM_KEY_ENV")
     if len(model) > 128 or any(char.isspace() for char in model):
         raise ValueError("Invalid real-provider test model")
-    return {"endpoint": endpoint, "model": model, "reasoning": "low"}
+    return {"endpoint": endpoint, "model": model, "reasoning": "low", "keyEnv": key_env}
 
 
 def real_llm_phases(mode):
@@ -475,6 +480,7 @@ def prepare_launch(record, side, game_dir, result_dir, platform, scenario=None, 
     if live_llm:
         vm += ["-Dcontactquests.test.realLlm=true",
                "-Dcontactquests.test.llmEndpoint=" + live_llm["endpoint"],
+               "-Dcontactquests.test.llmKeyEnv=" + live_llm["keyEnv"],
                "-Dcontactquests.test.llmModel=" + live_llm["model"]]
     if rejoin:
         vm += ["-Dcontactquests.test.rejoin=true"]

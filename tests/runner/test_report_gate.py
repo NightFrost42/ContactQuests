@@ -164,6 +164,18 @@ class ReadinessEvidenceTests(unittest.TestCase):
                 runner.os.environ["CQ_TEST_LLM_ENDPOINT"] = invalid
                 with self.assertRaises(ValueError): runner.real_llm_settings()
 
+    def test_real_provider_elsewhere_needs_https_and_a_key_that_is_never_recorded(self):
+        with patch.dict(runner.os.environ, {"CQ_TEST_LLM_ENDPOINT": "https://api.example.com", "CQ_TEST_LLM_MODEL": "model"}, clear=True):
+            with self.assertRaises(ValueError): runner.real_llm_settings()
+            runner.os.environ["CQ_TEST_LLM_KEY_ENV"] = "CQ_TEST_KEY"
+            with self.assertRaises(ValueError): runner.real_llm_settings()
+            runner.os.environ["CQ_TEST_KEY"] = "secret-value"
+            settings = runner.real_llm_settings()
+            self.assertEqual("CQ_TEST_KEY", settings["keyEnv"])
+            self.assertNotIn("secret-value", json.dumps(settings))
+            runner.os.environ["CQ_TEST_LLM_ENDPOINT"] = "http://api.example.com"
+            with self.assertRaises(ValueError): runner.real_llm_settings()
+
     def test_live_partial_snapshot_waits_but_final_parsing_stays_strict(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

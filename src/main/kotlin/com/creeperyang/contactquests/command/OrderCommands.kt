@@ -33,7 +33,7 @@ internal object OrderCommands {
         if (rows.isEmpty()) source.say(text("none").withStyle(ChatFormatting.GRAY))
         rows.forEach { row ->
             source.say(text("group", Component.literal(row.name).withStyle(ChatFormatting.GOLD), next(row)))
-            source.say(Component.literal("- ").append(TagNames.join(row.open.map(AdminCommands::link))))
+            source.say(Component.literal("- ").append(TagNames.join(row.open.map { AdminCommands.link(it, source) })))
             if (row.closed > 0) source.say(Component.literal("- ").append(text("closed", row.closed)).withStyle(ChatFormatting.GRAY))
             problems(source, row.name, row.problems)
         }
@@ -43,7 +43,7 @@ internal object OrderCommands {
 
     private fun next(row: OrderBoard.Row): Component {
         val at = if (row.period.inGame) text("day", row.due / OrderPeriod.DAY + 1)
-            else Component.literal(clock.format(Instant.ofEpochMilli(row.due).atZone(ZoneId.systemDefault())))
+            else text("time", clock.format(Instant.ofEpochMilli(row.due).atZone(ZoneId.systemDefault())))
         return Component.translatable("contactquests.command.orders.next", at, OrderMarks.duration(row.secondsLeft))
     }
 

@@ -10,9 +10,11 @@ import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import java.security.MessageDigest
+import kotlin.math.abs
 
 object NpcLlmTools {
     private const val CHECKMARK_TASK = "ftbquests:checkmark"
+    private const val SPACING = 1.5
 
     fun taskTypes(allowCheckmark: Boolean) = if (allowCheckmark) taskTypes else taskTypes - CHECKMARK_TASK
 
@@ -52,8 +54,11 @@ object NpcLlmTools {
             val id = conversation.published[key] ?: error("Quest does not belong to this conversation")
             val quest = QuestGraphService.getQuest(level, id) ?: error("Quest was removed")
             return JsonObject().apply {
+                val team = ServerQuestFile.INSTANCE.getOrCreateTeamData(sourceTeam)
                 addProperty("id", quest.codeString)
                 addProperty("title", quest.rawTitle)
+                addProperty("completed", team.isCompleted(quest))
+                addProperty("progress", "${team.getRelativeProgress(quest)}%")
             }.toString()
         }
         require(tool.name == "publish_quest") { "Unknown structured tool" }
@@ -153,7 +158,8 @@ object NpcLlmTools {
             level,
             npc.chapterId,
             "cqllm:${npc.questPrefix}/$identity/$key",
-            options + mapOf("requiredTags" to listOf(tag), "tagMode" to "ALL", "hideWithoutTags" to true),
+            options + (if (key in conversation.published) emptyMap() else place(level, npc.chapterId, options)) +
+                mapOf("requiredTags" to listOf(tag), "tagMode" to "ALL", "hideWithoutTags" to true),
             tasks,
             rewards
         ) { NpcLlmRewardLimits.check(it, NpcLlmConfig.rewardLimits(npc)) }
@@ -161,6 +167,16 @@ object NpcLlmTools {
         conversation.published[key] = quest.codeString
         NpcLlmSavedData.get(level).setDirty()
         return quest.codeString
+    }
+
+    /** 模型不知道章节里哪里有空位，常把任务都放在原点。没写位置或已被占用时，向右、再向下找空位，免得叠在一起点不到。 */
+    private fun place(level: ServerLevel, chapter: String, options: Map<String, Any?>): Map<String, Double> {
+        val taken = QuestGraphService.listQuests(level, chapter)
+        val x = (options["x"] as? Number)?.toDouble() ?: 0.0
+        val y = (options["y"] as? Number)?.toDouble() ?: 0.0
+        return (0..taken.size * 4).asSequence().map { x + it % 8 * SPACING to y + it / 8 * SPACING }
+            .first { (left, top) -> taken.none { abs(it.x - left) < 1 && abs(it.y - top) < 1 } }
+            .let { mapOf("x" to it.first, "y" to it.second) }
     }
 
     private fun plain(element: JsonElement): Any? = when {

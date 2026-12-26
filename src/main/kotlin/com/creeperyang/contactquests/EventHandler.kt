@@ -7,6 +7,7 @@ import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.compat.ftb.FtbCompat
 import com.creeperyang.contactquests.mailbox.MailArrivals
 import com.creeperyang.contactquests.quest.QuestGraphSync
+import com.creeperyang.contactquests.quest.QuestTexts
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
@@ -85,7 +86,7 @@ object EventHandler {
     }
 
     private fun notifyQuest(player: ServerPlayer, quest: Quest, editing: Boolean) {
-        val openComponent = Component.translatable("contactquests.message.click_to_open", quest.title)
+        val openComponent = Component.translatable("contactquests.message.click_to_open", QuestTexts.name(quest, player))
             .withStyle { style ->
                 style.withColor(ChatFormatting.GOLD)
                     .withUnderlined(true)

@@ -103,7 +103,7 @@ public final class ContactQuestsMailTextGameTests {
     }
 
     /** 假玩家不接受客户端发来的设置，所以直接写入。 */
-    private static void speak(net.minecraft.server.level.ServerPlayer player, String language) throws Exception {
+    static void speak(net.minecraft.server.level.ServerPlayer player, String language) throws Exception {
         var field = net.minecraft.server.level.ServerPlayer.class.getDeclaredField("language");
         field.setAccessible(true);
         field.set(player, language);

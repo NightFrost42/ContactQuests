@@ -45,7 +45,7 @@ After changing the script, run `/reload` again. The quest changes and progress i
 
 | Code | Meaning |
 | --- | --- |
-| `/// <reference …>` | Gives you completion in VS Code and marks wrong settings. The script also works without it |
+| `/// <reference …>` | Gives you completion in VS Code and marks wrong settings. The script also works without it. Completion keeps working next to ProbeJS |
 | `ContactEvents.quests(b => { … })` | Defines quests. Runs when the world loads and on `/reload` |
 | `b.chapter(key, settings)` | A chapter |
 | `b.quest(chapter, key, settings)` | A quest |
@@ -74,4 +74,5 @@ The first task of `my_story/first` has a wrong `item`, and you probably meant `m
 
 - **Nothing changes**: the file belongs in `server_scripts`, not in `startup_scripts` or `kubejs/contactquests`.
 - **Changes made in the editor are undone on reload**: quests defined in a script follow the script. Do not define quests you want to edit in the game.
+- **A quest title turns red in edit mode**: FTB Quests points out that the title has no translation for your language. It does no harm. To get rid of it, write `title: { en_us: 'Bread for Old John', zh_cn: '给老约翰送面包' }`.
 - **An error about `const`**: the script engine does not allow `const` inside `for` loops. Use `let`.

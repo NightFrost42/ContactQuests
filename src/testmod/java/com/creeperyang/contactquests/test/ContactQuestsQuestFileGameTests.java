@@ -325,11 +325,14 @@ public final class ContactQuestsQuestFileGameTests {
         for (var entry : keys.entrySet()) for (String key : entry.getValue()) {
             var quest = quest(key);
             String text = quest.getRawTitle() + quest.getRawDescription();
-            helper.assertTrue(!quest.getRawTitle().isEmpty() && !text.contains("{") && !quest.getTasks().isEmpty(), entry.getKey() + " was not filled in: " + text);
+            helper.assertTrue(!quest.getTitle().getString().isEmpty() && !text.contains("{") && !quest.getTasks().isEmpty(), entry.getKey() + " was not filled in: " + text);
         }
         helper.assertTrue(keys.get("unlock_clue").equals(List.of(id + "/unlock_clue", id + "/unlock_clue/found")) && keys.get("either_or").size() == 2, "Unexpected quests: " + keys);
-        helper.assertTrue(quest(id + "/send_item").getRawTitle().equals("A parcel for " + npc) && ((ParcelTask) task(id + "/send_item", 0)).getCount() == 8,
-                "Defaults or parameters inside a text are wrong: " + quest(id + "/send_item").getRawTitle());
+        // 不写标题时按物品显示，同一个收件人的几个订单才分得清。
+        var sent = quest(id + "/send_item");
+        helper.assertTrue(sent.getRawTitle().isEmpty() && sent.getTitle().getString().contains(npc) && sent.getRawDescription().toString().contains("mail it to " + npc)
+                        && ((ParcelTask) task(id + "/send_item", 0)).getCount() == 8,
+                "Defaults or parameters inside a text are wrong: " + sent.getTitle().getString() + " / " + sent.getRawDescription());
 
         // 填写的数量保留数字类型；x、y 是整组任务的偏移；前置加给没有自己前置的任务。
         apply(helper, batch -> batch.template("either_or", with(required.get("either_or"), "chapter", id, "key", id + "/moved", "firstCount", 3.0, "x", 10, "y", 2,

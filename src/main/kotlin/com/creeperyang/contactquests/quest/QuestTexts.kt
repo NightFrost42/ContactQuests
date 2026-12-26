@@ -9,6 +9,7 @@ import dev.ftb.mods.ftbquests.quest.translation.TranslationKey
 import java.nio.file.Files
 import kotlin.io.path.nameWithoutExtension
 import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
 
 /** 读写 FTB 按语言存放的标题、副标题与描述，并能在撤回时恢复。 */
 internal object QuestTexts {
@@ -29,8 +30,13 @@ internal object QuestTexts {
     /** 直接写在对象存盘数据里的文字字段。这个版本的 FTB 把文字全部存在语言文件里。 */
     val data = emptySet<String>()
 
-    /** 服务器上显示的标题。没有写标题时用第一个子任务的说明。 */
-    fun name(obj: QuestObjectBase): Component = obj.title
+    /** 服务器上显示的标题，按 [viewer] 的语言取。没有这种语言时用默认语言；没有写标题时用第一个子任务的说明。 */
+    @JvmOverloads
+    fun name(obj: QuestObjectBase, viewer: ServerPlayer? = null): Component {
+        val language = viewer?.clientInformation()?.language() ?: return obj.title
+        val text = ((obj as Any) as? IQuestExtension)?.`contactQuests$getTitleOverrides`()?.get(language) ?: get(obj, Entry(language, Key.TITLE)) as? String
+        return if (text.isNullOrBlank()) obj.title else Component.literal(text)
+    }
 
     /** 任务文件里出现过的全部语言，默认语言在最前面。 */
     fun locales(file: ServerQuestFile): Set<String> {

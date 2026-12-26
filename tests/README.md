@@ -14,6 +14,13 @@
 | `aiUsageCountsWhatTheServiceReports` | 汇总服务商报告的 token，内容不合格的回信也计入。没有报告时写明“没有提供”，没设密钥时不计数。旧存档可以读取。 |
 | `aiLimitSettingsInheritAndNameMistakes` | 旧配置补上默认上限，NPC 沿用没写的字段，填错时指出具体字段并保留原配置。 |
 
+### AI 发布任务
+
+| 必跑用例 | 固定断言 |
+| --- | --- |
+| `aiCorrectsARejectedQuestInTheSameLetter` | 发布被驳回，或者先查了旧任务时，同一封信里还能改正、再发布；最多三轮，之后只能写回信。模型知道自己发过哪些任务和进度，新任务不和旧的叠在一起。 |
+| `aiToolRoundsContinueAfterARestart` | 改正到一半时重启，接着原来的进度，已经执行过的不再执行。 |
+
 ### 通讯录
 
 | 范围 | 用例 | 重点 |
@@ -78,8 +85,10 @@ python3 tests/resources/check-languages.py        # 语言文件缺漏与参数�
 python3 docs/check-docs.py                        # 文档的链接、图片、例子、命令和速查页
 python3 docs/build-reference.py                   # 改了 contactquests.d.ts 后重新生成速查页
 npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types
+npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs
 ```
 
+- `tests/kubejs/types/probejs` 检查和 ProbeJS 一起安装时的补全。里面的声明照 ProbeJS 8 真实导出的结果写成，只留和本模组有关的几行。`contactquests.d.ts` 末尾声明了同名模块，用自己的类型替换 ProbeJS 生成的宽松类型。ProbeJS 换大版本后，要在游戏里执行 `/probejs dump`，重新核对模块名。
 - 文档只放在 `master` 分支。要在 1.20.1 上执行文档里的例子，把环境变量 `CQ_WIKI` 指向这里的 `docs/wiki`。
 - `.github/workflows/latest-dependencies.yml` 每周用最新的 FTB 三件和 Contact 测试两个分支：先按平常的依赖编译，再把这个 jar 放进最新依赖里运行。本地可以用 `CQ_GRADLE_ARGS` 和 `CQ_PRODUCTION_JAR` 做同样的事。
 - 公开仓库 60 天没有活动时，GitHub 会停用定时任务。上面的工作流每次定时运行时，由单独的 `stay-enabled` 任务重新启用自己。GitHub 没有说明这样做是否重新计算 60 天；万一仍被停用，在 Actions 页面点一次 Enable workflow。
@@ -197,7 +206,7 @@ python3 tests/report/generate-report.py --latest --check
 
 每次 runner 自动准备编译与启动参数；`--prepared` 只用于刚完成编译、导出且源代码没有继续修改的运行。指定 `--run-id` 时拒绝复用已有目录。`CQ_GRADLE`、`CQ_GRADLE_HOME`、`CQ_GRADLE_INIT`、`CQ_GRADLE_ARGS` 用于本机缓存、镜像或代理配置；不要把个人路径写入 CI。
 
-真实 provider 验收显式设置 `CQ_TEST_LLM_ENDPOINT=http://127.0.0.1:3425/v1` 和 `CQ_TEST_LLM_MODEL=auto/deepseek-v4.1-flash`。完整 suite／multiplayer 在 Windows 独立服务器与客户端的一条会话中连续测试真实发布、回信阅读和服务端重启续聊；client 模式在集成服务器执行，独立 no-kubejs 模式则在无脚本服务器执行。每轮只运行一条真实会话，其余环境保留固定 mock 的实物寄件和重启矩阵。`run.json.realProviderPhases` 与冻结 coverage 清单记录真实调用的具体阶段，不将固定 mock 标成真实模型通过。
+真实 provider 验收显式设置 `CQ_TEST_LLM_ENDPOINT=http://127.0.0.1:3425/v1` 和 `CQ_TEST_LLM_MODEL=auto/deepseek-v4.1-flash`。直接连接外部服务商时用 `https` 地址，把密钥放进任意一个环境变量，再用 `CQ_TEST_LLM_KEY_ENV` 写它的名字；参数、日志和结果里只出现这个名字。完整 suite／multiplayer 在 Windows 独立服务器与客户端的一条会话中连续测试真实发布、回信阅读和服务端重启续聊；client 模式在集成服务器执行，独立 no-kubejs 模式则在无脚本服务器执行。每轮只运行一条真实会话，其余环境保留固定 mock 的实物寄件和重启矩阵。`run.json.realProviderPhases` 与冻结 coverage 清单记录真实调用的具体阶段，不将固定 mock 标成真实模型通过。
 
 ## 固定覆盖与判定
 

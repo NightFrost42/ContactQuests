@@ -57,7 +57,7 @@ internal object AdminCommands {
         fun count(level: QuestAudit.Level) = findings.count { it.level == level }
         source.say(Component.translatable("contactquests.command.validate.summary", quests,
             count(QuestAudit.Level.ERROR), count(QuestAudit.Level.WARNING), count(QuestAudit.Level.NOTE)))
-        findings.take(MAX_FINDINGS).forEach { source.say(line(it)) }
+        findings.take(MAX_FINDINGS).forEach { source.say(line(it, source)) }
         if (findings.size > MAX_FINDINGS) {
             source.say(Component.translatable("contactquests.command.import.more", findings.size - MAX_FINDINGS).withStyle(ChatFormatting.GRAY))
             ContactQuests.LOGGER.info("ContactQuests validate:\n{}", findings.joinToString("\n") { finding ->
@@ -67,13 +67,13 @@ internal object AdminCommands {
         return if (count(QuestAudit.Level.ERROR) == 0) 1 else 0
     }
 
-    private fun line(finding: QuestAudit.Finding): MutableComponent = Component.empty()
+    private fun line(finding: QuestAudit.Finding, source: CommandSourceStack? = null): MutableComponent = Component.empty()
         .append(Component.literal("■ ").withStyle(finding.level.color))
-        .apply { finding.quest?.let { append(link(it)).append(" ") } }
+        .apply { finding.quest?.let { append(link(it, source)).append(" ") } }
         .append(finding.message)
 
     /** 点击后在任务书里打开。 */
-    fun link(quest: Quest): Component = Component.translatable("contactquests.message.click_to_open", QuestTexts.name(quest)).withStyle {
+    fun link(quest: Quest, source: CommandSourceStack?): Component = Component.translatable("contactquests.message.click_to_open", QuestTexts.name(quest, source?.player)).withStyle {
         it.withColor(ChatFormatting.AQUA)
             .withClickEvent(ClickEvent(ClickEvent.Action.RUN_COMMAND, "/contactquests open ${quest.codeString}"))
             .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("contactquests.quest.id", quest.codeString)))

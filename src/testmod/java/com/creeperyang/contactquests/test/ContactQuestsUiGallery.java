@@ -103,7 +103,13 @@ final class ContactQuestsUiGallery {
         PAGES.put("contacts_search", () -> contacts("老"));
         PAGES.put("contacts_no_match", () -> contacts("没有这个人"));
         PAGES.put("contacts_empty", () -> contacts(""));
-        PAGES.put("edit_parcel", () -> edit(task("supply")));
+        // 教程里写的是 8 个，配图跟着教程。打开后改回来，免得影响其他页。
+        PAGES.put("edit_parcel", () -> {
+            var parcel = (ParcelTask) task("supply");
+            parcel.setCount(8);
+            edit(parcel);
+            parcel.setCount(64);
+        });
         PAGES.put("edit_letter", () -> edit(task("letter")));
         PAGES.put("edit_reward", () -> edit(choice()));
         PAGES.put("select_tag", () -> {

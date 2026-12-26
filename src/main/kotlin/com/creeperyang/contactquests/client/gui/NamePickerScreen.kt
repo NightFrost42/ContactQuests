@@ -11,11 +11,14 @@ import dev.ftb.mods.ftblibrary.ui.TextBox
 import dev.ftb.mods.ftblibrary.ui.Theme
 import dev.ftb.mods.ftblibrary.ui.VerticalSpaceWidget
 import dev.ftb.mods.ftblibrary.ui.Widget
+import dev.ftb.mods.ftblibrary.ui.WidgetType
+import dev.ftb.mods.ftblibrary.ui.input.Key
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton
 import dev.ftb.mods.ftblibrary.ui.misc.AbstractButtonListScreen
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import kotlin.math.min
+import org.lwjgl.glfw.GLFW
 
 /** 从已经用过的名字里选一个。在搜索框里输入没有用过的名字，也可以直接使用。 */
 abstract class NamePickerScreen(
@@ -35,6 +38,7 @@ abstract class NamePickerScreen(
         title = Component.translatable(titleKey)
         setHasSearchBox(true)
         setBorder(2, 2, 2)
+        focus()
     }
 
     protected abstract fun entries(): List<Entry>
@@ -53,17 +57,48 @@ abstract class NamePickerScreen(
         callback.save(false)
     }
 
-    override fun doAccept() {
+    /** 已经输入了名字就用它，不要求再去点列表里的那一行。 */
+    final override fun doAccept() {
+        val typed = if (isCreating) newName.trim() else searchText()
+        if (typed.isNotEmpty()) select(typed) else keep()
+    }
+
+    /** 什么都没输入就点了确认：保持原来的名字。 */
+    protected open fun keep() {
         callback.save(true)
     }
 
-    private fun searchText() = topPanel.widgets.filterIsInstance<TextBox>().firstOrNull()?.text?.trim().orEmpty()
+    /** 搜索框会吞掉回车和 Esc，所以在它之前处理。 */
+    override fun keyPressed(key: Key): Boolean {
+        if (!isCreating && key.`is`(GLFW.GLFW_KEY_ESCAPE)) {
+            doCancel()
+            return true
+        }
+        if (!isCreating && (key.`is`(GLFW.GLFW_KEY_ENTER) || key.`is`(GLFW.GLFW_KEY_KP_ENTER)) && searchText().isNotEmpty()) {
+            doAccept()
+            return true
+        }
+        return super.keyPressed(key)
+    }
+
+    private fun searchBox() = topPanel.widgets.filterIsInstance<TextBox>().firstOrNull()
+
+    private fun searchText() = searchBox()?.text?.trim().orEmpty()
+
+    /** FTB 的输入框有了焦点就不显示提示文字，而这里打开时就有焦点，所以自己画在光标后面。 */
+    override fun drawForeground(graphics: GuiGraphics, theme: Theme, x: Int, y: Int, w: Int, h: Int) {
+        super.drawForeground(graphics, theme, x, y, w, h)
+        val box = searchBox()?.takeIf { it.isFocused && it.text.isEmpty() } ?: return
+        val color = theme.getContentColor(WidgetType.NORMAL).withAlpha(140)
+        theme.drawString(graphics, MailUi.fit(box.ghostText, box.width - 16), box.x + 12, box.y + (box.height - 8) / 2, color, 0)
+    }
 
     /** 用输入内容新建的那一行不受筛选影响。 */
     override fun getFilterText(widget: Widget): String =
         if (widget is UseTypedButton) searchText().lowercase() else super.getFilterText(widget)
 
     override fun addButtons(panel: Panel) {
+        searchBox()?.ghostText = Component.translatable("contactquests.gui.search_or_new").string
         if (isCreating) {
             panel.add(CreationRowPanel(panel))
         } else {

@@ -14,8 +14,9 @@ import java.util.UUID
 /** 按原生明信片可渲染区域将完整长回信拆分为连续多张实卡，完整保留 AI 回复文本。 */
 object NpcPostcardLetters {
     private const val LINE_SPACING = 12
-    // 专服无客户端 Font 实例，按默认字形含加粗后的保守宽度上界估算每行字符数。
+    // 专服无客户端 Font 实例，按默认字形含加粗后的保守宽度上界估算每行能写多少。
     private const val GLYPH_WIDTH_BOUND = 12
+    private const val ASCII_WIDTH_BOUND = 8
     private const val MAX_TEXT_LENGTH = 1023
     private const val FRAGMENT_TAG = "ContactQuestsNpcLetter"
 
@@ -61,12 +62,14 @@ object NpcPostcardLetters {
         }
     }
 
-    /** 仅在完整码点边界处切分并严格控制在 Contact 1024 字符限制以内，确保 UTF-16 原文不损坏。 */
+    /**
+     * 仅在完整码点边界处切分并严格控制在 Contact 1024 字符限制以内，确保 UTF-16 原文不损坏。
+     * 后半张里有句子或单词结束的地方，就在那里换下一张。
+     */
     @JvmStatic
     fun split(text: String, width: Int, height: Int): List<String> {
         require(width >= GLYPH_WIDTH_BOUND && height >= LINE_SPACING) { "NPC postcard has no usable text area" }
         if (text.isEmpty()) return emptyList()
-        val columns = width / GLYPH_WIDTH_BOUND
         val rows = height / LINE_SPACING
         val result = mutableListOf<String>()
         val part = StringBuilder()
@@ -75,11 +78,10 @@ object NpcPostcardLetters {
             val end = offset + Character.charCount(text.codePointAt(offset))
             val previousLength = part.length
             part.append(text, offset, end)
-            if (previousLength > 0 && (part.length > MAX_TEXT_LENGTH || estimatedRows(part, columns) > rows)) {
-                part.setLength(previousLength)
-                result.add(part.toString())
-                part.setLength(0)
-                part.append(text, offset, end)
+            if (previousLength > 0 && (part.length > MAX_TEXT_LENGTH || estimatedRows(part, width) > rows)) {
+                val cut = breakAt(part, previousLength).takeIf { estimatedRows(part.substring(it), width) <= rows } ?: previousLength
+                result.add(part.substring(0, cut))
+                part.delete(0, cut)
             }
             offset = end
         }
@@ -87,11 +89,20 @@ object NpcPostcardLetters {
         return result
     }
 
+    private fun breakAt(part: CharSequence, length: Int): Int {
+        fun last(matches: (Int) -> Boolean) = (length - 1 downTo length / 2).firstOrNull(matches)
+        var cut = last { part[it] in "\n。！？…" || part[it] in ".!?" && part[it + 1].isWhitespace() }
+            ?: last { part[it] in " ，、；：" } ?: return length
+        cut++
+        while (cut < length && (part[cut] in "\"'”’」』）)" || part[cut].isWhitespace())) cut++
+        return cut
+    }
+
     /**
      * Contact 的 ReadOnlyTextBox 底层依赖 StringSplitter：仅换行符 `\n` 强制换行、仅 ASCII 空格可作为折行点，
      * 且单词溢出时会回退到上一个空格；末尾的 `\n` 只结束当前行，不会额外生成空渲染行。
      */
-    private fun estimatedRows(text: CharSequence, columns: Int): Int {
+    private fun estimatedRows(text: CharSequence, width: Int): Int {
         var rows = 0
         var start = 0
         while (start < text.length) {
@@ -102,11 +113,11 @@ object NpcPostcardLetters {
                 val point = Character.codePointAt(text, cursor)
                 if (point == '\n'.code) { cursor++; break }
                 if (point == ' '.code) lastSpace = cursor
-                if (used == columns) {
+                used += if (point in 32..126) ASCII_WIDTH_BOUND else GLYPH_WIDTH_BOUND
+                if (used > width) {
                     cursor = if (lastSpace >= start) lastSpace + 1 else cursor
                     break
                 }
-                used++
                 cursor += Character.charCount(point)
             }
             rows++

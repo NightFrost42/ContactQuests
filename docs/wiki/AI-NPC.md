@@ -54,7 +54,8 @@ If not, `/contactquests admin status` says what is wrong.
 
 ## Cost and privacy
 
-- **Every letter is one request to the provider, two when a quest is published or looked up. Retries come on top.** To save money, raise `cooldownTicks` and lower `historyTurns`.
+- **A letter usually takes one request, or two when a quest is given out. It takes up to four when the AI looks up an earlier quest first or corrects a mistake. Retries come on top.** To save money, raise `cooldownTicks` and lower `historyTurns`.
+- **Models that think before they answer charge for the thinking too.** A character like the old hunter does not need it. Set `reasoning` to `"none"` for faster and cheaper letters.
 - **There is a daily limit, so nobody can run up the bill by sending letters all day.** By default players get 100 answers each, and the server sends 1000 requests. After that, letters and items are returned with a note to write again tomorrow. See [daily limit](#daily-limit) to change it.
 - `/contactquests admin status` shows the requests sent and left today, and the tokens used. The server log also says when 80% and all of the requests are used.
 - The provider receives the persona, the name of the player, the text and items of the letter, the recent conversation, and the quest data needed for new quests. Tell your players, or run a model on your own computer.
@@ -81,9 +82,9 @@ If not, `/contactquests admin status` says what is wrong.
 | `model` | `"fixed-mock"` | Model name |
 | `reasoning` | `"default"` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 | `timeoutSeconds` | `30` | Longest time for one request (1 to 180) |
-| `maxTokens` | `1024` | Longest answer in tokens (64 to 8192) |
+| `maxTokens` | `4096` | Longest answer in tokens, including the thinking (64 to 8192). This is only a limit, you pay for what is used |
 | `maxTokensField` | `"max_tokens"` | Some newer models need `"max_completion_tokens"` |
-| `tools` | `[]` | Allowed tools: `publish_quest` creates quests, `get_quest` reads their progress |
+| `tools` | `[]` | Allowed tools: `publish_quest` creates quests, `get_quest` tells how far an earlier quest has come |
 | `userAgent` | `"Magpie/0.1.3933"` | Client name sent with requests |
 
 ### `npcs`: the characters
@@ -157,7 +158,7 @@ Inside `rewardLimits`, for **each quest** the AI creates:
 | `allowedItems` | `[]` | Only these item IDs or `#tags`. Empty means any |
 | `deniedItems` | `[]` | Never these |
 
-A quest over the limit is not created. The AI is told why and tries again.
+A quest over the limit is not created. The AI is told why and can correct it in the same letter, at most twice.
 
 ## Items sent by players
 
@@ -173,5 +174,6 @@ This also works after the character was turned off or removed.
 
 - **No answer**: look at `/contactquests admin status`, then at the server log. Usually the environment variable is missing, or the launcher was not restarted after setting it.
 - **Letters come back with a note to write tomorrow**: the [daily limit](#daily-limit) is reached. `/contactquests admin status` names the character.
+- **The log says `cut off at maxTokens`**: the answer was too long and stopped halfway. Raise `maxTokens`, or set `reasoning` to `"none"`.
 - **It talks but gives no quests**: `publish_quest` has to be in `tools` of both the provider and the NPC, and `chapterId` has to exist.
 - **Changes do nothing**: run `/reload`. After a mistake the last working content stays in use, and `/contactquests admin validate` says what is wrong.

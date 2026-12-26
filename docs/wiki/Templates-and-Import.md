@@ -53,7 +53,7 @@ Edit the file and import it again to update the quests. Players keep their progr
 | `unlock_clue` | The answer brings a clue that unlocks the next quest | `npc`, `item`, `letter`, `clue` |
 | `either_or` | Two quests, only one can be done | `firstNpc`, `firstItem`, `secondNpc`, `secondItem` |
 
-Every template needs a `key` and accepts `x`, `y` and `dependencies`. Everything else that can be changed is listed with its default under `parameters` in the template file.
+Every template needs a `key` and accepts `x`, `y` and `dependencies`. Everything else that can be changed is listed with its default under `parameters` in the template file. Without a `title`, `send_item` and `red_packet` name the quest after what goes to whom, for example “To Guildmaster: Iron Ingot ×16”.
 
 Edit the files in `templates` to change them, or copy one under a new name to make your own.
 

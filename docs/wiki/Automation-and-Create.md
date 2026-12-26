@@ -18,6 +18,7 @@ A machine works for the team it is bound to:
 
 - Place it, and it belongs to your team.
 - To let someone else or a machine place it, hold it and **sneak while right-clicking** first. This stops counting once you leave that team.
+- To place it against a hopper, sneak as well, or the hopper opens. The first sneaking right-click binds it, the second one places it.
 - Breaking it removes the binding. What is inside a dispatcher drops if a team member breaks it by hand. If anyone else, a machine or an explosion breaks it, the goods are mailed to your mailbox.
 - Only team members can open the screen. Hoppers work no matter who placed them, so keep the collector in a claimed area if you do not want others to put a hopper below it.
 - A machine you placed while playing alone stops when you join a team. Right-click it, or let a teammate do it, and it belongs to the new team.

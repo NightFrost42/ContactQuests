@@ -7,7 +7,7 @@
     "npc": null,
     "item": null,
     "count": 8,
-    "title": { "zh_cn": "寄给{npc}的包裹", "en_us": "A parcel for {npc}" },
+    "title": "",
     "description": { "zh_cn": "把东西装进包裹，寄给{npc}。", "en_us": "Pack the items into a parcel and mail it to {npc}." },
     "rewardItem": "minecraft:emerald",
     "rewardCount": 2

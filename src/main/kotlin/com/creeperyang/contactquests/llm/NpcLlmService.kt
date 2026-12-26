@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.data.DefaultReplies
 import com.creeperyang.contactquests.data.DisbandedTeams
 import com.creeperyang.contactquests.data.RewardDistributionManager
+import com.creeperyang.contactquests.quest.QuestGraphService
 import com.flechazo.contact.common.item.PostcardItem
 import com.flechazo.contact.common.item.ParcelItem
 import com.flechazo.contact.common.item.RedPacketItem
@@ -39,6 +40,11 @@ object NpcLlmService {
     private const val DISBANDED_CHECK_INTERVAL = 200L
     private const val BUSY_RETRY_TICKS = 20L
     private const val ABSENT_RETRY_TICKS = 100L
+    /** 一封信最多用几轮工具，之后只能写回信。每一轮都是一次收费的请求。 */
+    private const val MAX_TOOL_ROUNDS = 3
+    /** 告诉模型的旧任务最多几个，只取最近的。 */
+    private const val MAX_LISTED_QUESTS = 24
+    private const val REJECTED = "rejected:"
 
     /** 将整封来信（含真实明信片正文与剩余附件）加入待处理收件箱。 */
     fun receive(player: ServerPlayer, recipient: String, stacks: List<ItemStack>): List<ItemStack> {
@@ -363,6 +369,11 @@ object NpcLlmService {
                 append(describe(stack))
             }
         }.take(2000)
+        val quests = c.published.entries.mapNotNull { (key, quest) ->
+            QuestGraphService.getQuest(level, quest)?.let { key to it.rawTitle.take(80) }
+        }.takeLast(MAX_LISTED_QUESTS).toMap()
+        // 还没发过任务时没有什么可查；不给这个工具，免得白花一次请求。
+        val tools = npc.tools.intersect(provider.tools.toSet()).let { if (quests.isEmpty()) it - "get_quest" else it }
         val input = NpcLlmTransport.Input(
             c.npc,
             npc.persona,
@@ -370,9 +381,11 @@ object NpcLlmService {
             npc.reasoning.ifBlank { provider.reasoning },
             c.turns.toList(),
             c.pendingText + (if (kept.isBlank()) "" else "\n[Previously kept mail: $kept]"),
-            npc.tools.intersect(provider.tools.toSet()),
+            tools,
             NpcLlmConfig.rewardLimits(npc),
-            NpcLlmConfig.allowCheckmarkTasks(npc)
+            NpcLlmConfig.allowCheckmarkTasks(npc),
+            quests,
+            (c.pendingPlayer ?: c.lastPlayer)?.let { level.server.playerList.getPlayer(it) }?.clientInformation()?.language().orEmpty()
         )
         if (c.pendingTools.isNotEmpty()) {
             executeAndFollowUp(level, c, npc, provider, input, key, id)
@@ -380,40 +393,52 @@ object NpcLlmService {
         }
         try {
             request(level, c.npc, npc, provider) { NpcLlmTransport.call(provider, input, it) }
-                .whenComplete { response, error ->
-                    level.server.execute responseWork@{
-                        if (!level.server.isRunning || c.pendingId != id) {
-                            running.remove(key, id)
-                            return@responseWork
-                        }
-                        if (error != null) {
-                            fail(level, c, npc, key, id, error)
-                            return@responseWork
-                        }
-                        if (!authorized(c, npc, provider)) {
-                            running.remove(key, id)
-                            return@responseWork
-                        }
-                        if (response.tools.isEmpty()) {
-                            complete(level, c, npc, provider, response, key, id)
-                            return@responseWork
-                        }
-                        c.toolReplyText = response.text
-                        c.toolMailPolicy = response.mailPolicy.orEmpty()
-                        response.tools.forEach {
-                            c.pendingTools.add(NpcLlmSavedData.ToolState(it.id, it.name, it.arguments.toString()))
-                        }
-                        // 存进对话，重启后按原来的工具参数继续。不单独提前写盘：对话要和信件、背包一起保存，
-                        // 否则服务器被强制结束后，会有一部分退回到上次保存时，另一部分没有。
-                        NpcLlmSavedData.get(level).setDirty()
-                        executeAndFollowUp(level, c, npc, provider, input, key, id)
-                    }
-                }
+                .whenComplete { response, error -> level.server.execute { answered(level, c, npc, provider, input, key, id, response, error) } }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             // 队列已持久化，待工作线程池空闲时自动重试
             running.remove(key, id)
             c.retryAfterTick = level.gameTime + BUSY_RETRY_TICKS
         }
+    }
+
+    /** 服务商答复之后：写好了回信就投递，要用工具就先执行，再把结果交回去。 */
+    private fun answered(
+        level: ServerLevel,
+        c: NpcLlmSavedData.Conversation,
+        npc: NpcLlmConfig.Npc,
+        provider: NpcLlmConfig.Provider,
+        input: NpcLlmTransport.Input,
+        key: String,
+        id: UUID,
+        response: NpcLlmTransport.Response?,
+        error: Throwable?
+    ) {
+        if (!level.server.isRunning || c.pendingId != id) {
+            running.remove(key, id)
+            return
+        }
+        if (error != null || response == null) {
+            fail(level, c, npc, key, id, error)
+            return
+        }
+        if (response.tools.isEmpty()) {
+            complete(level, c, npc, provider, response, key, id)
+            return
+        }
+        if (!authorized(c, npc, provider)) {
+            running.remove(key, id)
+            return
+        }
+        val round = (c.pendingTools.lastOrNull()?.round ?: -1) + 1
+        c.toolReplyText = response.text
+        c.toolMailPolicy = response.mailPolicy.orEmpty()
+        response.tools.forEach {
+            c.pendingTools.add(NpcLlmSavedData.ToolState(it.id, it.name, it.arguments.toString(), null, round))
+        }
+        // 存进对话，重启后按原来的工具参数继续。不单独提前写盘：对话要和信件、背包一起保存，
+        // 否则服务器被强制结束后，会有一部分退回到上次保存时，另一部分没有。
+        NpcLlmSavedData.get(level).setDirty()
+        executeAndFollowUp(level, c, npc, provider, input, key, id)
     }
 
     private fun executeAndFollowUp(
@@ -449,24 +474,24 @@ object NpcLlmService {
             if (state.result == null) {
                 state.result = runCatching {
                     NpcLlmTools.execute(level, player, c, npc, provider, tool)
-                }.fold({ it }, { "rejected: ${it.message.orEmpty().take(240)}" })
+                }.fold({ it }, { "$REJECTED ${it.message.orEmpty().take(240)}" })
                 NpcLlmSavedData.get(level).setDirty()
             }
         }
-        val results = c.pendingTools.map { it.result.orEmpty() }
-        val response = NpcLlmTransport.Response(c.toolReplyText, tools, c.toolMailPolicy.takeUnless { it.isBlank() })
+        val turns = c.pendingTools.zip(tools).groupBy { it.first.round }.values
+        val rounds = turns.mapIndexed { index, calls ->
+            val last = index == turns.size - 1
+            NpcLlmTransport.Round(
+                NpcLlmTransport.Response(if (last) c.toolReplyText else "", calls.map { it.second }, c.toolMailPolicy.takeUnless { !last || it.isBlank() }),
+                calls.map { it.first.result.orEmpty() }
+            )
+        }
+        // 只查了旧任务，或者发布被驳回时，再给它机会发布或改正；发布成功后只剩写回信。
+        val published = c.pendingTools.any { it.name == "publish_quest" && it.result?.startsWith(REJECTED) == false }
+        val more = if (published || rounds.size >= MAX_TOOL_ROUNDS) emptySet() else input.tools
         try {
-            request(level, c.npc, npc, provider) { NpcLlmTransport.followUp(provider, input, response, results, it) }
-                .whenComplete { finalResponse, finalError ->
-                    level.server.execute followupWork@{
-                        if (!level.server.isRunning || c.pendingId != id) {
-                            running.remove(key, id)
-                            return@followupWork
-                        }
-                        if (finalError != null) fail(level, c, npc, key, id, finalError)
-                        else complete(level, c, npc, provider, finalResponse, key, id)
-                    }
-                }
+            request(level, c.npc, npc, provider) { NpcLlmTransport.followUp(provider, input, rounds, more, it) }
+                .whenComplete { response, error -> level.server.execute { answered(level, c, npc, provider, input, key, id, response, error) } }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             // 工具结果已持久化，仅需在空闲时重试最终回复轮次
             running.remove(key, id)

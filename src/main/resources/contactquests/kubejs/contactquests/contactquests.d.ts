@@ -1054,3 +1054,16 @@ declare namespace ContactEvents {
   /** 登记明信片里的占位符。 / Registers placeholders for postcards. */
   function registerReplacers(handler: (event: ContactQuestsTypes.RegisterReplacersEvent) => void): void
 }
+
+// ---------- 和 ProbeJS 一起使用 / Together with ProbeJS ----------
+//
+// ProbeJS 也会给下面这些类生成声明，但只写成“任意对象”，还会盖过这个文件。让它改用上面的类型，补全和检查才照常。
+// ProbeJS declares the classes below as well, but only as "any object", and its version would win over this file.
+// This points it to the types above, so that completion and checks keep working.
+declare module '@package/com/creeperyang/contactquests/compat/kubejs' {
+  export type $QuestBatchJS = ContactQuestsTypes.QuestBatch
+  export type $MailReceivedEventJS = ContactQuestsTypes.MailReceivedEvent
+  export type $QuestStateEventJS = ContactQuestsTypes.QuestStateEvent
+  export type $ContactKubeJSPlugin$RegisterReplacersEvent = ContactQuestsTypes.RegisterReplacersEvent
+  export type $ContactKubeJSPlugin = typeof ContactQuests
+}

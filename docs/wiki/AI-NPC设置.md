@@ -54,7 +54,8 @@
 
 ## 花费和安全
 
-- **每封信向服务商请求一次；发布或查询委托时请求两次，失败重试另算。** 想省钱，把 `cooldownTicks` 调大，把 `historyTurns` 调小。
+- **一封信通常请求一次，发布委托时两次；AI 先查旧委托，或者填错了要改时，最多四次。失败重试另算。** 想省钱，把 `cooldownTicks` 调大，把 `historyTurns` 调小。
+- **会先“思考”再回答的模型，思考的内容也收费。** 老猎人这样的角色用不着，把 `reasoning` 写成 `"none"`，更快也更便宜。
 - **每天有上限，刷信也不会一直花钱。** 默认每位玩家 100 封回信，全服 1000 次请求。超过后信和物品会退回，附一句“明天再寄来吧”。要改就看[每天的上限](#每天的上限)。
 - `/contactquests admin status` 显示今天请求了几次、还剩几次、用了多少 token。用到八成和用完时，服务器日志也会提示。
 - 会发给服务商的内容：角色设定、玩家的名字、来信的文字和物品、最近几轮对话，以及发布委托需要的任务信息。介意的服务器请告诉玩家，或使用本机的模型。
@@ -81,9 +82,9 @@
 | `model` | `"fixed-mock"` | 模型名 |
 | `reasoning` | `"default"` | 思考强度，可以写 `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max` |
 | `timeoutSeconds` | `30` | 一次请求最多等多少秒（1 到 180） |
-| `maxTokens` | `1024` | 一次最多生成多少 token（64 到 8192） |
+| `maxTokens` | `4096` | 一次最多生成多少 token，思考的内容也算（64 到 8192）。只是上限，用多少收多少 |
 | `maxTokensField` | `"max_tokens"` | 部分新模型要改成 `"max_completion_tokens"` |
-| `tools` | `[]` | 允许使用的工具：`publish_quest` 发布委托，`get_quest` 查看委托进度 |
+| `tools` | `[]` | 允许使用的工具：`publish_quest` 发布委托，`get_quest` 查看它发过的委托完成得怎样 |
 | `userAgent` | `"Magpie/0.1.3933"` | 请求时使用的客户端标识 |
 
 ### `npcs`：每个角色
@@ -157,7 +158,7 @@
 | `allowedItems` | `[]` | 只能给这些，写物品 ID 或 `#标签`。空着表示不限 |
 | `deniedItems` | `[]` | 不能给这些 |
 
-超出限制的委托不会发布，原因会告诉 AI，让它改了再发。
+超出限制的委托不会发布，原因会告诉 AI，它可以在同一封信里改好再发，最多改两次。
 
 ## 玩家寄来的物品
 
@@ -173,5 +174,6 @@ AI 可以决定收下、退回、随下次报酬一起寄回，或者处理掉�
 
 - **一直没有回信**：先看 `/contactquests admin status`，再看服务器日志里的原因。最常见的是环境变量没设置，或设置后没有重启启动器。
 - **信和物品被退回，说明天再寄**：到了[每天的上限](#每天的上限)，`/contactquests admin status` 会列出是哪个角色。
+- **日志里写着 `cut off at maxTokens`**：回答太长，写到一半被截断了。把 `maxTokens` 调大，或者把 `reasoning` 写成 `"none"`。
 - **会聊天，但不发委托**：`providers` 和 `npcs` 两处的 `tools` 都要写 `publish_quest`，`chapterId` 要对应存在的章节。
 - **改了配置没反应**：执行 `/reload`。文件写错时会沿用上一次正确的内容，`/contactquests admin validate` 会写明错在哪里。

@@ -42,15 +42,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -747,7 +744,18 @@ public final class ContactQuestsExtendedGameTests {
                             && defIds.contains(ChoiceTemplateConfig.INSTANCE.selectForLocale("default", "fr_fr", rnd).getId()),
                     "ChoiceTemplateConfig locale resolution picked wrong group");
 
-            alice.updateOptions(new ClientInformation("en_us", 8, ChatVisiblity.FULL, true, 0, HumanoidArm.RIGHT, false, true));
+            // 发给玩家的任务名按玩家自己的语言，没有这种语言时用默认语言。
+            var title = com.creeperyang.contactquests.quest.QuestTexts.Key.TITLE;
+            var texts = com.creeperyang.contactquests.quest.QuestTexts.INSTANCE;
+            texts.set(quest, new com.creeperyang.contactquests.quest.QuestTexts.Entry(file.getLocale(), title), "Bread for the village");
+            texts.set(quest, new com.creeperyang.contactquests.quest.QuestTexts.Entry("zh_cn", title), "给村里送面包");
+            var shownTitles = new ArrayList<String>();
+            for (String language : List.of("zh_cn", "fr_fr", "en_us")) {
+                ContactQuestsMailTextGameTests.speak(alice, language);
+                shownTitles.add(texts.name(quest, alice).getString());
+            }
+            helper.assertTrue(shownTitles.equals(List.of("给村里送面包", "Bread for the village", "Bread for the village")),
+                    "Quest names in chat ignore the player's language: " + shownTitles);
             ParcelChoiceReward enChoice = new ParcelChoiceReward(file.newID(), quest);
             enChoice.setTable(table);
             enChoice.setTargetAddressee(npc);

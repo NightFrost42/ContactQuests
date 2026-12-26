@@ -1551,6 +1551,7 @@ public final class ContactQuestsClientTestController {
             };
             clickContextMenuEntry(title);
             acceptItemSelector(itemForName(itemName, count));
+            if (!type.equals("postcard")) acceptNewObjectSettings();
             result.put("editorTaskSelector." + type, result.get("editorSelectorScreen"));
             editorUiTaskActions++;
         } catch (Exception exception) {
@@ -1578,11 +1579,23 @@ public final class ContactQuestsClientTestController {
             clickContextMenuEntry(title);
             if (type.equals("parcel_random") || type.equals("parcel_all_table")) acceptRewardTableSelector();
             else acceptItemSelector(itemForName(itemName, count));
+            if (!type.equals("postcard")) acceptNewObjectSettings();
             result.put("editorRewardSelector." + type, result.get("editorSelectorScreen"));
             editorUiRewardActions++;
         } catch (Exception exception) {
             finish(false, "failed to create UI reward " + type + ": " + exception.getMessage());
         }
+    }
+
+    /** 选好物品或奖励表后会接着打开设置，点了确认才建出来。明信片没有选物品这一步，直接就是设置。 */
+    private static void acceptNewObjectSettings() throws Exception {
+        Object editor = ((dev.ftb.mods.ftblibrary.ui.IScreenWrapper) Minecraft.getInstance().screen).getGui();
+        if (!(editor instanceof dev.ftb.mods.ftblibrary.config.ui.EditConfigScreen)) {
+            throw new IllegalStateException("The settings of the new object did not open: " + editor.getClass().getName());
+        }
+        Method accept = findMethod(editor.getClass(), "doAccept");
+        accept.setAccessible(true);
+        accept.invoke(editor);
     }
 
     private static void acceptRewardTableSelector() throws Exception {
