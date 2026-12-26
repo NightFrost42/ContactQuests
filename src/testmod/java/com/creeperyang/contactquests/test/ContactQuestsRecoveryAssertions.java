@@ -12,11 +12,11 @@ import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.data.TaskDeliverySavedData;
 import com.creeperyang.contactquests.machine.AddressedParcel;
 import com.creeperyang.contactquests.machine.DispatchStrategy;
-import com.creeperyang.contactquests.machine.MailCollectorBlockEntity;
 import com.creeperyang.contactquests.machine.MailDispatcherBlockEntity;
 import com.creeperyang.contactquests.machine.MailMachineBlockEntity;
 import com.creeperyang.contactquests.order.OrderBoard;
 import com.creeperyang.contactquests.order.OrderMarks;
+import com.creeperyang.contactquests.order.OrderReceipts;
 import com.creeperyang.contactquests.order.OrderSavedData;
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward;
 import com.creeperyang.contactquests.quest.reward.RedPacketReward;
@@ -70,7 +70,9 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.nbt.TagParser;
+import net.minecraft.world.Container;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -87,8 +89,9 @@ public final class ContactQuestsRecoveryAssertions {
     private static final int KILLED = 137, QUESTS = 80, START = 640, STONES = 256;
     private static final String CHAPTER = "cqtest:recovery", NPC = "CQRecovery", ORDERS = "cq_recovery";
     private static final Path STAGES = Path.of("recovery-stages.txt"), MACHINES = Path.of("recovery-machines.txt");
-    /** 邮筒、寄件台，隔一段再放取件台和队伍的邮箱。所在区块一直加载。 */
-    private static final BlockPos POSTBOX = new BlockPos(8, 120, 8), DISPATCHER = POSTBOX.east(), COLLECTOR = POSTBOX.south(3), MAILBOX = COLLECTOR.east();
+    /** 邮筒、寄件台，隔一段再放取件台和队伍的邮箱，取件台下面用漏斗接到木桶里。所在区块一直加载。 */
+    private static final BlockPos POSTBOX = new BlockPos(8, 120, 8), DISPATCHER = POSTBOX.east(), COLLECTOR = POSTBOX.south(3), MAILBOX = COLLECTOR.east(),
+            HOPPER = COLLECTOR.below(), BARREL = HOPPER.below();
     private static final Set<String> EXPECTED = Set.of("TASK", "TRANSIT", "FULL", "NPC", "CHOICE", "HELD", "LOST_WORK", "ORDER");
 
     private static final Random random = new Random(20260000L + ROUND);
@@ -210,12 +213,14 @@ public final class ContactQuestsRecoveryAssertions {
         dispatcher.getInventory().setItem(16, new ItemStack(ModMachines.INSTANCE.getDISPATCH_UPGRADE().get()));
         dispatcher.setStrategy(DispatchStrategy.ROTATE, false);
         ContactQuestsMailMachineGameTests.place(level, COLLECTOR, ModMachines.INSTANCE.getCOLLECTOR().get(), team, owner);
+        level.setBlock(HOPPER, Blocks.HOPPER.defaultBlockState(), 3);
+        level.setBlock(BARREL, Blocks.BARREL.defaultBlockState(), 3);
     }
 
     private static MailDispatcherBlockEntity dispatcher(ServerLevel level) { return (MailDispatcherBlockEntity) level.getBlockEntity(DISPATCHER); }
-    private static List<MailMachineBlockEntity> machines(ServerLevel level) { return List.of(dispatcher(level), (MailCollectorBlockEntity) level.getBlockEntity(COLLECTOR)); }
+    private static List<BlockEntity> machines(ServerLevel level) { return java.util.stream.Stream.of(DISPATCHER, COLLECTOR, HOPPER, BARREL).map(level::getBlockEntity).toList(); }
 
-    /** 区块、任务、邮件和队伍在同一刻写完，另外记下两台机器此刻的全部数据。 */
+    /** 区块、任务、邮件和队伍在同一刻写完，另外记下两台机器、漏斗和木桶此刻的全部数据。 */
     private static void save(ServerLevel level) throws Exception {
         level.getServer().saveEverything(true, true, true);
         Files.write(MACHINES, machines(level).stream().map(machine -> machine.saveWithFullMetadata(level.registryAccess()).toString()).toList());
@@ -224,17 +229,18 @@ public final class ContactQuestsRecoveryAssertions {
     /** 重新启动后，绑定、缓冲、材料、升级、策略和轮流位置都和最后一次存盘时一样。 */
     private static void machinesAsSaved(ServerLevel level) throws Exception {
         var saved = Files.readAllLines(MACHINES);
-        for (int i = 0; i < 2; i++) {
-            var now = machines(level).get(i).saveWithFullMetadata(level.registryAccess());
+        for (int i = 0; i < saved.size(); i++) {
+            var machine = machines(level).get(i);
+            var now = machine.saveWithFullMetadata(level.registryAccess());
             if (!TagParser.parseTag(saved.get(i)).equals(now)) throw new IllegalStateException("A machine changed over the restart: " + saved.get(i) + " became " + now);
-            if (!team.getId().equals(machines(level).get(i).getTeam())) throw new IllegalStateException("A machine lost its team");
+            if (machine instanceof MailMachineBlockEntity mail && !team.getId().equals(mail.getTeam())) throw new IllegalStateException("A machine lost its team");
         }
         if (dispatcher(level).getStrategy() != DispatchStrategy.ROTATE || !MailDispatcherBlockEntity.Companion.isUpgraded(dispatcher(level).getInventory()))
             throw new IllegalStateException("The dispatcher lost its upgrade or strategy");
         // 最后一轮开始前，两台机器都要真的做过事。
         if (!LAST) return;
-        boolean used = TagParser.parseTag(saved.get(0)).getLong("LastTask") != 0 && machines(level).get(1).getInventory().countItem(Items.EMERALD) > 0;
-        ContactQuestsTestServerController.recordCase("server.recovery.machines", used, "After five kills both machines had exactly their saved contents: " + String.join(" | ", saved));
+        boolean used = TagParser.parseTag(saved.get(0)).getLong("LastTask") != 0 && ((Container) level.getBlockEntity(BARREL)).countItem(Items.EMERALD) > 0;
+        ContactQuestsTestServerController.recordCase("server.recovery.machines", used, "After five kills both machines, the hopper and the barrel had exactly their saved contents: " + String.join(" | ", saved));
     }
 
     /** 从机器的接口送进煤，有时装在写好地址的机械动力包裹里，还夹着没人要的钻石。包装材料不参与核对，随时补满。 */
@@ -285,7 +291,7 @@ public final class ContactQuestsRecoveryAssertions {
     /** 每次存盘前都有一份寄件刚好赶在更换之前，所以强制结束时总有已截止、还在路上的订单。 */
     private static void sendBeforeDeadline(ServerLevel level) {
         changeOrders(level);
-        sendOrder();
+        sendOrder(1 + random.nextInt(2));
         changeOrders(level);
     }
 
@@ -296,12 +302,10 @@ public final class ContactQuestsRecoveryAssertions {
         Ledger.get(level).setDirty();
     }
 
-    /** 一份寄件正好做完一个订单；两个订单都有人寄过时，由 NPC 收着再退回。 */
-    private static void sendOrder() {
-        var player = anyone();
-        var stones = take(player, Items.COBBLESTONE, 2);
-        if (stones.getCount() == 2) mail(player, new SimpleContainer(stones));
-        else if (!stones.isEmpty()) player.getInventory().add(stones);
+    /** 一份寄件正好做完一个订单，只寄一个时要靠后面的凑够，凑不够就在截止后退回；两个订单都有人寄过时，由 NPC 收着再退回。 */
+    private static void sendOrder(int amount) {
+        var stones = take(anyone(), Items.COBBLESTONE, amount);
+        if (!stones.isEmpty()) mail(anyone(), new SimpleContainer(stones));
     }
 
     /** 和真正的自动保存一样，排在本 tick 的领奖和寄件之后、模组的 tick 处理之前。 */
@@ -351,7 +355,7 @@ public final class ContactQuestsRecoveryAssertions {
         var ledger = Ledger.get(level);
         ContactQuestsTestServerController.recordCase("server.recovery.orders", seen.contains("ORDER") && ledger.done.size() >= ROUND && ledger.serial > ROUND,
                 "Rotating orders changed " + ledger.serial + " times across " + ROUND + " starts; " + ledger.done.size()
-                        + " finished, each paid once: " + found(level, Items.QUARTZ) + " quartz, " + found(level, Items.AMETHYST_SHARD) + " amethyst shards");
+                        + " finished, each paid once: " + found(level, Items.QUARTZ) + " quartz, " + found(level, Items.AMETHYST_SHARD) + " amethyst shards; everything else was sent back");
         team = null;
         event.getServer().halt(false);
     }
@@ -384,7 +388,7 @@ public final class ContactQuestsRecoveryAssertions {
             case 3, 4 -> claim(level);
             case 5 -> choose(level);
             case 6 -> { if (random.nextInt(4) == 0) collect(false); }
-            case 7 -> { if (random.nextInt(4) == 0) sendOrder(); }
+            case 7 -> { if (random.nextInt(4) == 0) sendOrder(1 + random.nextInt(2)); }
             default -> run(level, false, batch -> batch.quest(CHAPTER, CHAPTER + "/" + random.nextInt(QUESTS), Map.of("subtitle", "Edited " + tick)));
         }
     }
@@ -489,9 +493,9 @@ public final class ContactQuestsRecoveryAssertions {
 
     private static int found(ServerLevel level, Item item) {
         int total = found(level, players, team.getId(), NPC, item);
-        for (var machine : machines(level)) {
-            for (int slot = 0; slot < machine.getInventory().getContainerSize(); slot++) {
-                for (var stack : opened(machine.getInventory().getItem(slot))) total += count(stack, item);
+        for (var container : List.of(dispatcher(level).getInventory(), (Container) level.getBlockEntity(HOPPER), (Container) level.getBlockEntity(BARREL))) {
+            for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                for (var stack : opened(container.getItem(slot))) total += count(stack, item);
             }
         }
         return total;
@@ -552,6 +556,9 @@ public final class ContactQuestsRecoveryAssertions {
             if (quest == null || OrderMarks.closed(quest) == order.getOpen()) problems.add("the order " + order.getKey() + " is " + (quest == null ? "missing" : "not in the right state"));
             else if (!ledger.done.contains(quest.id)) for (var task : quest.getTasks()) ordered += progress().getProgress(task);
         }
+        // 底账和进度、在途的寄件一直对得上，截止后才能一个不差地退回去。
+        compare(problems, "goods on record for the orders", ordered, OrderReceipts.Companion.get(level.getServer()).getReceipts().stream()
+                .flatMap(receipt -> receipt.getItems().stream()).mapToLong(ItemStack::getCount).sum());
         compare(problems, "changes of the orders", ledger.serial, orders(level).getSerial());
         compare(problems, "orders in the quest book", live.size(), ServerQuestFile.INSTANCE.getAllChapters().stream()
                 .flatMap(chapter -> chapter.getQuests().stream()).filter(quest -> quest.getTags().contains("cq_orders")).count());

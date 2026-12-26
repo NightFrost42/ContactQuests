@@ -7,6 +7,7 @@ import com.creeperyang.contactquests.config.ConfigFiles
 import com.creeperyang.contactquests.data.TaskDeliverySavedData
 import com.creeperyang.contactquests.order.OrderSavedData.Group
 import com.creeperyang.contactquests.order.OrderSavedData.Live
+import com.creeperyang.contactquests.order.OrderSavedData.Owed
 import com.creeperyang.contactquests.quest.QuestFiles
 import com.creeperyang.contactquests.quest.QuestGraphBatch
 import com.creeperyang.contactquests.quest.QuestKeys
@@ -17,7 +18,6 @@ import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.TeamData
-import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import net.minecraft.server.MinecraftServer
 import net.minecraft.util.RandomSource
 import net.neoforged.fml.loading.FMLPaths
@@ -25,10 +25,14 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.nameWithoutExtension
+import net.minecraft.ChatFormatting
+import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
 
 /**
  * 按 `config/contactquests/orders` 里的文件定时更换订单。
  * 换下来的订单如果还有在途邮件，或者有人没领奖励，就先停止收件，等处理完再删除，所以截止前寄出的都算数。
+ * 没凑够数量的，原物由 [OrderReceipts] 退回；没上线的人没领的奖励记进 [OrderSavedData.Owed]，上线后再补。
  */
 internal class OrderBoard(
     private val server: MinecraftServer,
@@ -47,6 +51,9 @@ internal class OrderBoard(
     /** 上一次没能换成的原因。 */
     private val failed = hashMapOf<String, List<String>>()
 
+    /** 放不回任务书的旧订单，下次读取文件之前不再尝试。 */
+    private val unusable = hashSetOf<String>()
+
     /** 正在执行的一批改动，以及要更新标题和图标的章节。几组订单可以共用一个章节，所以要记下哪些已经写过。 */
     private class Page(val batch: QuestGraphBatch, val outdated: Set<String> = emptySet()) {
         val described = hashSetOf<String>()
@@ -62,6 +69,7 @@ internal class OrderBoard(
         val file = quests ?: return
         files.clear()
         failed.clear()
+        unusable.clear()
         problems.clear()
         val changed = hashSetOf<String>()
         for (path in QuestFiles.list(folder)) {
@@ -147,7 +155,7 @@ internal class OrderBoard(
 
     /** 带着我们的标记、但不属于这个存档的任务，以及已经没有用的章节。 */
     private fun strangers(file: ServerQuestFile): List<QuestObjectBase> {
-        val own = saved.groups.values.flatMap { it.live }.flatMapTo(hashSetOf()) { live -> definitions(live).map { id(it) } }
+        val own = saved.groups.values.flatMap { it.live }.flatMapTo(hashSetOf(), ::ids)
         val used = saved.groups.filter { (name, group) -> name in files || group.live.isNotEmpty() }.values.map { it.chapter }
         val usedIds = used.mapNotNullTo(hashSetOf()) { QuestKeys.find(file, it, Kind.CHAPTER)?.id }
         return file.allChapters.flatMap { chapter ->
@@ -156,9 +164,8 @@ internal class OrderBoard(
         }
     }
 
-    private fun definitions(live: Live): List<Map<String, Any?>> = QuestFiles.maps(QuestValues.read(live.quests), "quests")
-    private fun id(definition: Map<String, Any?>) = QuestKeys.definedId(Kind.QUEST, definition["key"] as String)
-    private fun quests(live: Live): List<Quest> = definitions(live).mapNotNull { quests?.getBase(id(it)) as? Quest }
+    private fun ids(live: Live) = live.definitions.map { QuestKeys.definedId(Kind.QUEST, it["key"] as String) }
+    private fun quests(live: Live): List<Quest> = ids(live).mapNotNull { quests?.getBase(it) as? Quest }
 
     /** 定义 [orders]。正在收件的排成一行，已截止的排在下面一行。 */
     private fun place(page: Page, name: String, orders: List<Live>, due: Long) {
@@ -171,9 +178,8 @@ internal class OrderBoard(
         for (row in orders.groupBy { it.open }) {
             var x = left
             row.value.forEach { live ->
-                val definitions = definitions(live)
-                val columns = definitions.map { number(it["x"]) }
-                definitions.forEach { quest ->
+                val columns = live.definitions.map { number(it["x"]) }
+                live.definitions.forEach { quest ->
                     val placed = mapOf("x" to x + number(quest["x"]) - columns.min(), "y" to top + number(quest["y"]) + if (row.key) 0.0 else CLOSED_ROW)
                     page.batch.quest(chapterKey, quest["key"] as String, quest - "key" + placed + marks(quest, live, setting, due))
                 }
@@ -186,7 +192,8 @@ internal class OrderBoard(
 
     private fun marks(quest: Map<String, Any?>, live: Live, setting: OrderFile?, due: Long): Map<String, Any?> {
         val own = (quest["tags"] as? Collection<*>).orEmpty() + mark
-        if (!live.open) return mapOf("tags" to own, "requiredTags" to listOf(OrderMarks.CLOSED), "tagMode" to "ALL", "hideWithoutTags" to true)
+        // 截止后不能再重复做，否则领完奖励进度会清空。
+        if (!live.open) return mapOf("tags" to own, "requiredTags" to listOf(OrderMarks.CLOSED), "tagMode" to "ALL", "hideWithoutTags" to true, "canRepeat" to false)
         return mapOf("tags" to if (setting == null) own else own + OrderMarks.deadline(setting.period, due))
     }
 
@@ -232,6 +239,8 @@ internal class OrderBoard(
                 apply { place(Page(it), name, group.live, group.due) }
             }
         }
+        OrderReceipts.get(server).settle(server, mark) { saved.groups.values.flatMap { it.live }.filter { it.open }.flatMapTo(hashSetOf(), ::ids) }
+        repay(time)
         sweep(time)
     }
 
@@ -243,7 +252,7 @@ internal class OrderBoard(
         val group = saved.groups.getValue(name)
         val leaving = group.live.filter { it.open }
         val busy = busy()
-        val held = leaving.associateWith { live -> quests(live).associateWith { busy(it, true) }.filterValues { it.isNotEmpty() } }.filterValues { it.isNotEmpty() }
+        val held = leaving.associateWith { live -> quests(live).associateWith { busy(it, false) }.filterValues { it.isNotEmpty() } }.filterValues { it.isNotEmpty() }
         val drawn = file?.let { draw(it, group.cursor, leaving.mapTo(hashSetOf()) { live -> live.text }, level.random) }.orEmpty()
         val serial = group.serial + 1
         val fresh = drawn.mapIndexed { index, order ->
@@ -284,45 +293,105 @@ internal class OrderBoard(
         return emptyList()
     }
 
-    /** 还需要保留某个任务的队伍：有邮件在路上，或者（第二个参数为 true 时）完成后还没有领完奖励。 */
+    /** 还需要保留某个任务的队伍：有邮件在路上，或者完成后还没有领完奖励。第二个参数为 true 时，不等没上线的人来领。 */
     private fun busy(): (Quest, Boolean) -> Set<TeamData> {
         val file = quests!!
         val waiting = TaskDeliverySavedData[level].pending().mapNotNullTo(hashSetOf()) { (mail) -> mail.teamId?.let { it to mail.taskId } }
-        return { quest, rewards ->
-            file.allTeamData.filterTo(linkedSetOf()) { team -> quest.tasks.any { team.teamId to it.id in waiting } || rewards && team.isCompleted(quest) && unclaimed(team, quest) }
+        return { quest, online ->
+            file.allTeamData.filterTo(linkedSetOf()) { team -> quest.tasks.any { team.teamId to it.id in waiting } ||
+                OrderRewards.unclaimed(team, quest).any { !online || OrderRewards.receiver(file, it) != null } }
         }
     }
 
-    private fun unclaimed(team: TeamData, quest: Quest): Boolean {
-        if (quest.rewards.isEmpty()) return false
-        val members = FTBTeamsAPI.api().manager.getTeamByID(team.teamId).orElse(null)?.members ?: return false
-        return quest.rewards.any { reward ->
-            if (reward.isTeamReward) members.none { team.isRewardClaimed(it, reward) } else members.any { !team.isRewardClaimed(it, reward) }
-        }
-    }
-
-    /** 删掉已经处理完的旧订单。没人来领的奖励最多等 [KEEP_DAYS] 天，在途的邮件一直等到送达。 */
+    /**
+     * 删掉已经处理完的旧订单。在途的邮件一直等到送达；奖励过了 [KEEP_DAYS] 天，就只等在线的人来领，
+     * 其他人的先记下来，任务书才不会越积越长。
+     */
     private fun sweep(time: OrderTime) {
         if (saved.groups.values.all { group -> group.live.all { it.open } }) return
+        val file = quests!!
         val busy = busy()
         for (group in saved.groups.values) {
-            val done = group.live.filter { !it.open && finished(it, time, busy) }
-            if (done.isEmpty() || apply { batch -> done.flatMap(::quests).forEach { batch.remove(it.codeString) } }.isNotEmpty()) continue
+            val done = group.live.filter { !it.open && finished(group, it, time, busy) }
+            if (done.isEmpty()) continue
+            val old = done.flatMap(::quests)
+            val owed = done.associateWith { live -> quests(live).flatMap { quest -> file.allTeamData.flatMap { OrderRewards.unclaimed(it, quest) } } }
+            if (apply { batch -> old.forEach { batch.remove(it.codeString) } }.isNotEmpty()) continue
+            OrderRewards.forget(file, old)
             group.live.removeAll(done)
+            for ((live, debts) in owed.filterValues { it.isNotEmpty() }) {
+                val order = group.owed.find { it.key == live.key } ?: Owed(live.key, live.quests, mutableListOf()).also(group.owed::add)
+                order.debts += debts.filter { debt -> order.debts.none { it.quest == debt.quest && it.player == debt.player && it.shared == debt.shared } }
+            }
             saved.setDirty()
         }
     }
 
     /** 顺便收回已经用不到的放行，免得做完的人一直看到旧订单。 */
-    private fun finished(live: Live, time: OrderTime, busy: (Quest, Boolean) -> Set<TeamData>): Boolean {
-        val rewards = time.millis - live.closedAt < KEEP_DAYS * 24 * OrderPeriod.HOUR
+    private fun finished(group: Group, live: Live, time: OrderTime, busy: (Quest, Boolean) -> Set<TeamData>): Boolean {
+        val file = quests!!
+        // 刚放回来的，等下一次补给他。
+        if (group.owed.any { order -> order.key == live.key && order.debts.any { OrderRewards.receiver(file, it) != null } }) return false
+        val online = time.millis - live.closedAt >= KEEP_DAYS * 24 * OrderPeriod.HOUR
         return quests(live).map { quest ->
-            val teams = busy(quest, rewards)
-            quests!!.allTeamData.filter { it !in teams }.map { (it as Any) as ITeamDataExtension }
-                .filter { it.`contactQuests$isQuestForced`(quest.id) }.forEach { it.`contactQuests$unforceQuest`(quest.id) }
+            val teams = busy(quest, online)
+            file.allTeamData.forEach { if (it in teams) OrderRewards.show(it, quest) else OrderRewards.hide(it, quest) }
             teams
         }.all { it.isEmpty() }
     }
+
+    /**
+     * 以前没领奖励的人上线了：先把订单放回任务书，下一次再恢复完成状态并补发，这样客户端收到进度时已经有这个任务。
+     * 自动寄出的奖励马上寄，要亲手领的等他来领。每人一次最多放回 [MAX_RETURNED] 个，领完再放后面的。
+     */
+    private fun repay(time: OrderTime) {
+        if (saved.groups.values.all { it.owed.isEmpty() }) return
+        val file = quests!!
+        val back = linkedMapOf<ServerPlayer, Int>()
+        val shown = hashMapOf<UUID, Int>()
+        for ((name, group) in saved.groups) {
+            val returning = mutableListOf<Live>()
+            for (order in group.owed.toList()) {
+                val live = group.live.find { it.key == order.key }
+                for (debt in order.debts.toList()) {
+                    val receiver = OrderRewards.receiver(file, debt) ?: continue
+                    if (live != null) {
+                        // 被人从编辑器里删掉了的，重新读取文件时会补回来，到时再补给他。
+                        val quest = file.getBase(debt.quest) as? Quest ?: continue
+                        OrderRewards.pay(file, quest, debt, receiver)
+                        if (owes(receiver, quest)) back.merge(receiver.player, 1, Int::plus)
+                        order.debts.remove(debt)
+                        saved.setDirty()
+                        continue
+                    }
+                    if (order.key in unusable || returning.any { it.key == order.key }) continue
+                    val amount = shown.getOrPut(receiver.player.uuid) {
+                        saved.groups.values.sumOf { all -> all.live.filter { !it.open }.count { old -> quests(old).any { owes(receiver, it) } } }
+                    }
+                    if (amount >= MAX_RETURNED) continue
+                    shown[receiver.player.uuid] = amount + 1
+                    returning += Live(order.key, order.quests, "", time.millis)
+                }
+                if (order.debts.isEmpty()) group.owed.remove(order)
+            }
+            returning.removeIf { live ->
+                val errors = QuestGraphBatch.run(level, true) { place(Page(it), name, listOf(live), group.due) }.errors
+                if (errors.isNotEmpty()) {
+                    unusable += live.key
+                    ContactQuests.LOGGER.error("Rewards of the order {} are still unclaimed, but it can no longer be used; trying again after a reload: {}", live.key, errors.joinToString("; "))
+                }
+                errors.isNotEmpty()
+            }
+            if (returning.isEmpty() || apply { place(Page(it), name, group.live + returning, group.due) }.isNotEmpty()) continue
+            OrderRewards.forget(file, returning.flatMap(::quests))
+            group.live += returning
+            saved.setDirty()
+        }
+        back.forEach { (player, count) -> player.sendSystemMessage(Component.translatable("contactquests.order.rewards_back", count).withStyle(ChatFormatting.GREEN)) }
+    }
+
+    /** 这个人在 [quest] 里还有能领的奖励。 */
+    private fun owes(receiver: OrderRewards.Receiver, quest: Quest) = OrderRewards.unclaimed(receiver.team, quest).any { it.shared || it.player == receiver.player.uuid }
 
     // endregion
 
@@ -347,7 +416,11 @@ internal class OrderBoard(
         /** 共用一个章节的几组订单之间的距离。 */
         private const val GROUP = 4.5
         private const val KEEP_DAYS = 14L
+        private const val MAX_RETURNED = 10
         private const val MARK = "cq_orders"
+
+        /** 写在任务上的标记都以它开头。 */
+        fun isMark(tag: String) = tag.startsWith(MARK)
 
         val folder: Path get() = FMLPaths.CONFIGDIR.get().resolve("contactquests/orders")
 

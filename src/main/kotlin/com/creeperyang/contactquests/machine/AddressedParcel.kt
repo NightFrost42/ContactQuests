@@ -35,7 +35,7 @@ internal class AddressedParcel(val address: String, val items: List<ItemStack>, 
                 else AddressedParcel(addressType?.let { stack.get(it) } as? String ?: "", items, false)
             }
             val items = when (stack.item) {
-                is ParcelItem, is LetterItem -> MailUnpacker.contents(stack).filter { !it.isEmpty }
+                is ParcelItem, is LetterItem -> MailboxGoods.contents(stack).filter { !it.isEmpty }
                 is RedPacketItem, is PostcardItem -> listOf(stack.copyWithCount(1))
                 else -> return null
             }

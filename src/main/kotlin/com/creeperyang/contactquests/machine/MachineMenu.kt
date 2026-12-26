@@ -74,7 +74,7 @@ abstract class MachineMenu(type: MenuType<*>, id: Int, protected val inventory: 
 
     /** 方块被拆掉、走远了，或者不再是队员时关闭。 */
     override fun stillValid(player: Player): Boolean =
-        machine == null || container.stillValid(player) && player.uuid in machine.findTeam()?.members.orEmpty()
+        machine == null || Container.stillValidBlockEntity(machine, player) && player.uuid in machine.findTeam()?.members.orEmpty()
 
     /** 从背包移进机器时放到哪几格。 */
     protected abstract fun moveIn(stack: ItemStack): Boolean
@@ -91,17 +91,34 @@ abstract class MachineMenu(type: MenuType<*>, id: Int, protected val inventory: 
     }
 }
 
-class CollectorMenu(id: Int, inventory: Inventory, container: Container, machine: MailMachineBlockEntity?, team: Component) :
-    MachineMenu(ModMachines.COLLECTOR_MENU.get(), id, inventory, container, machine, team) {
+/** 格子里只是邮箱里前几份货物的样子，不能拿：东西还在邮箱里，要自己拿就去打开邮箱。 */
+class CollectorMenu(id: Int, inventory: Inventory, private val collector: MailCollectorBlockEntity?, team: Component) :
+    MachineMenu(ModMachines.COLLECTOR_MENU.get(), id, inventory, Preview(), collector, team) {
 
-    constructor(id: Int, inventory: Inventory, buffer: RegistryFriendlyByteBuf) :
-        this(id, inventory, SimpleContainer(MailCollectorBlockEntity.SLOTS), null, readTeam(buffer))
+    private class Preview : SimpleContainer(MailCollectorBlockEntity.SHOWN) {
+        override fun removeItem(slot: Int, amount: Int): ItemStack = ItemStack.EMPTY
+        override fun removeItemNoUpdate(slot: Int): ItemStack = ItemStack.EMPTY
+    }
+
+    constructor(id: Int, inventory: Inventory, buffer: RegistryFriendlyByteBuf) : this(id, inventory, null, readTeam(buffer))
 
     init {
-        for (slot in 0 until MailCollectorBlockEntity.SLOTS) addSlot(object : Slot(container, slot, 74 + slot % 3 * 18, 24 + slot / 3 * 18) {
+        for (slot in 0 until MailCollectorBlockEntity.SHOWN) addSlot(object : Slot(container, slot, 74 + slot % 3 * 18, 24 + slot / 3 * 18) {
             override fun mayPlace(stack: ItemStack) = false
+            override fun mayPickup(player: Player) = false
         })
         addPlayerSlots(PLAYER_X, 124)
+        refresh()
+    }
+
+    private fun refresh() {
+        val goods = collector?.preview() ?: return
+        for (slot in 0 until container.containerSize) container.setItem(slot, goods.getOrElse(slot) { ItemStack.EMPTY })
+    }
+
+    override fun broadcastChanges() {
+        refresh()
+        super.broadcastChanges()
     }
 
     override fun moveIn(stack: ItemStack) = false

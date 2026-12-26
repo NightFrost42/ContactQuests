@@ -5,13 +5,11 @@ import com.mojang.serialization.MapCodec
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.world.Containers
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.ItemInteractionResult
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
-import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
@@ -60,11 +58,16 @@ abstract class MailMachineBlock(properties: Properties) : BaseEntityBlock(proper
         return InteractionResult.sidedSuccess(level.isClientSide)
     }
 
-    /** 掉落的方块不带绑定，见战利品表；里面的东西照常掉出来。整体搬动时方块实体已先取走，不会走到这里。 */
+    override fun playerWillDestroy(level: Level, pos: BlockPos, state: BlockState, player: Player): BlockState {
+        if (level is ServerLevel) (level.getBlockEntity(pos) as? MailMachineBlockEntity)?.brokenBy(level, player)
+        return super.playerWillDestroy(level, pos, state, player)
+    }
+
+    /** 掉落的方块不带绑定，见战利品表。整体搬动时方块实体已先取走，不会走到这里。 */
     override fun onRemove(state: BlockState, level: Level, pos: BlockPos, replacement: BlockState, moved: Boolean) {
         if (!state.`is`(replacement.block)) {
             (level.getBlockEntity(pos) as? MailMachineBlockEntity)?.let {
-                Containers.dropContents(level, pos, it.inventory)
+                if (level is ServerLevel) it.emptyOut(level)
                 level.updateNeighbourForOutputSignal(pos, this)
             }
         }
@@ -73,7 +76,7 @@ abstract class MailMachineBlock(properties: Properties) : BaseEntityBlock(proper
 
     override fun hasAnalogOutputSignal(state: BlockState): Boolean = true
     override fun getAnalogOutputSignal(state: BlockState, level: Level, pos: BlockPos): Int =
-        (level.getBlockEntity(pos) as? MailMachineBlockEntity)?.let { AbstractContainerMenu.getRedstoneSignalFromContainer(it.inventory) } ?: 0
+        (level.getBlockEntity(pos) as? MailMachineBlockEntity)?.comparatorSignal() ?: 0
 
     companion object {
         val FACING = BlockStateProperties.HORIZONTAL_FACING

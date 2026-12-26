@@ -4,6 +4,7 @@ import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.machine.CollectorMenu
 import com.creeperyang.contactquests.machine.DispatcherMenu
 import com.creeperyang.contactquests.machine.MachineMenu
+import com.creeperyang.contactquests.machine.MailCollectorBlockEntity
 import com.creeperyang.contactquests.machine.MailDispatcherBlockEntity
 import com.creeperyang.contactquests.network.DispatcherRecipientMessage
 import com.creeperyang.contactquests.registry.ModMachines
@@ -11,6 +12,7 @@ import com.flechazo.contact.common.registry.ItemRegistry
 import dev.ftb.mods.ftblibrary.config.StringConfig
 import dev.ftb.mods.ftblibrary.icon.Icon
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
+import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractButton
 import net.minecraft.client.gui.components.Tooltip
@@ -94,7 +96,15 @@ abstract class MachineScreen<T : MachineMenu>(menu: T, inventory: Inventory, tit
     }
 }
 
-class CollectorScreen(menu: CollectorMenu, inventory: Inventory, title: Component) : MachineScreen<CollectorMenu>(menu, inventory, title, 80, 206)
+class CollectorScreen(menu: CollectorMenu, inventory: Inventory, title: Component) : MachineScreen<CollectorMenu>(menu, inventory, title, 80, 206) {
+    override fun describe(slot: Slot): Component? = if (slot.index < MailCollectorBlockEntity.SHOWN) Component.translatable("contactquests.machine.slot.preview") else null
+
+    /** 指着货物时也说明它还在邮箱里。 */
+    override fun getTooltipFromContainerItem(stack: ItemStack): List<Component> {
+        val lines = super.getTooltipFromContainerItem(stack)
+        return if ((hoveredSlot?.index ?: Int.MAX_VALUE) < MailCollectorBlockEntity.SHOWN) lines + Component.translatable("contactquests.machine.slot.preview.item").withStyle(ChatFormatting.GRAY) else lines
+    }
+}
 
 class DispatcherScreen(menu: DispatcherMenu, inventory: Inventory, title: Component) : MachineScreen<DispatcherMenu>(menu, inventory, title, 101, 228) {
     lateinit var recipientButton: PaperButton

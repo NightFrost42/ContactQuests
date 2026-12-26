@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.mixin;
 
+import com.creeperyang.contactquests.order.OrderReceipts;
 import com.creeperyang.contactquests.quest.QuestStateEvents;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -9,14 +10,17 @@ import org.spongepowered.asm.mixin.Mixin;
 
 import java.util.Date;
 
-/** 记录队伍进度变化前后的任务状态，供脚本事件使用。 */
+/** 记录队伍进度变化前后的任务状态，供脚本事件使用；轮换订单也靠它知道哪些任务已经完成。 */
 @Mixin(TeamData.class)
 public abstract class TeamDataEventsMixin {
     @WrapMethod(method = "setCompleted", remap = false)
     private boolean completionMutation(long id, Date date, Operation<Boolean> original) {
         QuestStateEvents.begin((TeamData) (Object) this, date == null ? "native_reset" : "native_complete");
-        try { return original.call(id, date); }
-        finally { QuestStateEvents.end((TeamData) (Object) this); }
+        try {
+            boolean changed = original.call(id, date);
+            if (changed && date != null) OrderReceipts.completed((TeamData) (Object) this, id);
+            return changed;
+        } finally { QuestStateEvents.end((TeamData) (Object) this); }
     }
 
     @WrapMethod(method = "setProgress", remap = false)

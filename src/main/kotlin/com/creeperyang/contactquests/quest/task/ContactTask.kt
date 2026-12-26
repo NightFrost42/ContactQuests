@@ -54,6 +54,10 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     /** 任务要求按顺序完成时，是否已经轮到这一项。 */
     fun isNextInOrder(teamData: TeamData): Boolean = checkTaskSequence(teamData)
 
+    /** 重新放回任务书的旧订单只恢复了完成状态，角标仍按做完显示。 */
+    override fun formatProgress(teamData: TeamData, progress: Long): String =
+        super.formatProgress(teamData, if (teamData.isCompleted(this)) maxProgress else progress)
+
     fun getAmountNeeded(teamData: TeamData): Long {
         return max(0L, count - teamData.getProgress(this))
     }

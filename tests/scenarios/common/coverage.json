@@ -6241,7 +6241,37 @@
       "scope": "server",
       "required": true,
       "implementation": "implemented",
-      "description": "Closed orders wait for mail on its way without a limit and for unclaimed rewards at most 14 days.",
+      "description": "Closed orders wait for mail on its way without a limit. After 14 days they no longer wait for players who are away.",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.unfinishedOrdersSendEverythingBack",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "订单截止时没有凑够数量，寄来的原物全部退回队伍邮箱：在途的先等到，红包退里面的东西，加入队伍后跟着进度走；做完的订单不退，存盘读回后一项不少。",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.offlineMembersGetOrderRewardsLater",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "没上线的队员不会丢掉订单奖励：旧订单移走后仍记着，本人上线、换队伍或重启后都能领到，每份只领一次，别的队伍不能趁机再领。",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.returnedOrdersComeBackInPortions",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "攒了很多没领的订单时，每次最多放回十个，领完再放后面的。",
       "phases": [
         "server"
       ]
@@ -6461,7 +6491,7 @@
       "scope": "server",
       "required": true,
       "implementation": "implemented",
-      "description": "取件台拆开装物品的包裹、信件和末影包裹；明信片、红包、套着的邮件、自选奖励和不认识的外壳原样留在邮箱",
+      "description": "取件台给出包裹、信件和末影包裹里的货物，没有机器来取时邮箱原样不动；明信片、红包、套着的邮件、自选奖励和不认识的外壳一直留在邮箱",
       "phases": [
         "server"
       ]
@@ -6477,11 +6507,31 @@
       ]
     },
     {
-      "id": "gametest.collectorKeepsEveryItemWhenFull",
+      "id": "gametest.collectorTakesOnlyWhatIsAsked",
       "scope": "server",
       "required": true,
       "implementation": "implemented",
-      "description": "缓冲放不下时逐格拆，每轮存盘读回后物品总数不变；接口只能取出不能放入",
+      "description": "取件台自己不存东西：机器要多少才从邮箱拿多少，别的格子不受影响；先试后取结果一致，任何时刻总数不变，只能取出不能放入，比较器跟着邮箱变",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.collectorScreenIsOnlyAView",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "取件台界面只显示邮箱里的货物，各种点击都拿不走也放不进，机器取走后跟着更新",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.brokenDispatcherSendsItsGoodsHome",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "队员亲手拆寄件台时东西掉在地上；外人、假玩家、机器或指令拆掉时全部寄回队伍邮箱，并告诉在线的队员",
       "phases": [
         "server"
       ]
@@ -7258,7 +7308,7 @@
       "scope": "client",
       "required": true,
       "implementation": "implemented",
-      "description": "从取件台取出货物，不能放入",
+      "description": "取件台显示邮箱里的货物，点击拿不走也放不进；机器取走一部分后界面跟着变",
       "phases": [
         "client-smoke",
         "client-multiplayer"
@@ -7310,7 +7360,7 @@
       "scope": "server",
       "required": true,
       "implementation": "implemented",
-      "description": "强制结束后轮换订单仍是同一批，已截止、还在路上的寄件照样送达；每个订单只完成一次，奖励不丢不重复",
+      "description": "强制结束后轮换订单仍是同一批，已截止、还在路上的寄件照样送达；每个订单只完成一次，没凑够的原物全部退回，奖励不丢不重复",
       "phases": [
         "recovery"
       ]
@@ -7331,6 +7381,16 @@
       "required": true,
       "implementation": "implemented",
       "description": "客户端任务书里看得到新的一批订单、进度和剩余时间，寄过的队伍还能看到已截止的那个",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "server.orders.returned",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "离线时错过的订单奖励回到任务书，客户端领取后只寄出一次，订单随即再次移走",
       "phases": [
         "client-smoke"
       ]
