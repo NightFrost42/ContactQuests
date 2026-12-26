@@ -40,6 +40,7 @@ All notable changes to **ContactQuests** are documented in this file.
 - **AI 全队对话**　寄信的人在 AI 发布委托的途中离队，全队和这个 NPC 的对话不再一直卡住，那封信会退回给他。
 - **自动填写**　服务器卡顿、寄件界面打开得慢时，不再提前放弃，最多等 10 秒。
 - **任务书保存**　硬盘或文件暂时被占用、没写成功时，会自动再试。
+- **设置界面**　一次改好几项再点完成时，不再偶尔有一项变回原样。
 - **模板**　`send_item` 和 `red_packet` 没写标题时，任务名写明寄什么给谁，同一个 NPC 的几个任务不再同名。
 - **ProbeJS**　和 ProbeJS Legacy 6 或 ProbeJS 7 一起安装时，本模组脚本的补全和检查照常可用。
 - **用词**　界面里“信件”和“明信片”混用的地方已统一。
@@ -86,6 +87,7 @@ The documentation is on the [wiki](https://github.com/NightFrost42/ContactQuests
 - **AI team conversations** When someone leaves the team while the AI is giving out a quest for their letter, the team's conversation with that NPC no longer hangs. The letter goes back to its sender.
 - **Autofill** no longer gives up early when a slow server takes a while to open the mail screen. It waits up to 10 seconds.
 - **Saving quests** When the disk or a file is busy, saving the quest book is tried again.
+- **Settings screen** Changing several settings at once no longer turns one of them back now and then.
 - **Templates** Without a title, `send_item` and `red_packet` name the quest after what goes to whom, so several quests for one NPC can be told apart.
 - **ProbeJS** Completion and checks for this mod's scripts keep working next to ProbeJS Legacy 6 or ProbeJS 7.
 - **Wording** Letters and postcards are no longer mixed up in the interface.

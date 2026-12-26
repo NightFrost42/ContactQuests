@@ -643,6 +643,50 @@ public final class ContactQuestsRegressionTests {
         helper.succeed();
     }
 
+    /** Forge 会在另一个线程把刚写的设置文件读回来。一次保存的几项必须都留住，文件和内存里都是。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void settingsSurviveTheFileWatcher(GameTestHelper helper) throws Exception {
+        var config = ContactConfig.INSTANCE;
+        var file = (com.electronwill.nightconfig.core.file.CommentedFileConfig) net.minecraftforge.fml.config.ConfigTracker.INSTANCE.fileMap()
+                .get("contactquests/contactquests-common.toml").getConfigData();
+        Map<net.minecraftforge.common.ForgeConfigSpec.ConfigValue<?>, Object> before = new java.util.LinkedHashMap<>();
+        for (var option : List.of(config.getAutoFillSpeed(), config.getEnableDeliveryTime(), config.getRetryInterval(), config.getMailHistoryLimit(),
+                config.getDefaultTargetAddressee(), config.getMailAutomation(), config.getAutomationNeedsWrapping())) before.put(option, option.get());
+        String text = java.nio.file.Files.readString(file.getNioPath());
+        var stop = new java.util.concurrent.atomic.AtomicBoolean();
+        var watcher = new Thread(() -> {
+            while (!stop.get()) {
+                file.load();
+                config.getSPEC().afterReload();
+                java.util.concurrent.locks.LockSupport.parkNanos(200_000);
+            }
+        }, "CQ settings watcher");
+        int lost = 0;
+        watcher.start();
+        try {
+            for (int i = 1; i <= 200; i++) {
+                var wanted = new java.util.LinkedHashMap<>(before);
+                for (var entry : wanted.entrySet()) {
+                    entry.setValue(entry.getValue() instanceof Boolean ? (Object) (i % 2 == 0) : entry.getValue() instanceof Integer ? (Object) i : "NPC " + i);
+                }
+                wanted.put(config.getAutoFillSpeed(), i % 100);
+                wanted.put(config.getMailHistoryLimit(), 100 - i % 100);
+                com.creeperyang.contactquests.config.ContactConfigKt.saveAll(config.getSPEC(), wanted);
+                var disk = com.electronwill.nightconfig.toml.TomlFormat.instance().createParser()
+                        .parse(file.getNioPath(), com.electronwill.nightconfig.core.file.FileNotFoundAction.THROW_ERROR);
+                if (!wanted.entrySet().stream().allMatch(e -> e.getValue().equals(disk.get(e.getKey().getPath())))) lost++;
+            }
+        } finally {
+            stop.set(true);
+            watcher.join();
+            com.creeperyang.contactquests.config.ContactConfigKt.saveAll(config.getSPEC(), before);
+        }
+        helper.assertTrue(lost == 0, lost + " of 200 saves lost a setting");
+        helper.assertTrue(before.entrySet().stream().allMatch(e -> e.getKey().get().equals(e.getValue())), "The settings were not restored");
+        helper.assertTrue(java.nio.file.Files.readString(file.getNioPath()).equals(text), "Saving changed the comments or the order of the file");
+        helper.succeed();
+    }
+
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void mailHistoryIsPrivateBoundedAndOptional(GameTestHelper helper) {
         var f = fixture(helper);

@@ -155,6 +155,7 @@ npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs/official
 | --- | --- |
 | `indexedTransitSurvivesReloadAndDrainsInOrder` | 10,131 条记录经存读后数量与到期顺序不变。每刻最多处理 128 条，保留同刻入队顺序。饱和计数在投递后恢复准确剩余量。 |
 | `rewardStatusRetriesWithoutDuplicates` | 原队伍先未绑定，再满箱，最后清空。每次失败状态经存读保留，重试后仅收到 3 个钻石和一条完成记录。 |
+| `settingsSurviveTheFileWatcher` | 另一个线程不停读回设置文件时，连续保存 200 次，每次七项，文件里一项都不能丢，注释和顺序不变。只在 1.20.1 上有：Forge 每改一项就写一次盘。其余测试不监视设置文件，免得读回的旧值盖掉测试刚改的值。 |
 | `mailHistoryIsPrivateBoundedAndOptional` | 每名玩家默认保留最新 100 条，按当前队伍过滤。覆盖缩减上限、关闭清空和重新启用。 |
 | `mailPagesFollowRealSubmissionAndTeam` | 七次包裹分配验证分页边界、物品和数量、玩家隔离、到期移除及历史条数。 |
 | `client.mail.progress` | 新进程从服务器取得 2 件在途。任务进度为 3/10，提交屏幕及包裹填充器计算出还需 5 件。 |

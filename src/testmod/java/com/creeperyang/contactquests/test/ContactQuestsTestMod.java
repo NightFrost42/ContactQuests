@@ -36,6 +36,7 @@ public final class ContactQuestsTestMod {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         dev.ftb.mods.ftbquests.integration.item_filtering.ItemMatchingSystem.INSTANCE.registerFilterAdapter(new ContactQuestsTestTagAdapter());
         modBus.addListener(this::registerGameTests);
+        modBus.addListener(this::stopWatchingSettings);
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
         MinecraftForge.EVENT_BUS.addListener(this::prefillAutofillContainer);
         MinecraftForge.EVENT_BUS.addListener(this::configureTestWorld);
@@ -49,6 +50,15 @@ public final class ContactQuestsTestMod {
         if (Boolean.getBoolean("contactquests.test.server")) {
             net.minecraft.gametest.framework.GlobalTestReporter.replaceWith(new ContactQuestsGameTestReporter());
         }
+    }
+
+    /** Forge 在另一个线程把刚写的设置文件读回来，可能盖掉测试下一步刚改的值。 */
+    private void stopWatchingSettings(net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent event) {
+        net.minecraftforge.fml.config.ConfigTracker.INSTANCE.fileMap().forEach((name, config) -> {
+            if (name.startsWith("contactquests/") && config.getConfigData() instanceof com.electronwill.nightconfig.core.file.FileConfig file) {
+                com.electronwill.nightconfig.core.file.FileWatcher.defaultInstance().removeWatch(file.getNioPath());
+            }
+        });
     }
 
     private void configureTestWorld(net.minecraftforge.event.server.ServerStartedEvent event) {

@@ -6773,6 +6773,16 @@
       ]
     },
     {
+      "id": "gametest.settingsSurviveTheFileWatcher",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Save seven settings together 200 times while another thread keeps reloading the file, and keep every value, comment and position",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.mailHistoryIsPrivateBoundedAndOptional",
       "scope": "server",
       "required": true,

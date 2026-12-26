@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.client.gui
 
 import com.creeperyang.contactquests.config.ContactClientConfig
 import com.creeperyang.contactquests.config.ContactConfig
+import com.creeperyang.contactquests.config.saveAll
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.Button
@@ -112,18 +113,20 @@ class ContactConfigScreen(private val parent: Screen) : Screen(Component.transla
 
     private fun saveAndClose() {
         if (error() != null) return
-        ContactClientConfig.fillRecipient.set(fillRecipientButton.value)
-        ContactClientConfig.mailSound.set(mailSoundButton.value)
-        ContactClientConfig.mailboxIcon.set(mailboxIconButton.value)
-        ContactClientConfig.SPEC.save()
-        ContactConfig.autoFillSpeed.set(autoFillSpeedBox.value.trim().toInt())
-        ContactConfig.enableDeliveryTime.set(enableDeliveryButton.value)
-        ContactConfig.retryInterval.set(retryIntervalBox.value.trim().toInt())
-        ContactConfig.mailHistoryLimit.set(historyLimitBox.value.trim().toInt())
-        ContactConfig.defaultTargetAddressee.set(defaultRecipientBox.value.trim())
-        ContactConfig.mailAutomation.set(automationButton.value != 0)
-        if (automationButton.value != 0) ContactConfig.automationNeedsWrapping.set(automationButton.value == 1)
-        ContactConfig.SPEC.save()
+        ContactClientConfig.SPEC.saveAll(mapOf(
+            ContactClientConfig.fillRecipient to fillRecipientButton.value,
+            ContactClientConfig.mailSound to mailSoundButton.value,
+            ContactClientConfig.mailboxIcon to mailboxIconButton.value
+        ))
+        ContactConfig.SPEC.saveAll(buildMap {
+            put(ContactConfig.autoFillSpeed, autoFillSpeedBox.value.trim().toInt())
+            put(ContactConfig.enableDeliveryTime, enableDeliveryButton.value)
+            put(ContactConfig.retryInterval, retryIntervalBox.value.trim().toInt())
+            put(ContactConfig.mailHistoryLimit, historyLimitBox.value.trim().toInt())
+            put(ContactConfig.defaultTargetAddressee, defaultRecipientBox.value.trim())
+            put(ContactConfig.mailAutomation, automationButton.value != 0)
+            if (automationButton.value != 0) put(ContactConfig.automationNeedsWrapping, automationButton.value == 1)
+        })
         onClose()
     }
 

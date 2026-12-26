@@ -1,6 +1,33 @@
 package com.creeperyang.contactquests.config
 
+import com.electronwill.nightconfig.core.CommentedConfig
+import com.electronwill.nightconfig.core.file.CommentedFileConfig
+import com.electronwill.nightconfig.core.file.FileNotFoundAction
+import com.electronwill.nightconfig.core.io.ParsingException
+import com.electronwill.nightconfig.core.io.ParsingMode
+import com.electronwill.nightconfig.toml.TomlFormat
 import net.minecraftforge.common.ForgeConfigSpec
+import net.minecraftforge.fml.config.ConfigTracker
+
+/**
+ * 一次保存几项设置。Forge 的 set 每次都写盘，另一个线程又会把文件读回同一份内存，
+ * 两边撞上会丢掉刚改的值，甚至读取出错。所以先把新文件整份换上，再让 Forge 加锁读回来。
+ */
+fun ForgeConfigSpec.saveAll(changes: Map<ForgeConfigSpec.ConfigValue<*>, Any>) {
+    val loaded = ConfigTracker.INSTANCE.fileMap().values.first { it.getSpec<ForgeConfigSpec>() === this }.configData as CommentedFileConfig
+    val toml = TomlFormat.instance()
+    val updated = CommentedConfig.of({ LinkedHashMap() }, toml)
+    try {
+        toml.createParser().parse(loaded.nioPath, updated, ParsingMode.REPLACE, FileNotFoundAction.READ_NOTHING)
+    } catch (_: ParsingException) {
+        // 文件被手工写坏时，留下读到的部分，其余由 correct 补上默认值。
+    }
+    changes.forEach { (option, value) -> updated.set<Any>(option.path, value) }
+    correct(updated)
+    ConfigFiles.replace(loaded.nioPath, toml.createWriter().writeToString(updated).toByteArray())
+    loaded.load()
+    afterReload()
+}
 
 object ContactConfig {
     private val BUILDER = ForgeConfigSpec.Builder()
