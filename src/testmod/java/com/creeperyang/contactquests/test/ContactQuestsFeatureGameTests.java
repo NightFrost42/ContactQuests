@@ -379,6 +379,29 @@ public final class ContactQuestsFeatureGameTests {
         helper.succeed();
     }
 
+    /** 互斥也可以选别的任务里的某个子任务。重置子任务时 FTB 直接删掉完成记录，照样要通知脚本。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void mutexEventsFollowSingleTasks(GameTestHelper helper) {
+        var f = fixture(helper); var file = ServerQuestFile.INSTANCE;
+        var rival = new Quest(file.newID(), f.chapter); f.chapter.addQuest(rival);
+        var task = new CheckmarkTask(file.newID(), rival); rival.addTask(task);
+        rival.addTask(new CheckmarkTask(file.newID(), rival));
+        ((com.creeperyang.contactquests.bridge.IQuestExtension) (Object) f.quest).contactQuests$getRules().mutexIds.add(task.getCodeString());
+        ContactQuestsTestUtil.refreshIndex(file);
+        com.creeperyang.contactquests.data.DataManager.invalidateTargets();
+        var changes = new ArrayList<String>();
+        Consumer<QuestStateEvents.Change> listener = c -> { if (c.getTeamId().equals(f.data.getTeamId())) changes.add(c.getKind() + " " + c.getQuestId().equals(f.quest.getCodeString()) + " " + c.getAfter().getMutex()); };
+        QuestStateEvents.addListener(listener);
+        try {
+            for (int round = 0; round < 2; round++) {
+                f.data.setProgress(task, 1);
+                f.data.setProgress(task, 0);
+            }
+            helper.assertTrue(changes.equals(List.of("mutexChanged true true", "mutexChanged true false", "mutexChanged true true", "mutexChanged true false")), "Events: " + changes);
+        } finally { QuestStateEvents.removeListener(listener); }
+        helper.succeed();
+    }
+
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void nativeStateEventsOnlyFollowMutations(GameTestHelper helper) {
         var f = fixture(helper); var file = ServerQuestFile.INSTANCE;

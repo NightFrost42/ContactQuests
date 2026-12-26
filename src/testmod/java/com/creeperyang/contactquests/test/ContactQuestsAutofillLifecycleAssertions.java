@@ -123,6 +123,9 @@ public final class ContactQuestsAutofillLifecycleAssertions {
     private static final Set<String> completed = new java.util.HashSet<>();
     private static volatile Session active;
     private static int ticks;
+    /** 服务器卡住时，提交后要多等的刻数。 */
+    private static final int SLOW_SERVER = 140;
+    private static ClientTickEvent.Post lastTick;
 
     private ContactQuestsAutofillLifecycleAssertions() {}
 
@@ -193,6 +196,9 @@ public final class ContactQuestsAutofillLifecycleAssertions {
                 var button = valid.getSubmitButton();
                 click(mc.screen, button.getX(), button.getY(), button.getWidth(), button.getHeight());
                 require(scheduled(s), "Real Submit did not schedule autofill");
+                require(mc.screen == null, "A mail screen is already open");
+                for (int i = 0; i < SLOW_SERVER; i++) ((com.creeperyang.contactquests.client.util.BaseAutoFiller<?>) s.filler).onClientTick(lastTick);
+                require(scheduled(s) && (int) read(s.filler, "awaitingScreenTicks") == SLOW_SERVER, "Autofill gave up while the server was slow");
                 s.stage = Stage.FILL;
             }
             case FILL -> {
@@ -365,6 +371,7 @@ public final class ContactQuestsAutofillLifecycleAssertions {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void beforeFill(ClientTickEvent.Post event) {
+        lastTick = event;
         ticks++;
         Session s = active;
         if (s == null || s.failure != null || s.stage != Stage.FILL || !nativeScreen(s)) return;

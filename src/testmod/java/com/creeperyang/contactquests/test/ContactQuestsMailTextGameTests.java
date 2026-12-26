@@ -279,6 +279,49 @@ public final class ContactQuestsMailTextGameTests {
         helper.succeed();
     }
 
+    /** 手工改完还没 /reload，就在游戏里用了新的 NPC：两边都要留下。文件被别的程序占着时，稍后补上。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void npcConfigMergesManualEditsAndWaitsForBusyFiles(GameTestHelper helper) throws Exception {
+        helper.assertTrue(Boolean.getBoolean("contactquests.test.server"), "Requires the isolated test server");
+        var dir = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("contactquests");
+        var path = dir.resolve("npc_config.json");
+        var backup = dir.resolve("npc_config.json.bak");
+        var original = java.nio.file.Files.readAllBytes(path);
+        var previousBackup = java.nio.file.Files.exists(backup) ? java.nio.file.Files.readAllBytes(backup) : null;
+        var config = NpcConfigManager.INSTANCE;
+        try {
+            java.nio.file.Files.writeString(path, "{\"ReviewNpc\":{\"deliveryTime\":275}}");
+            config.reload();
+            java.nio.file.Files.writeString(path, "{\"ReviewNpc\":{\"deliveryTime\":300},\"ByHand\":{\"deliveryTime\":40}}");
+            config.syncWithQuests(Set.of("NewNpc"), Set.of(), Set.of(), Set.of());
+            helper.assertTrue(config.getProblem() == null && config.getAllNpcNames().equals(Set.of("ReviewNpc", "ByHand", "NewNpc"))
+                    && config.getNpcData("ReviewNpc").getDeliveryTime() == 300, "In memory: " + config.getAllNpcNames() + ", " + config.getProblem());
+            config.reload();
+            helper.assertTrue(config.getAllNpcNames().equals(Set.of("ReviewNpc", "ByHand", "NewNpc")) && config.getNpcData("ByHand").getDeliveryTime() == 40, "On disk: " + config.getAllNpcNames());
+
+            // Windows 上打开着的文件换不掉；别的系统不受影响，第一次就能写完。
+            boolean busy;
+            try (var open = new java.io.FileInputStream(path.toFile())) {
+                config.syncWithQuests(Set.of("LateNpc"), Set.of(), Set.of(), Set.of());
+                busy = !config.getAllNpcNames().contains("LateNpc");
+                if (busy) config.retrySync();
+                helper.assertTrue(config.getProblem() == null, "Gave up at once: " + config.getProblem());
+                if (busy) config.syncWithQuests(Set.of("LaterNpc"), Set.of(), Set.of(), Set.of());
+            }
+            config.retrySync();
+            config.syncWithQuests(Set.of("LaterNpc"), Set.of(), Set.of(), Set.of());
+            config.reload();
+            helper.assertTrue(config.getAllNpcNames().equals(Set.of("ReviewNpc", "ByHand", "NewNpc", "LateNpc", "LaterNpc")), "After waiting (busy " + busy + "): " + config.getAllNpcNames());
+            helper.assertTrue(busy || !System.getProperty("os.name").startsWith("Windows"), "The file was not busy, so nothing was tested");
+        } finally {
+            java.nio.file.Files.write(path, original);
+            if (previousBackup == null) java.nio.file.Files.deleteIfExists(backup);
+            else java.nio.file.Files.write(backup, previousBackup);
+            config.reload();
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void invalidNpcConfigSurvivesQuestSyncAndRecovers(GameTestHelper helper) throws Exception {
         helper.assertTrue(Boolean.getBoolean("contactquests.test.server"), "Requires the isolated test server");

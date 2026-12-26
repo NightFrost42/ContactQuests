@@ -99,7 +99,7 @@ object NpcConfigManager {
     }
 
     /** 只重试自动补写的名字。每次重新核对文件，禁止拿旧快照覆盖管理员的修改。 */
-    internal fun retrySync() {
+    fun retrySync() {
         if (pendingNames.isEmpty()) return
         val names = pendingNames.toSet()
         pendingNames.clear()
@@ -157,7 +157,11 @@ object NpcConfigManager {
         rewardNpcs: Set<String> = emptySet()
     ) {
         if (loadedBytes == null) return
-        val missing = (parcelNpcs + redPacketNpcs + postcardNpcs + rewardNpcs) - npcMap.keys
+        val names = parcelNpcs + redPacketNpcs + postcardNpcs + rewardNpcs
+        if (npcMap.keys.containsAll(names)) return
+        // 手工改过、还没重载：先读进来再补名字，两边都留下。读不懂就原样放着，不去覆盖。
+        if (editedByHand() && !loadFromDisk()) return
+        val missing = names - npcMap.keys
         if (missing.isEmpty()) return
         if (pendingNames.isNotEmpty()) {
             pendingNames += missing
@@ -169,6 +173,13 @@ object NpcConfigManager {
             npcMap.putAll(updated)
             ContactQuests.info("同步新NPC到配置文件")
         }
+    }
+
+    private fun editedByHand(): Boolean = try {
+        !loadedBytes.contentEquals(Files.readAllBytes(CONFIG_FILE.toPath()))
+    } catch (_: java.io.IOException) {
+        // 暂时读不到时，由写入那一步决定重试还是报错。
+        false
     }
 
     fun removeUnusedNpcs(activeNpcs: Set<String>): Int {
@@ -237,7 +248,8 @@ object NpcConfigManager {
             loadedBytes = next
             true
         } catch (e: Exception) {
-            if (automatic && e is java.nio.file.AccessDeniedException && ++retries < 10) {
+            // Windows 上文件被占用时，报的可能是拒绝访问，也可能是正在使用。
+            if (automatic && e is java.nio.file.FileSystemException && ++retries < 10) {
                 pendingNames += updated.keys - npcMap.keys
                 return false
             }
