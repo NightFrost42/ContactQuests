@@ -512,6 +512,7 @@ public final class ContactQuestsMailboxBindingUiAssertions {
 
     private static void placeMailbox(ServerLevel level, BlockPos lower) {
         BlockState base = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState();
+        level.setBlock(lower.above(), Blocks.AIR.defaultBlockState(), 18);
         level.setBlock(lower, base.setValue(MailboxBlock.HALF, DoubleBlockHalf.LOWER), 3);
         level.setBlock(lower.above(), base.setValue(MailboxBlock.HALF, DoubleBlockHalf.UPPER), 3);
         require(level.getBlockState(lower).getBlock() instanceof MailboxBlock

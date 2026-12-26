@@ -43,6 +43,8 @@ import net.minecraft.world.phys.Vec3;
 
 import java.lang.reflect.Field;
 import java.util.Optional;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
 
 public final class ContactQuestsIntegrationFixtures {
     private ContactQuestsIntegrationFixtures() {
@@ -456,6 +458,8 @@ public final class ContactQuestsIntegrationFixtures {
             Team team = ensurePartyTeam(player);
             BlockPos lower = player.blockPosition().offset(2, 0, 0);
             BlockPos conflictLower = lower.offset(4, 0, 0);
+            // 测试世界随机生成，邮箱有时会放在两格高的草上。固定种一株，保证每次都测到。
+            DoublePlantBlock.placeAt(level, Blocks.TALL_GRASS.defaultBlockState(), lower, 18);
             placeMailbox(level, lower);
             placeMailbox(level, conflictLower);
 
@@ -516,6 +520,8 @@ public final class ContactQuestsIntegrationFixtures {
         BlockState base = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState();
         BlockState lowerState = base.setValue(MailboxBlock.HALF, DoubleBlockHalf.LOWER);
         BlockState upperState = base.setValue(MailboxBlock.HALF, DoubleBlockHalf.UPPER);
+        // 先清掉上面那格。否则草的上半截消失时，会把刚放好的邮箱下半截也带没。
+        level.setBlock(lower.above(), Blocks.AIR.defaultBlockState(), 18);
         level.setBlock(lower, lowerState, 3);
         level.setBlock(lower.above(), upperState, 3);
     }

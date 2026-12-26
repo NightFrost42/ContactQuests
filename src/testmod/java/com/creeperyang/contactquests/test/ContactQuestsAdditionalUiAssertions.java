@@ -351,6 +351,7 @@ public final class ContactQuestsAdditionalUiAssertions {
                 s.prevUpper = lvl.getBlockState(s.upper);
                 lvl.setBlock(s.below, Blocks.STONE.defaultBlockState(), 3);
                 var boxState = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState();
+                lvl.setBlock(s.upper, Blocks.AIR.defaultBlockState(), 18);
                 lvl.setBlock(s.lower, boxState.setValue(MailboxBlock.HALF, DoubleBlockHalf.LOWER), 3);
                 lvl.setBlock(s.upper, boxState.setValue(MailboxBlock.HALF, DoubleBlockHalf.UPPER), 3);
                 TeamMailboxBinding.INSTANCE.updateMarker(lvl, s.upper, null);

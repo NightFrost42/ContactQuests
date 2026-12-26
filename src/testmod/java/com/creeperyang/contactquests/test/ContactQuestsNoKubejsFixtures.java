@@ -38,6 +38,7 @@ import net.minecraftforge.event.server.ServerStartedEvent;
 
 import java.nio.file.*;
 import java.util.*;
+import net.minecraft.world.level.block.Blocks;
 
 /** No script classes or data are needed to prepare or verify this environment. */
 public final class ContactQuestsNoKubejsFixtures {
@@ -144,6 +145,7 @@ public final class ContactQuestsNoKubejsFixtures {
         var lower = player.blockPosition().offset(3, 0, 0);
         mailboxUpper = lower.above();
         var state = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState();
+        level.setBlock(mailboxUpper, Blocks.AIR.defaultBlockState(), 18);
         level.setBlock(lower, state.setValue(MailboxBlock.HALF, DoubleBlockHalf.LOWER), 3);
         level.setBlock(mailboxUpper, state.setValue(MailboxBlock.HALF, DoubleBlockHalf.UPPER), 3);
         var binder = (TeamBindingItem) com.creeperyang.contactquests.registry.ModItems.INSTANCE.getTEAM_BINDING_CARD().get();
