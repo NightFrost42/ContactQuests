@@ -73,8 +73,9 @@ Also good to know:
 ## What happens when orders change
 
 - **Mail sent before the deadline counts.** While it is on its way the old order stays, but takes no new mail. It is completed on arrival, the reward is mailed, and only then the order disappears.
-- Players who sent nothing no longer see the old order. If only part of the items arrived, the order is not complete and the items are not returned.
-- An old order with an unclaimed reward stays for 14 more days.
+- **Unfinished orders send everything back.** Once the deadline has passed and all mail has arrived, the items sent for an incomplete order go back to the mailbox of the team. A team without a mailbox gets them after it binds one. Players who sent nothing no longer see the old order.
+- **Members who were away keep their rewards.** An old order stays for up to 14 more days and then leaves the quest book, but the server remembers who has not claimed what. When that player comes back, automatic rewards are mailed as usual, and for the others the old order appears again until they are claimed.
+- Only mailed items come back. If an order also contains an item task of FTB Quests itself, items submitted there are not returned.
 - **Players see how much time is left** in the quest book, on the mailing slip and on the task icon.
 - After a restart the orders are still the same. After several days offline they change only once.
 - With in-game days, sleeping through the night counts as a day; turning the clock back with `/time set` does not.

@@ -1,12 +1,12 @@
 # Automation and Create
 
-You do not have to mail everything your machines make by hand. The **Mail Dispatcher** wraps and sends goods for you, and the **Mail Collector** opens the goods you receive. Vanilla hoppers are enough. With Create 6 you can also mail its packages directly.
+You do not have to mail everything your machines make by hand. The **Mail Dispatcher** wraps and sends goods for you, and the **Mail Collector** lets hoppers take goods straight out of your mailbox. Vanilla hoppers are enough. With Create 6 you can also mail its packages directly.
 
 ## The three items
 
 | Name | Where it goes | What it does |
 | --- | --- | --- |
-| **Mail Collector** | Next to the **mailbox** of your team | Opens parcels and letters into its 9 slots, where hoppers can take the goods |
+| **Mail Collector** | Next to the **mailbox** of your team | Hoppers take the goods in your parcels and letters from it. It stores nothing itself |
 | **Mail Dispatcher** | Next to any **postbox** | Wraps the goods it receives and mails them to the recipient |
 | **Dispatch Upgrade** | Right-click a Mail Dispatcher with it | Chooses tasks of your team by itself, no recipient needed |
 
@@ -18,8 +18,8 @@ A machine works for the team it is bound to:
 
 - Place it, and it belongs to your team.
 - To let someone else or a machine place it, hold it and **sneak while right-clicking** first. This stops counting once you leave that team.
-- Breaking it removes the binding and drops what is inside.
-- Only team members can open and use it.
+- Breaking it removes the binding. What is inside a dispatcher drops if a team member breaks it by hand. If anyone else, a machine or an explosion breaks it, the goods are mailed to your mailbox.
+- Only team members can open the screen. Hoppers work no matter who placed them, so keep the collector in a claimed area if you do not want others to put a hopper below it.
 - A machine you placed while playing alone stops when you join a team. Right-click it, or let a teammate do it, and it belongs to the new team.
 
 ## Receiving
@@ -29,6 +29,8 @@ Mailbox → Mail Collector → hopper → chest
 ```
 
 Put the hopper below the collector. A hopper below the mailbox itself does nothing.
+
+Goods leave the mailbox only when a hopper takes them, and only as many as it takes. An empty parcel disappears. Without a hopper your mail stays as it is, and you can still take it yourself. Right-click the collector to see the goods. You cannot take them from that screen.
 
 Postcards, red packets, reward choices and letters with a new clue stay in the mailbox until you open them yourself. If they fill the mailbox, further rewards wait on the way and are not lost. Take a few out and the rest arrives.
 

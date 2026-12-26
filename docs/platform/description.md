@@ -15,7 +15,7 @@ Quest items are **mailed out**, and rewards are **mailed back**. ContactQuests c
 - **Stories told in letters**: quests that only appear after a letter is read, choices that close other paths, and NPCs that answer when they get the wrong thing. NPCs can optionally be played by an AI service you set up yourself.
 - **Comfort without breaking the mood**: the recipient is already filled in at the postbox, a notice tells who has written, and a mail record shows where every letter is. Sending and collecting still happen in the world.
 - **A contact book** that shows what each NPC is waiting for and how much is on its way.
-- **Automation** for players who build: a Mail Dispatcher next to a postbox packs and sends goods, and a Mail Collector next to your mailbox unpacks what arrives. Hoppers are enough, and packages from **Create** 6 work too.
+- **Automation** for players who build: a Mail Dispatcher next to a postbox packs and sends goods, and hoppers take what arrives through a Mail Collector next to your mailbox. Hoppers are enough, and packages from **Create** 6 work too.
 
 ## For pack authors
 
@@ -49,7 +49,7 @@ Available for **Minecraft 1.21.1 (NeoForge)** and **1.20.1 (Forge)**.
 - **用书信讲故事**：读了信才出现的任务，选了一边就关上另一边的剧情，寄错东西会回信的 NPC。也可以接入你自己的 AI 服务来扮演 NPC。
 - **方便，但不出戏**：走到邮筒前，收件人已经填好；来信时会告诉你是谁寄的；邮件记录里能看到每封信走到了哪里。寄信和取信仍然发生在世界里。
 - **通讯录**：每个 NPC 在等什么、有几件邮件在路上，一眼看清。
-- **自动收寄**：寄件台贴着邮筒，替你打包寄出；取件台贴着邮箱，替你拆开收到的货物。用漏斗就能搭，也能直接收**机械动力** 6 的包裹。
+- **自动收寄**：寄件台贴着邮筒，替你打包寄出；取件台贴着邮箱，漏斗从它这里取走收到的货物。用漏斗就能搭，也能直接收**机械动力** 6 的包裹。
 
 ### 给整合包作者
 
