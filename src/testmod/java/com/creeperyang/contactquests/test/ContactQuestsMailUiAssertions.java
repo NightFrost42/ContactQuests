@@ -233,7 +233,8 @@ final class ContactQuestsMailUiAssertions {
         mc.player.getInventory().setItem(1, ready);
         var screen = new ValidParcelItemsScreen(parcel, new ArrayList<>(List.of(new ItemStack(Items.DIAMOND))));
         try {
-            for (String tag : List.of("cq_order_day_" + (mc.level.getDayTime() / 24_000 + 3), "cq_order_time_" + (System.currentTimeMillis() / 1000 + 90_000))) {
+            // 离整点远一些：正好 25 小时的话，过一秒“1 天 1 小时”就变成“1 天”。
+            for (String tag : List.of("cq_order_day_" + (mc.level.getDayTime() / 24_000 + 3), "cq_order_time_" + (System.currentTimeMillis() / 1000 + 91_800))) {
                 tags.clear();
                 tags.add(tag);
                 quest.clearCachedData();
