@@ -3,6 +3,7 @@ package com.creeperyang.contactquests.data
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.llm.NpcLlmSavedData
 import com.creeperyang.contactquests.network.RequestMailPage
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
 import com.creeperyang.contactquests.quest.reward.ParcelRewardBase
 import com.creeperyang.contactquests.quest.task.ContactTask
@@ -58,7 +59,7 @@ object ContactBook {
                 if (data.isCompleted(task)) at(task.targetAddressee)
                 else {
                     if (data.getProgress(task) > 0) at(task.targetAddressee)
-                    if (visible && data.canStartTasks(quest) && task.isNext(data)) {
+                    if (visible && data.canStartTasks(quest) && !OrderMarks.closed(quest) && task.isNext(data)) {
                         val remaining = (task.getAmountNeeded(data) - pending(task)).coerceAtLeast(0)
                         at(task.targetAddressee).run { wants = wants + Want(task, remaining) }
                     }
