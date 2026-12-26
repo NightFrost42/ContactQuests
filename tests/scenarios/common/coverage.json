@@ -5817,11 +5817,41 @@
       ]
     },
     {
+      "id": "gametest.aiRejectedToolRetriesStayWithinQuota",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A rejected tool and failed follow-up use at most one request each day with a daily limit of one",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aiTeamContinuesAfterSenderLeaves",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A pending tool result survives restart and a departed sender gets their mail back without blocking teammates",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.sequentialOrdersRotateWithFixedKeys",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Ordered mail cannot skip steps, fixed keys rotate and obsolete progress is removed",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.aiRequestLimitCountsRetriesAndTools",
       "scope": "server",
       "required": true,
       "implementation": "implemented",
-      "description": "Retries and tool rounds count as requests, a letter in progress waits for the next day and a tool round is always finished",
+      "description": "Retries and tool rounds respect the daily limit and resume after restart without repeating publication",
       "phases": [
         "server"
       ]

@@ -42,8 +42,13 @@ internal class OrderFile private constructor(
                 "there is nothing to do in this order; write tasks, or a template such as \"template\": \"send_item\""
             }
             require(quest["tags"].let { it == null || it is Collection<*> }) { "tags must be a list" }
-            val rewards = quest["rewards"] as? Collection<*> ?: return quest
-            return quest + ("rewards" to rewards.map(::mailed))
+            // 普通任务的子键在整本任务书中唯一。订单按当批任务和位置生成子键，
+            // 否则上一批（可能还在等在途信件）会占用下一批的任务或奖励 ID。
+            fun local(part: Any?): Any? = if (part is Map<*, *> && "key" in part) part.filterKeys { it != "key" } else part
+            val tasks = (quest["tasks"] as Collection<*>).map(::local)
+            val result = quest + ("tasks" to tasks)
+            val rewards = quest["rewards"] as? Collection<*> ?: return result
+            return result + ("rewards" to rewards.map { mailed(local(it)) })
         }
 
         /** 旧订单会被删掉，所以奖励默认自动寄出。需要玩家挑选的奖励不能自动领取。 */

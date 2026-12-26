@@ -270,14 +270,28 @@ public final class ContactQuestsLlmLimitGameTests {
             talk.setPendingId(null);
             talk.getInbox().clear();
 
-            // 使用工具的信要请求两次；第一次用完次数时，仍然让它把话说完。
+            // 委托发布用完额度时，保留工具结果。跨日读档后只写回信，不重复发布、退物或计费。
             world.days(2);
             world.configure(new NpcLlmConfig.DailyLimit(0, 1), tools, npcs);
-            world.send(player, quests, "CQ_MOCK_PUBLISH", new ItemStack(Items.COAL, 2));
-            helper.assertTrue(world.store.getUsage().total().getRequests() == 2 && world.letters(player) == 1 && chapter.getQuests().size() == 1
-                            && world.returned(player, Items.COAL) == 2, "A letter with tools: " + world.store.getUsage().total().getRequests());
-
+            var publishing = world.talk(player, quests);
+            NpcLlmService.INSTANCE.receive(player, quests, List.of(PostcardItem.setText(
+                    PostcardItem.getPostcard(ResourceLocation.parse("contact:default"), false), "CQ_MOCK_PUBLISH"), new ItemStack(Items.COAL, 2)));
+            world.await(() -> !publishing.getPendingTools().isEmpty() && publishing.getRetryAfterTick() > level.getGameTime(), "pending tool result");
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 1 && chapter.getQuests().size() == 1
+                            && world.returned(player, Items.COAL) == 2 && publishing.getInbox().size() == 1, "Publishing exceeded the request limit or returned the pending letter");
+            world.restart();
+            var resumed = world.talk(player, quests);
+            resumed.setRetryAfterTick(level.getGameTime());
+            NpcLlmService.INSTANCE.tick(level);
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 1 && resumed.getPendingId() != null, "Restart bypassed quota");
             world.days(3);
+            resumed.setRetryAfterTick(level.getGameTime());
+            NpcLlmService.INSTANCE.tick(level);
+            world.await(() -> resumed.getPendingId() == null, "finish saved publication");
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 1 && world.letters(player) == 1 && chapter.getQuests().size() == 1
+                            && world.returned(player, Items.COAL) == 2, "Tool follow-up was repeated or lost");
+
+            world.days(4);
             world.configure(new NpcLlmConfig.DailyLimit(0, 0), tools, npcs);
             world.send(player, single, "one", new ItemStack(Items.APPLE));
             world.send(player, single, "two", new ItemStack(Items.APPLE, 6));
@@ -492,6 +506,73 @@ public final class ContactQuestsLlmLimitGameTests {
             if (originalBackup == null) Files.deleteIfExists(backup); else Files.write(backup, originalBackup);
             NpcLlmConfig.INSTANCE.reload();
             NpcLlmConfig.INSTANCE.configure(active);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiRejectedToolRetriesStayWithinQuota(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper); var endpoint = new ContactQuestsLlmTransportGameTests.Endpoint()) {
+            var player = world.join();
+            String name = "CQRetry_" + player.getUUID();
+            var chapter = QuestGraphService.INSTANCE.createChapter(world.level, "cqtest:llm-retry-" + player.getUUID(), "Retry");
+            var tools = List.of("publish_quest");
+            world.configure(new NpcLlmConfig.DailyLimit(0, 1), new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "", "model", "default", 5, 512, tools),
+                    Map.of(name, npc("cqlimit", null, tools, chapter.getCodeString(), 0)));
+            endpoint.answer(200, toolCall("publish_quest", "{}"));
+            endpoint.answer(503, "temporarily unavailable");
+            var talk = world.talk(player, name);
+            NpcLlmService.INSTANCE.submit(player, name, "Any work?");
+            world.await(() -> !talk.getPendingTools().isEmpty() && talk.getRetryAfterTick() > world.level.getGameTime(), "rejected tool result");
+            for (int day = 0; day < 2; day++) {
+                world.days(day);
+                for (int retry = 0; retry < 4; retry++) {
+                    talk.setRetryAfterTick(world.level.getGameTime());
+                    NpcLlmService.INSTANCE.tick(world.level);
+                    if (day == 1 && retry == 0) world.await(() -> talk.getFailures() == 1, "follow-up failed");
+                }
+                helper.assertTrue(world.store.getUsage().total().getRequests() == 1 && talk.getFailures() == day
+                                && talk.getInbox().size() == 1 && chapter.getQuests().isEmpty(), "Tool retries exceeded quota on day " + day);
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiTeamContinuesAfterSenderLeaves(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper); var endpoint = new ContactQuestsLlmTransportGameTests.Endpoint()) {
+            var leader = world.join();
+            var sender = world.join();
+            world.online.remove(leader.getUUID());
+            world.online.remove(sender.getUUID());
+            var group = ContactQuestsBoundaryTests.party(leader);
+            ContactQuestsBoundaryTests.join(group, leader, sender);
+            world.online.put(leader.getUUID(), leader);
+            world.online.put(sender.getUUID(), sender);
+            String name = "CQTeam_" + sender.getUUID();
+            var chapter = QuestGraphService.INSTANCE.createChapter(world.level, "cqtest:llm-left-" + sender.getUUID(), "Team");
+            var tools = List.of("publish_quest");
+            world.configure(new NpcLlmConfig.DailyLimit(0, 0), new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "", "model", "default", 5, 512, tools),
+                    Map.of(name, new NpcLlmConfig.Npc(true, "cqlimit", "Persona", "team", 12, "", "", tools, chapter.getCodeString(), "npc", 16, 0)));
+            var talk = world.store.conversation(name, group.getId(), sender.getUUID(), "team");
+            endpoint.answer(200, toolCall("publish_quest", "{}"));
+            endpoint.answer(503, "temporarily unavailable");
+            endpoint.answer(200, reaction("OK", "return"));
+            NpcLlmService.INSTANCE.receive(sender, name, List.of(new ItemStack(Items.GOLD_INGOT, 2)));
+            world.await(() -> talk.getFailures() == 1, "failed tool follow-up");
+            world.online.remove(leader.getUUID());
+            world.online.remove(sender.getUUID());
+            group.leave(sender.getUUID());
+            world.online.put(leader.getUUID(), leader);
+            world.online.put(sender.getUUID(), sender);
+            world.restart();
+            var resumed = world.store.conversation(name, group.getId(), leader.getUUID(), "team");
+            NpcLlmService.INSTANCE.submit(leader, name, "Next letter");
+            NpcLlmService.INSTANCE.tick(world.level);
+            world.await(() -> resumed.getInbox().isEmpty(), "next team letter");
+            helper.assertTrue(world.letters(leader) == 1 && world.store.getUsage().total().getRequests() == 3
+                            && resumed.getPendingTools().isEmpty() && world.returned(sender, Items.GOLD_INGOT) == 2
+                            && chapter.getQuests().isEmpty(), "A departed sender blocked the team, lost mail or replayed a tool");
         }
         helper.succeed();
     }

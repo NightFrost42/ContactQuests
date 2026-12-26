@@ -131,7 +131,7 @@ One character can have its own limit:
 
 - Letters to a character with its own `dailyLimit` are counted separately and do not use up the share of the others.
 - `maxRequests` of a character limits only that character. All characters together still cannot exceed the top level number.
-- When the requests run out, a letter that is already publishing a quest is finished. A letter waiting for a retry is kept until the next day and is not lost.
+- Retries and follow-ups after tools count toward the limit. Once it is reached, accepted letters and tool results are saved until the next day. Published quests are not published again.
 
 ### After a failure
 

@@ -15,7 +15,7 @@ import java.util.Date;
 public abstract class TeamDataEventsMixin {
     @WrapMethod(method = "setCompleted", remap = false)
     private boolean completionMutation(long id, Date date, Operation<Boolean> original) {
-        QuestStateEvents.begin((TeamData) (Object) this, date == null ? "native_reset" : "native_complete");
+        QuestStateEvents.begin((TeamData) (Object) this, date == null ? "native_reset" : "native_complete", "", id);
         try {
             boolean changed = original.call(id, date);
             if (changed && date != null) OrderReceipts.completed((TeamData) (Object) this, id);

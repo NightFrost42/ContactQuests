@@ -41,8 +41,6 @@ object PostcardAutoFiller : BaseAutoFiller<String>() {
 
     override val checkContainerId: Boolean = false
 
-    override val maxTimeoutTicks: Int = 100
-
     override fun resetState() {
         targetText = taskData ?: ""
         typingSpeed = ContactConfig.autoFillSpeed.get()

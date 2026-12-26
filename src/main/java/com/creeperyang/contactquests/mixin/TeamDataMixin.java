@@ -90,7 +90,7 @@ public class TeamDataMixin implements ITeamDataExtension {
     @Unique
     public boolean contactQuests$forceQuest(long questId) {
         TeamData self = (TeamData) (Object) this;
-        QuestStateEvents.begin(self, "script_force");
+        QuestStateEvents.begin(self, "script_force", "", questId);
         try {
             if (contactQuests$forcedQuests.add(questId)) {
                 contactQuests$blockedQuests.remove(questId);
@@ -119,7 +119,7 @@ public class TeamDataMixin implements ITeamDataExtension {
     @Unique
     public boolean contactQuests$blockQuest(long questId) {
         TeamData self = (TeamData) (Object) this;
-        QuestStateEvents.begin(self, "script_block");
+        QuestStateEvents.begin(self, "script_block", "", questId);
         try {
             if (contactQuests$blockedQuests.add(questId)) {
                 contactQuests$forcedQuests.remove(questId);
@@ -133,7 +133,7 @@ public class TeamDataMixin implements ITeamDataExtension {
     @Unique
     public boolean contactQuests$unblockQuest(long questId) {
         TeamData self = (TeamData) (Object) this;
-        QuestStateEvents.begin(self, "script_unblock");
+        QuestStateEvents.begin(self, "script_unblock", "", questId);
         try {
             if (contactQuests$blockedQuests.remove(questId)) return contactQuests$operationSync();
             return false;

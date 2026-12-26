@@ -164,8 +164,8 @@ object ContactQuests {
     /** 开服时由 [onServerStarted] 处理，这里只管运行中重新读取。 */
     fun onQuestFileLoaded(file: ServerQuestFile) {
         if (file !== ServerQuestFile.INSTANCE || !file.server.isReady) return
-        DataManager.invalidateTargets()
-        DataManager.ensureTargetsFresh()
+        DataManager.clearWorld()
+        DataManager.init()
         QuestGraphSync.changes.everything()
         loadScriptData(file.server)
         loadOrders(file.server)
@@ -235,6 +235,8 @@ object ContactQuests {
         ContactCompat.call(ContactCompat.Feature.REPLIES, Unit) { com.creeperyang.contactquests.llm.NpcLlmService.tick(overworld) }
         RewardDistributionManager.onServerTick(overworld)
         OrderBoard.tick(server)
+        com.creeperyang.contactquests.machine.DispatchPlan.expire(overworld.gameTime)
+        com.creeperyang.contactquests.config.NpcConfigManager.retrySync()
         MailArrivals.tick(server)
         TaskDeliverySavedData[overworld].sync(overworld)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(overworld).applyLimit()
@@ -254,6 +256,8 @@ object ContactQuests {
         MailArrivals.clear()
         QuestGraphSync.clear()
         OrderBoard.clear()
+        DataManager.clearWorld()
+        com.creeperyang.contactquests.quest.QuestKeys.clear()
         com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }
 

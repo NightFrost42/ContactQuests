@@ -873,4 +873,39 @@ public final class ContactQuestsOrderGameTests {
         helper.assertTrue(OrderBoard.Companion.getCurrent().rows().isEmpty() && dispatcher.execute("contactquests admin orders", admin) == 0, "Orders are left");
         helper.succeed();
     }
+
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 300)
+    public static void sequentialOrdersRotateWithFixedKeys(GameTestHelper helper) throws Exception {
+        try (var fixture = new Fixture(helper, "sequentialkeys")) {
+            fixture.write("sequentialkeys", """
+                { 'days': 1, 'orders': [{ 'requireSequentialTasks': true, 'tasks': [
+                  { 'type': 'parcel', 'key': 'cqtest/fixedbread', 'npc': 'CQOrderKeys', 'item': 'minecraft:bread' },
+                  { 'type': 'parcel', 'key': 'cqtest/fixedapple', 'npc': 'CQOrderKeys', 'item': 'minecraft:apple' }
+                ] }] }
+                """);
+            var sender = player(fixture.level);
+            party(sender);
+            var data = team(sender);
+            KubeJSNpcSavedData.Companion.get(fixture.level).setNpcData("CQOrderKeys", 0, false);
+            for (int serial = 1; serial <= 4; serial++) {
+                var quest = fixture.open("sequentialkeys").get(0);
+                var second = parcel(quest, 1);
+                send(sender, "CQOrderKeys", Items.APPLE, 1);
+                helper.assertTrue(!second.isNext(data) && data.getProgress(second) == 0 && owed(fixture, Items.APPLE) == 0,
+                        "Out-of-order mail was accepted");
+                send(sender, "CQOrderKeys", Items.BREAD, 1);
+                send(sender, "CQOrderKeys", Items.APPLE, 1);
+                helper.assertTrue(data.isCompleted(quest), "The two ordered deliveries did not complete the order");
+                fixture.day += 24_000;
+                fixture.board.tick();
+                helper.assertTrue(fixture.group("sequentialkeys").getSerial() == serial + 1 && ServerQuestFile.INSTANCE.getBase(quest.id) == null
+                                && data.getCompletedTime(quest.id).isEmpty() && data.getCompletedTime(second.id).isEmpty()
+                                && data.getStartedTime(quest.id).isEmpty() && data.getProgress(second.id) == 0, "Old order survived batch " + serial
+                                + ": next=" + fixture.group("sequentialkeys").getSerial() + ", present=" + (ServerQuestFile.INSTANCE.getBase(quest.id) != null)
+                                + ", completed=" + data.getCompletedTime(quest.id) + ", task=" + data.getCompletedTime(second.id)
+                                + ", started=" + data.getStartedTime(quest.id) + ", progress=" + data.getProgress(second.id));
+            }
+        }
+        helper.succeed();
+    }
 }

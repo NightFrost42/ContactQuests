@@ -67,7 +67,7 @@ There are two ways, and one file can use both:
 Also good to know:
 
 - `weight` is the chance to be drawn, 1 if left out. An order with 3 shows up three times as often as one with 1.
-- Do not write `key`. Every order gets a new one each time, so players always start from zero.
+- Each batch gets fresh keys for orders, tasks and rewards. Fixed `key` values in `tasks` or `rewards` are ignored so the next batch can open while older orders still have mail in transit.
 - Rewards are **mailed automatically** when an order is complete. Write `"auto": "disabled"` in a reward to let players claim it. Choice rewards are always picked by the player.
 
 ## What happens when orders change

@@ -10,7 +10,9 @@
 | --- | --- |
 | `aiLetterLimitReturnsMailUntilTheNextDay` | 每人的回信数到上限后，信和物品原样退回一次，附的话每天只写一张；重启不清零，次日从零开始。写了自己上限的 NPC 单独计数。 |
 | `aiQueuedLettersAboveTheLimitComeBack` | 已经在排队的信超出上限时逐封退回，物品总数不变。 |
-| `aiRequestLimitCountsRetriesAndTools` | 重试和工具往返都算请求。用完后，等重试的信留到次日，执行过工具的信照常写完。 |
+| `aiRequestLimitCountsRetriesAndTools` | 重试和工具往返都算请求。用完后，重试和工具后续请求留到次日，读档后不重复发布。 |
+| `aiRejectedToolRetriesStayWithinQuota` | 工具被驳回、后续请求遇到 503，多次强制唤醒仍遵守每天一次的上限。 |
+| `aiTeamContinuesAfterSenderLeaves` | 工具请求失败后寄件人离队，读档后只退还原寄件人的物品，队友能继续写信。 |
 | `aiUsageCountsWhatTheServiceReports` | 汇总服务商报告的 token，内容不合格的回信也计入。没有报告时写明“没有提供”，没设密钥时不计数。旧存档可以读取。 |
 | `aiLimitSettingsInheritAndNameMistakes` | 旧配置补上默认上限，NPC 沿用没写的字段，填错时指出具体字段并保留原配置。 |
 
@@ -32,6 +34,7 @@
 | 用例 | 重点 |
 | --- | --- |
 | `rotatingOrdersFollowTheirFile`、`documentedOrderFiles`、`brokenOrderFilesKeepTheLastVersion` | 自带示例和两页文档里的 JSON 都照原文执行；写错时一次列出全部问题，上一次正确的内容继续使用 |
+| `sequentialOrdersRotateWithFixedKeys` | 顺序订单不能跨步收件。重复写固定子键仍能连续换批，移除后不残留进度。 |
 | `rotatingOrdersChangeOnTime`、`orderPeriodsStayAligned`、`orderDrawsAreWeightedAndVaried` | 用可以拨动的时间核对：只在到时间时更换一次，关服很久、改了周期、时间往回调都不会乱；按权重抽，不连着出同一个 |
 | `ordersCountMailSentBeforeTheDeadline`、`closedOrdersDoNotStayForever` | 截止前寄出的照样算数，奖励只寄一次；截止后不收；旧订单最多在任务书里留 14 天 |
 | `unfinishedOrdersSendEverythingBack` | 截止时没凑够的，原物退回队伍邮箱；路上还有邮件时先等着；做完的和当场退掉的不再退；换队、合并、存盘重读后数量都对 |

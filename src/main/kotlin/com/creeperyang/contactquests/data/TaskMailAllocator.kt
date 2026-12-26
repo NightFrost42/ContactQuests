@@ -9,7 +9,7 @@ import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.llm.NpcLlmService
-import com.creeperyang.contactquests.order.OrderMarks
+import com.creeperyang.contactquests.order.OrderBoard
 import com.creeperyang.contactquests.order.OrderReceipts
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
@@ -100,7 +100,7 @@ internal object TaskMailAllocator {
 
     /** 队伍现在能不能给这个任务寄东西。已截止的订单只等在途的邮件，不再收新的。 */
     fun isOpen(task: ContactTask, teamData: TeamData) =
-        !teamData.isLocked && teamData.canStartTasks(task.quest) && !teamData.isCompleted(task) && !OrderMarks.closed(task.quest)
+        task.canReceive(teamData) && !OrderBoard.expired(task.quest)
 
     /** [deliver] 返回实际收下的数量。结果与 [initialStacks] 一一对应，用完的变成空。 */
     private fun <T : ContactTask> distribute(
@@ -275,7 +275,7 @@ internal object TaskMailAllocator {
         sendTime: Int,
         recipientName: String
     ): Long {
-        if (teamData.isLocked || stackToSubmit.isEmpty) return 0
+        if (stackToSubmit.isEmpty || !isOpen(task, teamData)) return 0
         val overworld = sender.level.server.overworld()
         val amount = min(stackToSubmit.count.toLong(), missing(task, teamData))
         if (amount <= 0) return 0

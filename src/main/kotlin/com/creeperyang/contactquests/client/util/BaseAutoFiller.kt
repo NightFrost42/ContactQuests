@@ -26,7 +26,10 @@ abstract class BaseAutoFiller<T> {
     private var boundContainerId = -1
     private var lastFilled = -1
 
-    protected open val maxTimeoutTicks: Int = 60
+    // 服务器短时掉速时，客户端仍以正常速度计时。只放宽首次等界面的窗口，绑定后的关闭立即取消。
+    private val maxTimeoutTicks = 200
+    private var waitingPlayer: Player? = null
+    private var waitingSlot = -1
 
     protected open val checkContainerId: Boolean = true
 
@@ -73,6 +76,8 @@ abstract class BaseAutoFiller<T> {
     private fun clearBinding() {
         lastFilled = -1
         awaitingScreenTicks = 0
+        waitingPlayer = null
+        waitingSlot = -1
         boundScreen = null
         boundMenu = null
         boundContainerId = -1
@@ -105,6 +110,15 @@ abstract class BaseAutoFiller<T> {
             return
         }
         val currentScreen = mc.screen
+        if (boundScreen == null) {
+            if (waitingPlayer == null) {
+                waitingPlayer = player
+                waitingSlot = player.inventory.selected
+            } else if (waitingPlayer !== player || waitingSlot != player.inventory.selected) {
+                finishTask("等待期间玩家或手持栏位已更换")
+                return
+            }
+        }
 
         if (boundScreen != null && (currentScreen !== boundScreen ||
                     checkContainerId && (player.containerMenu !== boundMenu ||
