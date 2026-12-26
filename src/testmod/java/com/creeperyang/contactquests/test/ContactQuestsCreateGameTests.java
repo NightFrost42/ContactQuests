@@ -183,7 +183,7 @@ public final class ContactQuestsCreateGameTests {
         sign.setText(sign.getFrontText().setMessage(0, Component.literal(bench.npc)), true);
         collector(bench, collector.east(), collector, new ItemStack(Items.DIAMOND, 5), new ItemStack(Items.APPLE, 2));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(count(((MailCollectorBlockEntity) level.getBlockEntity(collector)).getInventory(), Items.DIAMOND) == 5, "The collector has not opened the mail"))
+                .thenWaitUntil(() -> helper.assertTrue(ContactQuestsMailMachineGameTests.waiting(level, collector, Items.DIAMOND) == 5, "The collector does not see the mail"))
                 .thenExecute(() -> level.setBlock(packager.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3))
                 .thenWaitUntil(() -> helper.assertTrue(bench.progress(diamonds) == 5 && bench.progress(apples) == 2, "The package has not been mailed yet: "
                         + bench.run() + " " + bench.get(15) + " " + level.getBlockState(packager)))

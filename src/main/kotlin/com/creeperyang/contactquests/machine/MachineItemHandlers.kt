@@ -22,18 +22,14 @@ internal object MachineItemHandlers {
         override fun isItemValid(slot: Int, stack: ItemStack) = dispatcher.fits(slot, stack)
     }
 
-    /** 只能取出。 */
-    class TakeOnly(private val inventory: Container) : IItemHandler {
-        override fun getSlots() = inventory.containerSize
-        override fun getStackInSlot(slot: Int): ItemStack = inventory.getItem(slot)
+    /** 只能取出，东西直接来自邮箱。格子数固定，邮箱换了或空了都不变。 */
+    class TakeOnly(private val collector: MailCollectorBlockEntity) : IItemHandler {
+        override fun getSlots() = MailboxGoods.SLOTS
+        override fun getStackInSlot(slot: Int): ItemStack = collector.getGoods(slot)
         override fun insertItem(slot: Int, stack: ItemStack, simulate: Boolean) = stack
-        override fun extractItem(slot: Int, amount: Int, simulate: Boolean): ItemStack {
-            val stack = inventory.getItem(slot)
-            val taken = minOf(amount, stack.count, stack.maxStackSize)
-            if (taken <= 0) return ItemStack.EMPTY
-            return if (simulate) stack.copyWithCount(taken) else inventory.removeItem(slot, taken)
-        }
-        override fun getSlotLimit(slot: Int) = inventory.maxStackSize
+        override fun extractItem(slot: Int, amount: Int, simulate: Boolean): ItemStack =
+            if (amount <= 0) ItemStack.EMPTY else collector.takeGoods(slot, amount, simulate)
+        override fun getSlotLimit(slot: Int) = Container.LARGE_MAX_STACK_SIZE
         override fun isItemValid(slot: Int, stack: ItemStack) = false
     }
 }

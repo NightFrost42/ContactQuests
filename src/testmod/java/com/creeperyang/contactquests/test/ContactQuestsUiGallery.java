@@ -485,11 +485,7 @@ final class ContactQuestsUiGallery {
         data.setProgress(file.getTask(QuestKeys.INSTANCE.stableId(QuestKeys.Kind.TASK, ROOT + "/supply/task")), 24);
         data.setQuestPinned(player, supply(), true);
         machines = ContactQuestsMachineFixtures.build(player);
-        ContactQuestsMachineFixtures.mailbox(player, machines, true);
-        int buffer = 0;
-        for (var stack : List.of(new ItemStack(Items.EMERALD, 32), new ItemStack(Items.GOLDEN_APPLE, 2), new ItemStack(Items.NAME_TAG))) {
-            ContactQuestsMachineFixtures.collector(player.serverLevel(), machines).getInventory().setItem(buffer++, stack);
-        }
+        ContactQuestsMachineFixtures.mailbox(player, machines, true, new ItemStack(Items.EMERALD, 32), new ItemStack(Items.GOLDEN_APPLE, 2), new ItemStack(Items.NAME_TAG));
         var items = player.getInventory().items;
         inventory.clear();
         for (int i = 0; i < items.size(); i++) {

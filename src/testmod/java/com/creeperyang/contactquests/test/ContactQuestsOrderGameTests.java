@@ -11,18 +11,23 @@ import com.creeperyang.contactquests.order.OrderFile;
 import com.creeperyang.contactquests.order.OrderMarks;
 import com.creeperyang.contactquests.order.OrderPeriod;
 import com.creeperyang.contactquests.order.OrderProblems;
+import com.creeperyang.contactquests.order.OrderReceipts;
 import com.creeperyang.contactquests.order.OrderSavedData;
 import com.creeperyang.contactquests.order.OrderTime;
 import com.creeperyang.contactquests.quest.QuestAudit;
 import com.creeperyang.contactquests.quest.QuestGraphService;
 import com.creeperyang.contactquests.quest.reward.ParcelReward;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
+import com.creeperyang.contactquests.utils.ContactMailNbt;
 import com.flechazo.contact.common.item.ParcelItem;
+import com.flechazo.contact.common.registry.ItemRegistry;
 import com.flechazo.contact.platform.PlatformHelper;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import dev.ftb.mods.ftbquests.quest.TeamData;
+import dev.ftb.mods.ftbquests.quest.reward.Reward;
 import dev.ftb.mods.ftbquests.quest.reward.RewardAutoClaim;
+import dev.ftb.mods.ftbteams.data.PartyTeam;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -140,6 +145,254 @@ public final class ContactQuestsOrderGameTests {
         contents.setItem(0, new ItemStack(item, amount));
         var mail = ParcelItem.getParcel(contents, false, player.getGameProfile().getName());
         DataManager.INSTANCE.matchParcelTaskItem(player, mail, npc);
+    }
+
+    /** 给队伍一个远处的邮箱，不用真的放方块。 */
+    private static void mailbox(Fixture fixture, UUID team) {
+        PlatformHelper.setMailboxData(team, fixture.level.dimension(), new BlockPos(20_000_000, 64, 26_000 + mailboxes++));
+    }
+    private static int mailboxes;
+
+    private static List<OrderReceipts.Receipt> receipts(Fixture fixture) {
+        return OrderReceipts.Companion.get(fixture.level.getServer()).getReceipts().stream().filter(receipt -> receipt.getMark().equals("cq_orders_" + fixture.id)).toList();
+    }
+
+    /** 底账里还记着多少个 [item]。 */
+    private static int owed(Fixture fixture, Item item) {
+        return receipts(fixture).stream().flatMap(receipt -> receipt.getItems().stream()).filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    /** 截止时没有凑够的，寄来的原物退回队伍邮箱；还在路上的先等到，做完的和当场退掉的不再退。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 300)
+    public static void unfinishedOrdersSendEverythingBack(GameTestHelper helper) throws Exception {
+        var fixture = new Fixture(helper, "returned");
+        String npc = "CQOrderReturned";
+        fixture.write("back", """
+            { 'chapter': 'cqtest/orders/returned', 'days': 1, 'amount': 3, 'pick': 'in_order', 'orders': [
+              { 'title': 'Pair', 'tasks': [{ 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:bread', 'count': 8 }, { 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:carrot', 'count': 8 }] },
+              { 'title': 'Red', 'tasks': [{ 'type': 'red_packet', 'npc': '%1$s', 'item': 'minecraft:gold_nugget', 'count': 8 }] },
+              { 'title': 'Done', 'tasks': [{ 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:potato', 'count': 8 }] },
+              { 'title': 'Next', 'tasks': [{ 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:apple', 'count': 8 }] } ] }
+            """.formatted(npc));
+        helper.assertTrue(fixture.board.getProblems().isEmpty(), "Problems: " + fixture.board.getProblems());
+        var times = KubeJSNpcSavedData.Companion.get(fixture.level);
+        var pair = fixture.quest(fixture.key("back", 1, 1));
+        var done = fixture.quest(fixture.key("back", 1, 3));
+
+        var sender = new ContactQuestsMailMachineGameTests.Person(fixture.level);
+        var host = new ContactQuestsMailMachineGameTests.Person(fixture.level);
+        ServerPlayer guest = player(fixture.level);
+        UUID own = party(sender).getId();
+        PartyTeam hosts = party(host);
+        mailbox(fixture, own);
+        mailbox(fixture, hosts.getId());
+        ContactQuestsAdminGameTests.join(sender);
+
+        // 一份在路上，三份当场收下；收不下的和不是订单的都不记。
+        times.setNpcData(npc, 20, false);
+        send(sender, npc, Items.BREAD, 8);
+        times.setNpcData(npc, 0, false);
+        send(sender, npc, Items.CARROT, 5);
+        var packet = new ItemStack(ItemRegistry.RED_PACKET.get());
+        ContactMailNbt.INSTANCE.writeContents(packet, new net.minecraft.world.SimpleContainer(new ItemStack(Items.GOLD_NUGGET, 3)));
+        DataManager.INSTANCE.matchRedPacketTaskItem(sender, packet, npc);
+        helper.assertTrue(owed(fixture, Items.BREAD) == 8 && owed(fixture, Items.CARROT) == 5 && owed(fixture, Items.GOLD_NUGGET) == 3 && receipts(fixture).size() == 2, "Not everything was recorded");
+
+        // 自己先寄，再加入队伍：队伍凑够就算用掉，没凑够退到队伍的邮箱。
+        send(guest, npc, Items.POTATO, 5);
+        send(guest, npc, Items.CARROT, 4);
+        ContactQuestsBoundaryTests.join(hosts, host, guest);
+        helper.assertTrue(owed(fixture, Items.POTATO) == 5 && team(host).getProgress(parcel(done)) == 5, "The progress did not follow the new member");
+        send(host, npc, Items.POTATO, 3);
+        helper.assertTrue(team(host).isCompleted(done) && owed(fixture, Items.POTATO) == 0, "A finished order is still on record");
+
+        // 存盘再读回来，一项不少。
+        var saved = OrderReceipts.Companion.get(fixture.level.getServer()).save(new CompoundTag());
+        helper.assertTrue(OrderReceipts.Companion.load(saved.copy()).save(new CompoundTag()).equals(saved), "The record changed while saving");
+
+        fixture.board.tick();
+        helper.assertTrue(receipts(fixture).size() == 3, "Open orders were returned");
+        fixture.day += 24_000;
+        fixture.board.tick();
+        helper.assertTrue(fixture.quest(fixture.key("back", 1, 2)) == null && fixture.quest(fixture.key("back", 1, 1)) == pair, "Wrong orders were closed");
+        helper.assertTrue(receipts(fixture).size() == 1 && owed(fixture, Items.BREAD) == 8 && owed(fixture, Items.CARROT) == 5, "Goods were returned while more mail is on its way: " + receipts(fixture).size());
+        helper.assertTrue(told(sender, "order.returned") == 1, "The sender was not told: " + sender.heard);
+        // 新一批里也有同样的订单，寄给它的不受影响。
+        send(host, npc, Items.BREAD, 2);
+        fixture.restart();
+        fixture.board.load();
+
+        helper.startSequence().thenExecuteAfter(30, () -> {
+            helper.assertTrue(team(sender).getProgress(parcel(pair)) == 8 && !team(sender).isCompleted(pair), "The parcel did not arrive");
+            for (int i = 0; i < 3; i++) fixture.board.tick();
+            helper.assertTrue(fixture.quest(fixture.key("back", 1, 1)) == null && receipts(fixture).size() == 1 && owed(fixture, Items.BREAD) == 2, "The closed order was not settled");
+            helper.assertTrue(told(sender, "order.returned") == 2, "The sender was not told once each time: " + sender.heard);
+        }).thenExecuteAfter(40, () -> {
+            helper.assertTrue(items(own, Items.BREAD) == 8 && items(own, Items.CARROT) == 5 && items(own, Items.GOLD_NUGGET) == 3,
+                "Returned " + items(own, Items.BREAD) + " bread, " + items(own, Items.CARROT) + " carrots, " + items(own, Items.GOLD_NUGGET) + " nuggets");
+            helper.assertTrue(items(hosts.getId(), Items.CARROT) == 4 && items(hosts.getId(), Items.POTATO) == 0 && items(hosts.getId(), Items.BREAD) == 0,
+                "The other team got back " + items(hosts.getId(), Items.CARROT) + " carrots, " + items(hosts.getId(), Items.POTATO) + " potatoes, " + items(hosts.getId(), Items.BREAD) + " bread");
+            finish(fixture, List.of(own, hosts.getId()), sender);
+        }).thenSucceed();
+    }
+
+    private static long told(ContactQuestsMailMachineGameTests.Person person, String key) {
+        return person.heard.stream().filter(line -> line.toString().contains("contactquests." + key)).count();
+    }
+
+    private static void finish(Fixture fixture, List<UUID> teams, ServerPlayer... online) {
+        try {
+            teams.forEach(ContactQuestsExtendedGameTests::cleanupMailbox);
+            for (ServerPlayer player : online) ContactQuestsAdminGameTests.leave(player);
+            fixture.close();
+            OrderReceipts.Companion.get(fixture.level.getServer()).getReceipts().removeIf(receipt -> receipt.getMark().equals("cq_orders_" + fixture.id));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 一直没上线的人不会丢掉奖励：旧订单移走后，等本人上线再放回来，每份只能领一次。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 300)
+    public static void offlineMembersGetOrderRewardsLater(GameTestHelper helper) throws Exception {
+        var fixture = new Fixture(helper, "offline");
+        String npc = "CQOrderOffline";
+        // 作者允许重复做，截止后仍然不能重来。
+        fixture.write("late", """
+            { 'chapter': 'cqtest/orders/offline', 'hours': 24, 'pick': 'in_order', 'orders': [
+              { 'title': 'Late', 'canRepeat': true, 'tasks': [{ 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:apple', 'count': 8 }],
+                'rewards': [{ 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:emerald', 'count': 2 }, { 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:diamond', 'auto': 'disabled' },
+                  { 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:lapis_lazuli', 'count': 3, 'team_reward': true }] },
+              { 'title': 'Next', 'tasks': [{ 'type': 'parcel', 'npc': '%1$s', 'item': 'minecraft:bread', 'count': 8 }] } ] }
+            """.formatted(npc));
+        helper.assertTrue(fixture.board.getProblems().isEmpty(), "Problems: " + fixture.board.getProblems());
+        KubeJSNpcSavedData.Companion.get(fixture.level).setNpcData(npc, 0, false);
+        String key = fixture.key("late", 1, 1);
+        var quest = fixture.quest(key);
+        long id = quest.id;
+
+        // 甲队：队长在线，两名队员不在，其中一人之后离队。乙队全员不在。丙队当场全部领完。
+        var people = new ArrayList<ContactQuestsMailMachineGameTests.Person>();
+        for (int i = 0; i < 6; i++) people.add(new ContactQuestsMailMachineGameTests.Person(fixture.level));
+        var owner = people.get(0);
+        var mate = people.get(1);
+        var leaver = people.get(2);
+        var chief = people.get(3);
+        var helperMate = people.get(4);
+        var quick = people.get(5);
+        PartyTeam first = party(owner), second = party(chief), third = party(quick);
+        ContactQuestsBoundaryTests.join(first, owner, mate);
+        ContactQuestsBoundaryTests.join(first, owner, leaver);
+        ContactQuestsBoundaryTests.join(second, chief, helperMate);
+        for (var team : List.of(first, second, third)) mailbox(fixture, team.getId());
+        for (var player : List.of(owner, quick)) ContactQuestsAdminGameTests.join(player);
+        var file = ServerQuestFile.INSTANCE;
+        for (var player : List.of(owner, quick)) file.withPlayerContext(player, () -> team(player).setProgress(parcel(quest), 8));
+        team(chief).setProgress(parcel(quest), 8);
+        var time = team(mate).getCompletedTime(id).orElseThrow();
+
+        fixture.board.refresh("late");
+        for (var player : List.of(owner, quick)) claim(player, quest, Items.DIAMOND);
+        helper.assertTrue(team(owner).isCompleted(quest) && team(quick).isCompleted(quest), "Claiming the last reward started a closed order again");
+        fixture.millis += 13 * 24 * OrderPeriod.HOUR;
+        fixture.board.tick();
+        helper.assertTrue(fixture.quest(key) == quest && quest.isVisible(team(mate)) && !quest.isVisible(team(quick)), "Removed too early");
+        fixture.millis += 2 * 24 * OrderPeriod.HOUR;
+        fixture.board.tick();
+        var owed = fixture.group("late").getOwed();
+        helper.assertTrue(fixture.quest(key) == null && owed.size() == 1 && owed.get(0).getDebts().size() == 5, "The order was not put aside with five unclaimed rewards");
+        for (var player : List.of(owner, chief, quick)) helper.assertTrue(team(player).getCompletedTime(id).isEmpty() && team(player).getStartedTime(id).isEmpty(), "The old completion was left behind");
+
+        // 没有人上线就一直等着，重启也一样。
+        fixture.restart();
+        fixture.board.load();
+        fixture.millis += 100 * 24 * OrderPeriod.HOUR;
+        fixture.board.tick();
+        helper.assertTrue(fixture.quest(key) == null && fixture.group("late").getOwed().get(0).getDebts().size() == 5, "The rewards were forgotten after a restart");
+        first.leave(leaver.getUUID());
+        UUID alone = team(leaver).getTeamId();
+        mailbox(fixture, alone);
+
+        ContactQuestsAdminGameTests.join(mate);
+        fixture.board.tick();
+        var back = fixture.quest(key);
+        helper.assertTrue(back != null && closed(back) && back.id == id && !team(mate).isCompleted(back), "The order did not come back first");
+        fixture.board.tick();
+        helper.assertTrue(team(mate).getCompletedTime(id).orElseThrow().equals(time) && back.isVisible(team(mate)) && told(mate, "order.rewards_back") == 1, "The order did not come back as finished");
+        back.getRewards().forEach(reward -> helper.assertTrue(team(owner).isRewardClaimed(owner.getUUID(), reward), "The owner could claim twice: " + reward));
+        helper.assertTrue(!reward(back, Items.DIAMOND).isTeamReward() && !team(mate).isRewardClaimed(mate.getUUID(), reward(back, Items.DIAMOND)) && team(mate).isRewardClaimed(mate.getUUID(), reward(back, Items.EMERALD)), "Wrong rewards for the member who was away");
+        for (var player : List.of(chief, quick, leaver)) helper.assertTrue(!team(player).isCompleted(back) && !back.isVisible(team(player)), "Another team could claim again");
+        fixture.board.tick();
+        helper.assertTrue(fixture.quest(key) == back, "The order left before its reward was claimed");
+        claim(mate, back, Items.DIAMOND);
+        fixture.board.tick();
+        helper.assertTrue(fixture.quest(key) == null && fixture.group("late").getOwed().get(0).getDebts().size() == 4 && team(mate).getCompletedTime(id).isEmpty(), "The order stayed after the last claim");
+
+        // 离队的人在自己的队伍里拿到；整队的那份，任何一名队员上线都行。
+        for (var player : List.of(leaver, helperMate)) ContactQuestsAdminGameTests.join(player);
+        for (int i = 0; i < 2; i++) fixture.board.tick();
+        for (var player : List.of(leaver, helperMate)) claim(player, fixture.quest(key), Items.DIAMOND);
+        fixture.board.tick();
+        helper.assertTrue(fixture.quest(key) == null && fixture.group("late").getOwed().get(0).getDebts().size() == 1, "The wrong rewards are left");
+        // 队长领取之前又下线：继续记着。
+        ContactQuestsAdminGameTests.join(chief);
+        for (int i = 0; i < 2; i++) fixture.board.tick();
+        ContactQuestsAdminGameTests.leave(chief);
+        fixture.millis += 15 * 24 * OrderPeriod.HOUR;
+        fixture.board.tick();
+        helper.assertTrue(fixture.quest(key) == null && fixture.group("late").getOwed().get(0).getDebts().size() == 1, "A reward was lost when its owner left again");
+        ContactQuestsAdminGameTests.join(chief);
+        for (int i = 0; i < 2; i++) fixture.board.tick();
+        claim(chief, fixture.quest(key), Items.DIAMOND);
+        for (int i = 0; i < 3; i++) fixture.board.tick();
+        helper.assertTrue(fixture.quest(key) == null && fixture.group("late").getOwed().isEmpty(), "Something is still owed");
+
+        helper.startSequence().thenExecuteAfter(40, () -> {
+            var expected = java.util.Map.of(first.getId(), List.of(4, 2, 3), alone, List.of(2, 1, 0), second.getId(), List.of(4, 2, 3), third.getId(), List.of(2, 1, 3));
+            expected.forEach((team, counts) -> helper.assertTrue(counts.equals(List.of(items(team, Items.EMERALD), items(team, Items.DIAMOND), items(team, Items.LAPIS_LAZULI))),
+                "Expected " + counts + " but found " + items(team, Items.EMERALD) + ", " + items(team, Items.DIAMOND) + ", " + items(team, Items.LAPIS_LAZULI)));
+            finish(fixture, List.copyOf(expected.keySet()), people.toArray(ServerPlayer[]::new));
+        }).thenSucceed();
+    }
+
+    private static Reward reward(Quest quest, Item item) {
+        return quest.getRewards().stream().filter(reward -> ((ParcelReward) reward).getItem().is(item)).findFirst().orElseThrow();
+    }
+
+    private static void claim(ServerPlayer player, Quest quest, Item item) { team(player).claimReward(player, reward(quest, item), false); }
+
+    /** 攒了很多的话分批放回来，不把任务书塞满。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void returnedOrdersComeBackInPortions(GameTestHelper helper) throws Exception {
+        try (var fixture = new Fixture(helper, "portions")) {
+            var orders = new ArrayList<String>();
+            for (int i = 1; i <= 12; i++) orders.add("{ 'title': 'Order " + i + "', 'tasks': [{ 'type': 'parcel', 'npc': 'CQOrderPortions', 'item': 'minecraft:apple', 'count': " + i + " }], "
+                + "'rewards': [{ 'type': 'parcel', 'npc': 'CQOrderPortions', 'item': 'minecraft:diamond', 'auto': 'disabled' }] }");
+            fixture.write("many", "{ 'hours': 24, 'amount': 12, 'orders': [" + String.join(", ", orders) + "] }");
+            var player = new ContactQuestsMailMachineGameTests.Person(fixture.level);
+            for (Quest quest : fixture.open("many")) team(player).setProgress(parcel(quest), 12);
+            fixture.write("many", "{ 'hours': 24, 'enabled': false, 'orders': [" + String.join(", ", orders) + "] }");
+            fixture.millis += 15 * 24 * OrderPeriod.HOUR;
+            fixture.board.tick();
+            helper.assertTrue(fixture.group("many").getLive().isEmpty() && fixture.group("many").getOwed().size() == 12, "The orders were not put aside");
+            ContactQuestsAdminGameTests.join(player);
+            try {
+                int claimed = 0;
+                for (int expected : new int[] {10, 2}) {
+                    for (int i = 0; i < 3; i++) fixture.board.tick();
+                    var back = java.util.stream.IntStream.rangeClosed(1, 12).mapToObj(i -> fixture.quest(fixture.key("many", 1, i))).filter(java.util.Objects::nonNull).toList();
+                    helper.assertTrue(back.size() == expected && back.stream().map(quest -> quest.getX() + "," + quest.getY()).distinct().count() == expected, "Expected " + expected + " orders but found " + back.size());
+                    for (Quest quest : back) if (team(player).isCompleted(quest)) {
+                        claim(player, quest, Items.DIAMOND);
+                        claimed++;
+                    }
+                }
+                for (int i = 0; i < 2; i++) fixture.board.tick();
+                helper.assertTrue(claimed == 12 && fixture.group("many").getLive().isEmpty() && fixture.group("many").getOwed().isEmpty(), "Claimed " + claimed);
+            } finally {
+                ContactQuestsAdminGameTests.leave(player);
+            }
+        }
+        helper.succeed();
     }
 
     private static String pool(String npc, String settings, String... items) {

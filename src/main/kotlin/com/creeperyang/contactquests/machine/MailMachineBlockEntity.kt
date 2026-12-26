@@ -2,6 +2,7 @@ package com.creeperyang.contactquests.machine
 
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactConfig
+import com.creeperyang.contactquests.data.RewardDistributionManager
 import dev.ftb.mods.ftbteams.api.Team
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
@@ -20,6 +21,7 @@ import net.minecraft.world.level.block.state.BlockState
 import java.util.UUID
 import net.minecraft.core.NonNullList
 import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.world.Containers
 import net.minecraft.world.MenuProvider
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.AbstractContainerMenu
@@ -74,13 +76,37 @@ abstract class MailMachineBlockEntity(type: BlockEntityType<*>, pos: BlockPos, s
     var status: MachineStatus? = null
         private set
 
-    fun run(level: ServerLevel): MachineStatus = when {
+    open fun run(level: ServerLevel): MachineStatus = when {
         !ContactConfig.mailAutomation.get() -> MachineStatus(MachineState.DISABLED)
         team == null -> MachineStatus(MachineState.UNBOUND)
         else -> findTeam()?.let { found ->
             ContactCompat.call(ContactCompat.Feature.AUTOMATION, MachineStatus(MachineState.UNAVAILABLE)) { work(level, found) }
         } ?: MachineStatus(MachineState.NO_TEAM)
     }.also { status = it }
+
+    /** 比较器读到的强度。 */
+    open fun comparatorSignal(): Int = AbstractContainerMenu.getRedstoneSignalFromContainer(inventory)
+
+    /** 队员亲手拆的时刻，只在那一 tick 有效。 */
+    private var broken = -1L
+
+    /** 有人正在拆它。只有队员亲手拆，里面的东西才掉在地上。 */
+    fun brokenBy(level: ServerLevel, player: Player) {
+        val team = findTeam()
+        if (MachineTeams.realPlayer(player) != null && (team == null || player.uuid in team.members)) broken = level.gameTime
+    }
+
+    /** 方块没了，处理里面的东西。不是队员亲手拆的，寄回队伍邮箱，免得被人拆开捡走。 */
+    fun emptyOut(level: ServerLevel) {
+        if (inventory.isEmpty) return
+        val team = findTeam()
+        if (team == null || broken == level.gameTime) return Containers.dropContents(level, blockPos, inventory)
+        val receiver = placer?.takeIf { it in team.members } ?: team.owner
+        inventory.removeAllItems().forEach { RewardDistributionManager.distributeTo(receiver, team.id, it, team.name.string, false, true) }
+        RewardDistributionManager.flush(level.server.overworld())
+        val message = Component.translatable("contactquests.machine.returned", blockState.block.name).withStyle(ChatFormatting.GOLD)
+        team.onlineMembers.forEach { it.sendSystemMessage(message) }
+    }
 
     /** 有人打开界面或看着它时显示的内容。 */
     open fun view(level: ServerLevel): MachineView {

@@ -9,7 +9,9 @@
       "required": true,
       "implementation": "implemented",
       "description": "Without scripts, nonempty withReward escrow and exact original attachments persist beside an unclaimed native reward",
-      "phases": ["client-no-kubejs"]
+      "phases": [
+        "client-no-kubejs"
+      ]
     },
     {
       "id": "server.features.escrow_rejoin",
@@ -17,7 +19,9 @@
       "required": true,
       "implementation": "implemented",
       "description": "A new no-KubeJS JVM restores exact nonempty escrow without an early item return",
-      "phases": ["client-no-kubejs-rejoin"]
+      "phases": [
+        "client-no-kubejs-rejoin"
+      ]
     },
     {
       "id": "server.features.escrow_claim",
@@ -25,7 +29,9 @@
       "required": true,
       "implementation": "implemented",
       "description": "The original player claims the same-NPC native reward after restart and receives exact original attachments once without scripts",
-      "phases": ["client-no-kubejs-rejoin"]
+      "phases": [
+        "client-no-kubejs-rejoin"
+      ]
     },
     {
       "id": "server.features.escrow_repeat",
@@ -33,7 +39,9 @@
       "required": true,
       "implementation": "implemented",
       "description": "Repeated native claim in the restarted no-KubeJS server preserves the exact mailbox, empty escrow and pending delivery state",
-      "phases": ["client-no-kubejs-rejoin"]
+      "phases": [
+        "client-no-kubejs-rejoin"
+      ]
     },
     {
       "id": "client.features.visible_choice_outer_tooltip",
@@ -792,6 +800,16 @@
       "required": true,
       "implementation": "implemented",
       "description": "客户端任务书里看得到新的一批订单、进度和剩余时间，寄过的队伍还能看到已截止的那个",
+      "phases": [
+        "client-no-kubejs"
+      ]
+    },
+    {
+      "id": "server.orders.returned",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "离线时错过的订单奖励回到任务书，客户端领取后只寄出一次，订单随即再次移走",
       "phases": [
         "client-no-kubejs"
       ]

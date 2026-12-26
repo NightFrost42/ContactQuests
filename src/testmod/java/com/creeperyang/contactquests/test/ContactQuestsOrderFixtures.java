@@ -6,6 +6,7 @@ import com.creeperyang.contactquests.data.TaskDeliverySavedData;
 import com.creeperyang.contactquests.order.OrderBoard;
 import com.creeperyang.contactquests.order.OrderFile;
 import com.creeperyang.contactquests.order.OrderMarks;
+import com.creeperyang.contactquests.order.OrderReceipts;
 import com.creeperyang.contactquests.order.OrderSavedData;
 import com.creeperyang.contactquests.quest.QuestGraphService;
 import com.flechazo.contact.common.item.ParcelItem;
@@ -28,7 +29,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * 轮换订单在正常重启前后的核对：当前这一批和进度不变，已截止、还在路上的寄件送达后照样算数，奖励只发一次。
+ * 轮换订单在正常重启前后的核对：当前这一批和进度不变，已截止、还在路上的寄件送达后照样算数，奖励只发一次；
+ * 不在线时错过的奖励会随旧订单一起回到任务书。
  * 单机、专用服务器和不装 KubeJS 的服务器都走这一套，全程只用 JSON 文件和真实的邮筒。
  */
 final class ContactQuestsOrderFixtures {
@@ -44,6 +46,7 @@ final class ContactQuestsOrderFixtures {
         try {
             ContactQuestsTestServerController.recordCase(id, true, switch (phase) {
                 case "prepare" -> prepare(player);
+                case "returned" -> returned(player);
                 case "rejoin" -> rejoin(player);
                 case "settled" -> settled(player);
                 default -> throw new IllegalArgumentException("Unknown phase: " + phase);
@@ -63,7 +66,8 @@ final class ContactQuestsOrderFixtures {
                 { "chapter": "%1$s", "title": "CQ orders across a restart", "days": 1000, "amount": 2, "pick": "in_order", "orders": [
                   { "title": "Sent in time", "tasks": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:honeycomb", "count": 8 }],
                     "rewards": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:prismarine_shard", "count": 2, "team_reward": true }] },
-                  { "title": "Finished early", "tasks": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:clay_ball", "count": 4 }] },
+                  { "title": "Finished early", "tasks": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:clay_ball", "count": 4 }],
+                    "rewards": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:rabbit_hide", "count": 3, "auto": "disabled" }] },
                   { "title": "Half done", "tasks": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:flint", "count": 8 }] },
                   { "title": "Not started", "tasks": [{ "type": "parcel", "npc": "%2$s", "item": "minecraft:feather", "count": 8 }] }
                 ] }
@@ -87,9 +91,33 @@ final class ContactQuestsOrderFixtures {
         } finally {
             ContactConfig.INSTANCE.getEnableDeliveryTime().set(delays);
         }
+        // 假装这名玩家十五天没有上线，做完的那个订单没人领奖励，已经从任务书移走。
+        var group = OrderSavedData.Companion.get(player.server).getGroups().get(NAME);
+        var board = OrderBoard.Companion.getCurrent();
+        group.getLive().stream().filter(live -> live.getKey().equals(key(1, 2))).findFirst().orElseThrow().setClosedAt(1);
+        ContactQuestsAdminGameTests.leave(player);
+        try {
+            board.tick();
+        } finally {
+            ContactQuestsAdminGameTests.join(player);
+        }
+        check(player, true);
+        require(group.getOwed().size() == 1, "The unclaimed reward was not put aside");
+        // 上线后先放回任务书，恢复完成状态留给之后真正的 tick，和平时一样。
+        board.tick();
+        require(quest(level, 1, 2) != null && !data(player).isCompleted(quest(level, 1, 2)), "The finished order did not come back");
+        return "Two new orders are open, one is half done, a closed one still waits for its parcel, and a finished one came back with its reward";
+    }
+
+    /** 客户端领完放回来的那份奖励之后。 */
+    private static String returned(ServerPlayer player) throws Exception {
+        var level = player.server.overworld();
+        int hides = ContactQuestsRecoveryAssertions.found(level, List.of(player), data(player).getTeamId(), NPC, Items.RABBIT_HIDE);
+        require(hides == 3, "Expected 3 rabbit hides but found " + hides);
+        require(OrderSavedData.Companion.get(player.server).getGroups().get(NAME).getOwed().isEmpty(), "The reward is still owed");
         check(player, true);
         Files.writeString(snapshot(), group(player).toString());
-        return "Two new orders are open, one is half done, and a closed one still waits for its parcel";
+        return "The client claimed the reward of the returned order once, and the order left the quest book again";
     }
 
     private static String rejoin(ServerPlayer player) throws Exception {
@@ -140,8 +168,14 @@ final class ContactQuestsOrderFixtures {
         var closed = quest(level, 1, 1);
         require(waiting ? closed != null && OrderMarks.closed(closed) : closed == null, "The closed order: " + closed);
         if (waiting) require(TaskDeliverySavedData.Companion.get(level).getPendingAmount(data(player).getTeamId(), task(closed).id) == 8, "The parcel to the closed order is lost");
+        require(recorded(player, Items.FLINT) == 3 && recorded(player, Items.HONEYCOMB) == (waiting ? 8 : 0) && recorded(player, Items.CLAY_BALL) == 0, "Wrong goods on record for a possible return");
         int rewards = ContactQuestsRecoveryAssertions.found(level, List.of(player), data(player).getTeamId(), NPC, Items.PRISMARINE_SHARD);
         require(rewards == (waiting ? 0 : 2), "Expected " + (waiting ? 0 : 2) + " prismarine shards but found " + rewards);
+    }
+
+    private static int recorded(ServerPlayer player, Item item) {
+        return OrderReceipts.Companion.get(player.server).getReceipts().stream().filter(receipt -> receipt.getNpc().equals(NPC))
+                .flatMap(receipt -> receipt.getItems().stream()).filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
     }
 
     private static CompoundTag group(ServerPlayer player) {

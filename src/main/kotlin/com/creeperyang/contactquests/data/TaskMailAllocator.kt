@@ -10,6 +10,7 @@ import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.llm.NpcLlmService
 import com.creeperyang.contactquests.order.OrderMarks
+import com.creeperyang.contactquests.order.OrderReceipts
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
@@ -279,6 +280,8 @@ internal object TaskMailAllocator {
         val overworld = sender.level.server.overworld()
         val amount = min(stackToSubmit.count.toLong(), missing(task, teamData))
         if (amount <= 0) return 0
+        // 先记账再计进度：正好凑够时，完成任务会把这一笔一起勾掉。
+        val receipt = OrderReceipts.record(sender.level.server, sender.id, teamData, task, recipientName, stackToSubmit.copyWithCount(amount.toInt()))
 
         if (sendTime > 0) {
             TaskDeliverySavedData[overworld].addParcel(
@@ -299,6 +302,7 @@ internal object TaskMailAllocator {
             ContactQuests.error("Could not finish an automatic mailing to %s", recipientName, error)
         }
         val credited = (teamData.getProgress(task) - before).coerceIn(0L, amount)
+        if (receipt != null && credited < amount) OrderReceipts.get(sender.level.server).remove(receipt, stackToSubmit, (amount - credited).toInt())
         if (credited > 0) {
             MailHistorySavedData.get(overworld).record(sender.id, teamData.teamId,
                 MailRecord(MailKind.TASK, MailState.DELIVERED, recipientName, credited, time = overworld.gameTime,

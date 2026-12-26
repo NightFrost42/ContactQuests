@@ -44,6 +44,7 @@ final class ContactQuestsMachineFixtures {
             switch (phase) {
                 case "prepare" -> prepare(player);
                 case "collector" -> collector(player);
+                case "take" -> take(player);
                 case "verify" -> verify(player);
                 default -> throw new IllegalArgumentException(phase);
             }
@@ -96,21 +97,43 @@ final class ContactQuestsMachineFixtures {
     }
 
     private static net.minecraft.core.GlobalPos mailbox;
+    private static final List<ItemStack> letters = new ArrayList<>();
+    private static final String OWN = "CQFixtureMail";
 
-    /** 截图时在取件台东边放一个这支队伍的邮箱，拆掉时把原来的邮箱绑回去。邮箱里有信时只放邮箱不绑定，免得取件台把信拆了。 */
-    static void mailbox(ServerPlayer player, BlockPos lower, boolean show) {
+    /** 在取件台东边放一个这支队伍的邮箱，里面只有装着 [goods] 的包裹。拆掉时把原来的邮箱绑回去，原来的信也放回去。 */
+    static void mailbox(ServerPlayer player, BlockPos lower, boolean show, ItemStack... goods) {
         var level = player.serverLevel();
         var team = FTBTeamsAPI.api().getManager().getTeamForPlayer(player).orElseThrow().getId();
+        var contents = PlatformHelper.getMailboxContents(team);
+        if (show) {
+            for (int slot = 0; slot < contents.getContainerSize(); slot++) {
+                letters.add(contents.getItem(slot));
+                contents.setItem(slot, ItemStack.EMPTY);
+            }
+            if (goods.length > 0) {
+                var mail = ContactQuestsMailMachineGameTests.mail(ItemRegistry.PARCEL.get(), goods);
+                mail.getOrCreateTag().putBoolean(OWN, true);
+                contents.setItem(0, mail);
+            }
+        } else {
+            for (int slot = 0; slot < contents.getContainerSize(); slot++) {
+                if (contents.getItem(slot).hasTag() && contents.getItem(slot).getTag().contains(OWN)) contents.setItem(slot, ItemStack.EMPTY);
+            }
+            letters.stream().filter(mail -> !mail.isEmpty()).forEach(mail -> PlatformHelper.addMailboxContents(team, mail));
+            letters.clear();
+        }
         var state = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, net.minecraft.core.Direction.SOUTH);
         var half = com.flechazo.contact.common.block.MailboxBlock.HALF;
         BlockPos pos = lower.east(3);
         level.setBlock(pos, show ? state.setValue(half, DoubleBlockHalf.LOWER) : Blocks.AIR.defaultBlockState(), 18);
         level.setBlock(pos.above(), show ? state.setValue(half, DoubleBlockHalf.UPPER) : Blocks.AIR.defaultBlockState(), 18);
-        if (show && PlatformHelper.isMailboxEmpty(team)) {
+        if (show) {
             mailbox = PlatformHelper.getMailboxPos(team);
             PlatformHelper.setMailboxData(team, level.dimension(), pos.above());
-        } else if (!show && mailbox != null) {
-            PlatformHelper.setMailboxData(team, mailbox.dimension(), mailbox.pos());
+            com.flechazo.contact.common.handler.MailboxManager.updateState(level, pos.above());
+        } else {
+            if (mailbox != null) PlatformHelper.setMailboxData(team, mailbox.dimension(), mailbox.pos());
+            else if (PlatformHelper.getMailboxPos(team) != null) PlatformHelper.removeMailboxData(PlatformHelper.getMailboxPos(team));
             mailbox = null;
         }
     }
@@ -147,10 +170,19 @@ final class ContactQuestsMachineFixtures {
         dispatcher(player.serverLevel(), postbox).use(player);
     }
 
+    private static int taken;
+
     private static void collector(ServerPlayer player) {
-        var collector = collector(player.serverLevel(), postbox);
-        collector.getInventory().setItem(0, new ItemStack(Items.GOLD_NUGGET, 5));
-        collector.use(player);
+        mailbox(player, postbox, true, new ItemStack(Items.GOLD_NUGGET, 5));
+        player.getInventory().setItem(9, new ItemStack(Items.GOLD_NUGGET, 3));
+        taken = 0;
+        collector(player.serverLevel(), postbox).use(player);
+    }
+
+    /** 界面开着时，机器从下面取走五个里的四个。 */
+    private static void take(ServerPlayer player) {
+        var handler = ContactQuestsMailMachineGameTests.handler(player.serverLevel(), postbox.east(2));
+        taken = handler.extractItem(0, 4, false).getCount();
     }
 
     private static void verify(ServerPlayer player) throws Exception {
@@ -163,10 +195,12 @@ final class ContactQuestsMachineFixtures {
         boolean ok = first == 20 && second == 8 && machine.getStrategy() == DispatchStrategy.ROTATE && machine.getOnlyComplete()
                 && machine.getRecipient().equals(FIRST) && MailDispatcherBlockEntity.Companion.isUpgraded(goods)
                 && goods.getItem(ENVELOPES).isEmpty() && goods.getItem(PAPER).getCount() == 2
-                && collector(level, postbox).getInventory().isEmpty();
+                && taken == 4 && ContactQuestsMailMachineGameTests.waiting(level, postbox.east(2), Items.GOLD_NUGGET) == 1;
         String detail = "progress " + first + "/20 and " + second + "/8, strategy " + machine.getStrategy() + ", only whole tasks " + machine.getOnlyComplete()
-                + ", recipient " + machine.getRecipient() + ", envelopes " + goods.getItem(ENVELOPES).getCount() + ", paper " + goods.getItem(PAPER).getCount();
+                + ", recipient " + machine.getRecipient() + ", envelopes " + goods.getItem(ENVELOPES).getCount() + ", paper " + goods.getItem(PAPER).getCount()
+                + ", taken by the machine " + taken;
         clear(level, postbox);
+        mailbox(player, postbox, false);
         QuestGraphBatch.Companion.run(level, false, batch -> {
             batch.remove(ROOT);
             return kotlin.Unit.INSTANCE;
@@ -199,7 +233,6 @@ final class ContactQuestsMachineFixtures {
         last.setAccessible(true);
         last.setLong(dispatcher, task);
         MailCollectorBlockEntity collector = ContactQuestsMailMachineGameTests.place(level, pos.east(3), ModMachines.INSTANCE.getCOLLECTOR().get(), team, player.getUUID());
-        for (int i = 0; i < 9; i += 2) collector.getInventory().setItem(i, new ItemStack(Items.COPPER_INGOT, 60 + i / 2));
         snapshot.addProperty("machinePos", pos.asLong());
         snapshot.addProperty("dispatcher", dispatcher.saveWithFullMetadata().toString());
         snapshot.addProperty("collector", collector.saveWithFullMetadata().toString());

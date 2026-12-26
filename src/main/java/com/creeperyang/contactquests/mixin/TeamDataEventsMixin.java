@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.mixin;
 
+import com.creeperyang.contactquests.order.OrderReceipts;
 import com.creeperyang.contactquests.quest.QuestStateEvents;
 import dev.ftb.mods.ftbquests.quest.TeamData;
 import dev.ftb.mods.ftbquests.quest.task.Task;
@@ -11,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Date;
 
-/** 记录队伍进度变化前后的任务状态，供脚本事件使用。 */
+/** 记录队伍进度变化前后的任务状态，供脚本事件使用；轮换订单也靠它知道哪些任务已经完成。 */
 @Mixin(TeamData.class)
 public abstract class TeamDataEventsMixin {
     @Inject(method = "setCompleted", at = @At("HEAD"), remap = false)
@@ -20,7 +21,11 @@ public abstract class TeamDataEventsMixin {
     }
 
     @Inject(method = "setCompleted", at = @At("RETURN"), remap = false)
-    private void completionMutationReturn(long id, Date date, CallbackInfoReturnable<Boolean> cir) { QuestStateEvents.end((TeamData) (Object) this); }
+    private void completionMutationReturn(long id, Date date, CallbackInfoReturnable<Boolean> cir) {
+        try {
+            if (cir.getReturnValueZ() && date != null) OrderReceipts.completed((TeamData) (Object) this, id);
+        } finally { QuestStateEvents.end((TeamData) (Object) this); }
+    }
 
     @Inject(method = "setProgress", at = @At("HEAD"), remap = false)
     private void taskMutationHead(Task task, long progress, CallbackInfo ci) {

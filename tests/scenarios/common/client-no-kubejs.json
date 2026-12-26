@@ -1197,11 +1197,24 @@
     },
     {
       "action": "wait_ticks",
-      "ticks": 20
+      "ticks": 45
     },
     {
       "action": "orders_ui",
       "phase": "open"
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 45
+    },
+    {
+      "action": "orders",
+      "phase": "returned"
+    },
+    {
+      "action": "wait_for_server_case",
+      "id": "server.orders.returned",
+      "timeout_seconds": 30
     },
     {
       "action": "finish"

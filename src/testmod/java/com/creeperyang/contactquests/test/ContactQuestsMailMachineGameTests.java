@@ -2,8 +2,10 @@ package com.creeperyang.contactquests.test;
 
 import com.creeperyang.contactquests.config.ContactConfig;
 import com.creeperyang.contactquests.data.ChoiceRewardSavedData;
+import com.creeperyang.contactquests.machine.CollectorMenu;
 import com.creeperyang.contactquests.machine.MachineState;
 import com.creeperyang.contactquests.machine.MailCollectorBlockEntity;
+import com.creeperyang.contactquests.machine.MailDispatcherBlockEntity;
 import com.creeperyang.contactquests.machine.MailMachineBlockEntity;
 import com.creeperyang.contactquests.registry.ModMachines;
 import com.creeperyang.contactquests.utils.ContactMailNbt;
@@ -46,11 +48,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.inventory.ClickType;
 
 import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.bind;
 import static com.creeperyang.contactquests.test.ContactQuestsBoundaryTests.mailbox;
@@ -72,6 +77,14 @@ public final class ContactQuestsMailMachineGameTests {
             connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this) {
                 @Override public void send(Packet<?> packet, PacketSendListener listener) {}
             };
+            // 当作在线玩家时，其他模组会读取连接的通道。
+            try {
+                var channel = Connection.class.getDeclaredField("channel");
+                channel.setAccessible(true);
+                channel.set(connection.connection, new io.netty.channel.embedded.EmbeddedChannel());
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException(error);
+            }
             ((TeamManagerImpl) FTBTeamsAPI.api().getManager()).playerLoggedIn(null, getUUID(), getGameProfile().getName());
         }
 
@@ -109,6 +122,28 @@ public final class ContactQuestsMailMachineGameTests {
 
     static int count(Container container, Item item) {
         return IntStream.range(0, container.getContainerSize()).mapToObj(container::getItem).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    static IItemHandler handler(ServerLevel level, BlockPos pos) { return handler(level, pos, Direction.DOWN); }
+
+    private static Stream<ItemStack> seen(ServerLevel level, BlockPos pos) {
+        var handler = handler(level, pos);
+        return IntStream.range(0, handler.getSlots()).mapToObj(handler::getStackInSlot).filter(s -> !s.isEmpty());
+    }
+
+    /** 机器从取件台看得到多少 [item]，不取出来。 */
+    static int waiting(ServerLevel level, BlockPos pos, Item item) { return seen(level, pos).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum(); }
+
+    /** 把取件台给的全部取走。 */
+    static SimpleContainer takeAll(ServerLevel level, BlockPos pos) {
+        var handler = handler(level, pos);
+        var taken = new SimpleContainer(handler.getSlots());
+        for (int slot = 0; slot < handler.getSlots(); slot++) taken.setItem(slot, handler.extractItem(slot, 99, false));
+        return taken;
+    }
+
+    private static boolean same(List<ItemStack> first, List<ItemStack> second) {
+        return first.size() == second.size() && IntStream.range(0, first.size()).allMatch(i -> ItemStack.matches(first.get(i), second.get(i)));
     }
 
     private static List<ItemStack> letters(UUID owner) {
@@ -151,8 +186,15 @@ public final class ContactQuestsMailMachineGameTests {
         sent.forEach(stack -> PlatformHelper.addMailboxContents(team, stack.copy()));
 
         var collector = collector(level, upper.east(), team);
-        helper.assertTrue(collector.run(level).getState() == MachineState.READY, "The collector did not work beside the upper half");
-        var goods = collector.getInventory();
+        var status = collector.run(level);
+        helper.assertTrue(status.getState() == MachineState.GOODS && status.getArgs()[0].equals(4), "The collector did not work beside the upper half");
+        // 没有机器来取时，邮箱里的东西一件都不动。
+        var before = letters(team).stream().map(ItemStack::copy).toList();
+        helper.assertTrue(waiting(level, collector.getBlockPos(), Items.DIAMOND) == 65 && seen(level, collector.getBlockPos()).count() == 6, "The collector shows the wrong goods");
+        for (int i = 0; i < 30; i++) collector.serverTick(level);
+        helper.assertTrue(same(before, letters(team)), "Mail was opened although nothing asked for it");
+        var goods = takeAll(level, collector.getBlockPos());
+        helper.assertTrue(collector.run(level).getState() == MachineState.READY, "Goods are left in the mailbox");
         helper.assertTrue(count(goods, Items.DIAMOND) == 65 && count(goods, Items.IRON_SWORD) == 1 && count(goods, Items.APPLE) == 2
                 && count(goods, Items.ENDER_PEARL) == 16 && count(goods, Items.EMERALD) == 3, "Some goods were not unpacked");
         helper.assertTrue(count(goods, Items.GOLD_NUGGET) == 0 && count(goods, Items.GOLD_INGOT) == 0 && count(goods, Items.COAL) == 0
@@ -176,7 +218,7 @@ public final class ContactQuestsMailMachineGameTests {
         bind(stranger, upper);
         PlatformHelper.addMailboxContents(other, mail(ItemRegistry.PARCEL.get(), new ItemStack(Items.DIAMOND, 5)));
         var collector = collector(level, upper.below().east(), own);
-        helper.assertTrue(collector.run(level).getState() == MachineState.OTHER_MAILBOX && collector.getInventory().isEmpty()
+        helper.assertTrue(collector.run(level).getState() == MachineState.OTHER_MAILBOX && takeAll(level, collector.getBlockPos()).isEmpty()
                 && letters(other).size() == 1, "The collector touched another team's mailbox");
         helper.assertTrue(collector(level, upper.above(2), own).run(level).getState() == MachineState.NO_MAILBOX, "A distant mailbox was used");
 
@@ -184,13 +226,13 @@ public final class ContactQuestsMailMachineGameTests {
         BlockPos second = mailbox(helper, 3);
         bind(owner, second);
         PlatformHelper.addMailboxContents(own, mail(ItemRegistry.LETTER.get(), new ItemStack(Items.EMERALD)));
-        helper.assertTrue(collector.run(level).getState() == MachineState.READY && count(collector.getInventory(), Items.EMERALD) == 1
+        helper.assertTrue(collector.run(level).getState() == MachineState.GOODS && count(takeAll(level, collector.getBlockPos()), Items.EMERALD) == 1
                 && letters(own).isEmpty() && letters(other).size() == 1, "The collector did not find its own mailbox among two");
 
         ContactConfig.INSTANCE.getMailAutomation().set(false);
         try {
             PlatformHelper.addMailboxContents(own, mail(ItemRegistry.LETTER.get(), new ItemStack(Items.EMERALD)));
-            helper.assertTrue(collector.run(level).getState() == MachineState.DISABLED && letters(own).size() == 1, "The server switch did not stop the collector");
+            helper.assertTrue(collector.run(level).getState() == MachineState.DISABLED && takeAll(level, collector.getBlockPos()).isEmpty() && letters(own).size() == 1, "The server switch did not stop the collector");
         } finally {
             ContactConfig.INSTANCE.getMailAutomation().set(true);
         }
@@ -200,7 +242,7 @@ public final class ContactQuestsMailMachineGameTests {
     }
 
     @GameTest(template = "contactquestsgametests.empty", batch = "mail_machines", timeoutTicks = 200)
-    public static void collectorKeepsEveryItemWhenFull(GameTestHelper helper) throws Exception {
+    public static void collectorTakesOnlyWhatIsAsked(GameTestHelper helper) throws Exception {
         ServerLevel level = helper.getLevel();
         ServerPlayer owner = player(level);
         UUID team = party(owner).getId();
@@ -211,27 +253,138 @@ public final class ContactQuestsMailMachineGameTests {
                     new ItemStack(Items.COBBLESTONE, 40), new ItemStack(Items.ENDER_PEARL, 5)));
         }
         var collector = collector(level, upper.east(), team);
+        BlockPos pos = collector.getBlockPos();
+        var handler = handler(level, pos);
+        var mailbox = PlatformHelper.getMailboxContents(team);
+        var random = net.minecraft.util.RandomSource.create(7);
+        var slots = new ArrayList<>(IntStream.range(0, handler.getSlots()).boxed().toList());
+        helper.assertTrue(slots.size() == 96 && level.getBlockState(pos).getAnalogOutputSignal(level, pos) == 0, "Wrong size or signal before the first look");
+        collector.run(level);
+        helper.assertTrue(level.getBlockState(pos).getAnalogOutputSignal(level, pos) == 15, "A full mailbox gives signal " + level.getBlockState(pos).getAnalogOutputSignal(level, pos));
         int cobble = 0, swords = 0, pearls = 0;
-        for (int round = 0; round < 400 && !(letters(team).isEmpty() && collector.getInventory().isEmpty()); round++) {
-            collector.run(level);
-            // 每轮都存盘再读回，任何时刻总数都不变。
-            var restored = (MailCollectorBlockEntity) BlockEntity.loadStatic(collector.getBlockPos(), collector.getBlockState(),
-                    collector.saveWithFullMetadata());
-            var mailbox = PlatformHelper.getMailboxContents(team);
-            helper.assertTrue(count(restored.getInventory(), Items.COBBLESTONE) + inside(mailbox, Items.COBBLESTONE) + cobble == 24 * 80
-                    && count(restored.getInventory(), Items.IRON_SWORD) + inside(mailbox, Items.IRON_SWORD) + swords == 24
-                    && count(restored.getInventory(), Items.ENDER_PEARL) + inside(mailbox, Items.ENDER_PEARL) + pearls == 120, "Items changed in round " + round);
-            var handler = handler(level, collector.getBlockPos(), Direction.DOWN);
+        for (int round = 0; round < 4 && !letters(team).isEmpty(); round++) {
+            java.util.Collections.shuffle(slots, new java.util.Random(round));
+            for (int slot : slots) {
+                var before = slots.stream().map(handler::getStackInSlot).toList();
+                int amount = round < 3 ? 1 + random.nextInt(64) : 64;
+                ItemStack planned = handler.extractItem(slot, amount, true);
+                helper.assertTrue(same(before, slots.stream().map(handler::getStackInSlot).toList()), "Asking changed the mailbox");
+                ItemStack taken = handler.extractItem(slot, amount, false);
+                helper.assertTrue(ItemStack.matches(planned, taken) && taken.getCount() <= Math.min(amount, taken.getMaxStackSize()), "A simulated extraction differed from the real one");
+                // 只有这一格变少，别的格子不会换位置。
+                for (int i = 0; i < slots.size(); i++) {
+                    var now = handler.getStackInSlot(slots.get(i));
+                    helper.assertTrue(slots.get(i) == slot ? now.getCount() == before.get(i).getCount() - taken.getCount() : ItemStack.matches(now, before.get(i)), "Slot " + slots.get(i) + " changed after taking from " + slot);
+                }
+                if (taken.is(Items.COBBLESTONE)) cobble += taken.getCount();
+                if (taken.is(Items.IRON_SWORD)) swords += taken.getCount();
+                if (taken.is(Items.ENDER_PEARL)) pearls += taken.getCount();
+                helper.assertTrue(inside(mailbox, Items.COBBLESTONE) + cobble == 24 * 80 && inside(mailbox, Items.IRON_SWORD) + swords == 24
+                        && inside(mailbox, Items.ENDER_PEARL) + pearls == 120, "Items changed after taking from " + slot);
+            }
             helper.assertTrue(handler.insertItem(0, new ItemStack(Items.DIRT), false).getCount() == 1, "The collector accepted items from outside");
-            int slot = round % handler.getSlots();
-            ItemStack planned = handler.extractItem(slot, 64, true), taken = handler.extractItem(slot, 64, false);
-            helper.assertTrue(ItemStack.matches(planned, taken), "A simulated extraction differed from the real one");
-            if (taken.is(Items.COBBLESTONE)) cobble += taken.getCount();
-            if (taken.is(Items.IRON_SWORD)) swords += taken.getCount();
-            if (taken.is(Items.ENDER_PEARL)) pearls += taken.getCount();
+            helper.assertTrue(collector.saveWithFullMetadata().getList("Items", net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty(), "The collector stored something");
         }
-        helper.assertTrue(cobble == 24 * 80 && swords == 24 && pearls == 120, "Not everything came out: " + cobble + " " + swords + " " + pearls);
+        helper.assertTrue(cobble == 24 * 80 && swords == 24 && pearls == 120 && letters(team).isEmpty(), "Not everything came out: " + cobble + " " + swords + " " + pearls);
+        collector.run(level);
+        helper.assertTrue(level.getBlockState(pos).getAnalogOutputSignal(level, pos) == 0, "An empty mailbox still gives a signal");
+        ContactQuestsExtendedGameTests.cleanupMailbox(team);
         helper.succeed();
+    }
+
+    /** 界面只显示邮箱里有什么，怎么点都拿不走。 */
+    @GameTest(template = "contactquestsgametests.empty", batch = "mail_machines", timeoutTicks = 200)
+    public static void collectorScreenIsOnlyAView(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        Person owner = new Person(level);
+        UUID team = party(owner).getId();
+        BlockPos upper = mailbox(helper, 1), pos = upper.below().east();
+        bind(owner, upper);
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        PlatformHelper.addMailboxContents(team, mail(ItemRegistry.PARCEL.get(), new ItemStack(Items.DIAMOND, 4), new ItemStack(Items.EMERALD, 6)));
+        for (int i = 1; i <= 9; i++) PlatformHelper.addMailboxContents(team, mail(ItemRegistry.LETTER.get(), new ItemStack(Items.APPLE, i)));
+        var collector = collector(level, pos, team);
+        owner.setPos(Vec3.atCenterOf(pos.above()));
+        collector.use(owner);
+        helper.assertTrue(owner.containerMenu instanceof CollectorMenu, "The screen did not open: " + owner.heard);
+        var menu = (CollectorMenu) owner.containerMenu;
+        helper.assertTrue(menu.stillValid(owner) && menu.getSlot(0).getItem().is(Items.DIAMOND) && menu.getSlot(1).getItem().is(Items.EMERALD) && menu.getSlot(8).getItem().getCount() == 7, "The screen shows the wrong goods");
+        var before = letters(team).stream().map(ItemStack::copy).toList();
+        for (ClickType type : List.of(ClickType.PICKUP, ClickType.QUICK_MOVE, ClickType.SWAP, ClickType.THROW, ClickType.PICKUP_ALL)) for (int slot = 0; slot < 9; slot++) {
+            menu.clicked(slot, 0, type, owner);
+            menu.broadcastChanges();
+        }
+        owner.getInventory().setItem(9, new ItemStack(Items.DIRT, 5));
+        menu.clicked(9, 0, ClickType.QUICK_MOVE, owner);
+        helper.assertTrue(menu.getCarried().isEmpty() && owner.getInventory().countItem(Items.DIRT) == 5 && owner.getInventory().items.stream().filter(s -> !s.isEmpty()).count() == 1
+                && same(before, letters(team)), "Something moved between the screen and the inventory");
+        // 机器取走以后，界面跟着变。
+        helper.assertTrue(handler(level, pos).extractItem(0, 99, false).getCount() == 4, "The goods could not be taken while the screen is open");
+        menu.broadcastChanges();
+        helper.assertTrue(menu.getSlot(0).getItem().is(Items.EMERALD) && menu.getSlot(8).getItem().getCount() == 8, "The screen did not follow the mailbox");
+        level.removeBlock(pos, false);
+        helper.assertTrue(!menu.stillValid(owner), "The screen stays open without its block");
+        owner.closeContainer();
+        ContactQuestsExtendedGameTests.cleanupMailbox(team);
+        helper.succeed();
+    }
+
+    /** 寄件台里的东西：队员亲手拆掉在地上，其他情况都寄回队伍邮箱。 */
+    @GameTest(template = "contactquestsgametests.empty", batch = "mail_machines", timeoutTicks = 200)
+    public static void brokenDispatcherSendsItsGoodsHome(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        Person owner = new Person(level), member = new Person(level), stranger = new Person(level);
+        PartyTeam party = party(owner);
+        UUID team = party.getId();
+        ContactQuestsBoundaryTests.join(party, owner, member);
+        BlockPos upper = mailbox(helper, 5), pos = helper.absolutePos(new BlockPos(2, 2, 6));
+        bind(owner, upper);
+        ContactQuestsAdminGameTests.join(owner);
+        ServerPlayer hand = player(level);
+        record Case(String who, Runnable breaker, boolean dropped) {}
+        var cases = List.of(
+                new Case("a member", () -> member.gameMode.destroyBlock(pos), true),
+                new Case("a stranger", () -> stranger.gameMode.destroyBlock(pos), false),
+                new Case("a fake player", () -> hand.gameMode.destroyBlock(pos), false),
+                new Case("a machine", () -> level.destroyBlock(pos, true), false),
+                new Case("a command", () -> level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3), false));
+        int mailed = 0;
+        for (var test : cases) {
+            for (ServerPlayer person : List.of(member, stranger, hand)) person.setPos(Vec3.atCenterOf(pos.above()));
+            owner.heard.clear();
+            MailDispatcherBlockEntity machine = place(level, pos, ModMachines.INSTANCE.getDISPATCHER().get(), team, owner.getUUID());
+            machine.getInventory().setItem(3, new ItemStack(Items.DIAMOND, 7));
+            machine.getInventory().setItem(13, new ItemStack(ItemRegistry.WRAPPING_PAPER.get(), 2));
+            test.breaker.run();
+            helper.assertTrue(level.getBlockState(pos).isAir(), test.who + " could not break the dispatcher");
+            int dropped = dropped(level, pos, Items.DIAMOND);
+            helper.assertTrue(dropped == (test.dropped ? 7 : 0), dropped + " diamonds fell out when broken by " + test.who);
+            helper.assertTrue(owner.heard.toString().contains("contactquests.machine.returned") != test.dropped, "Broken by " + test.who + ", the team heard " + owner.heard);
+            if (!test.dropped) mailed++;
+        }
+        // 没有绑定队伍的没处可寄。
+        MailDispatcherBlockEntity loose = place(level, pos, ModMachines.INSTANCE.getDISPATCHER().get(), null, null);
+        loose.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 2));
+        stranger.gameMode.destroyBlock(pos);
+        helper.assertTrue(dropped(level, pos, Items.DIAMOND) == 2, "The goods of an unbound dispatcher are gone");
+        int expected = mailed;
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ContactQuestsBoundaryTests.items(team, Items.DIAMOND) == 7 * expected
+                && ContactQuestsBoundaryTests.items(team, ItemRegistry.WRAPPING_PAPER.get()) == 2 * expected, "The goods have not arrived in the mailbox")).thenExecute(() -> {
+            try {
+                ContactQuestsAdminGameTests.leave(owner);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            ContactQuestsExtendedGameTests.cleanupMailbox(team);
+        }).thenSucceed();
+    }
+
+    /** 数出掉在地上的 [item]，然后全部清掉。 */
+    private static int dropped(ServerLevel level, BlockPos pos, Item item) {
+        var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(2));
+        int total = drops.stream().map(ItemEntity::getItem).filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
+        drops.forEach(ItemEntity::discard);
+        return total;
     }
 
     private static int inside(Container mailbox, Item item) {
@@ -283,13 +436,11 @@ public final class ContactQuestsMailMachineGameTests {
         helper.assertTrue(stranger.heard.size() == 1 && stranger.heard.get(0).toString().contains("other_team") && party.getId().equals(machine.getTeam()),
                 "A stranger could use the machine");
 
-        // 拆除后掉落未绑定的方块，里面的物品也掉出来。
-        machine.getInventory().setItem(3, new ItemStack(Items.DIAMOND, 7));
+        // 拆除后掉落未绑定的方块。
         level.destroyBlock(pos, true, owner);
         var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(2)).stream().map(ItemEntity::getItem).toList();
-        helper.assertTrue(drops.stream().filter(s -> s.is(Items.DIAMOND)).mapToInt(ItemStack::getCount).sum() == 7
-                && drops.stream().filter(s -> s.is(item)).count() == 1
-                && drops.stream().filter(s -> s.is(item)).noneMatch(ItemStack::hasTag), "Breaking lost items or kept the binding: " + drops);
+        helper.assertTrue(drops.stream().filter(s -> s.is(item)).count() == 1
+                && drops.stream().filter(s -> s.is(item)).noneMatch(ItemStack::hasTag), "Breaking kept the binding: " + drops);
 
         // 没有绑定直接放下时归放置者的队伍；假玩家放的保持未绑定，但认已经绑好的。
         stranger.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
@@ -353,7 +504,7 @@ public final class ContactQuestsMailMachineGameTests {
             placer.heard.clear();
             var machine = placed(placer, level, floor, bound);
             helper.assertTrue(team(placer).equals(machine.getTeam()) && machine.run(level).getState() == MachineState.OTHER_MAILBOX
-                    && machine.getInventory().isEmpty() && letters(team).size() == 1, "An old binding still reached the mail of the team its author left");
+                    && takeAll(level, pos).isEmpty() && letters(team).size() == 1, "An old binding still reached the mail of the team its author left");
             helper.assertTrue(placer.heard.toString().contains("contactquests.machine.bound"), "The placer was not told whose machine it is now");
             level.removeBlock(pos, false);
         }
@@ -366,12 +517,11 @@ public final class ContactQuestsMailMachineGameTests {
         click(owner, level, floor, true);
         ItemStack fresh = owner.getMainHandItem().copy();
         var working = placed(stranger, level, floor, fresh);
-        helper.assertTrue(working.run(level).getState() == MachineState.READY && count(working.getInventory(), Items.DIAMOND) == 5 && letters(team).isEmpty(),
+        helper.assertTrue(working.run(level).getState() == MachineState.GOODS && count(takeAll(level, pos), Items.DIAMOND) == 5 && letters(team).isEmpty(),
                 "A current member's binding did not work");
         // 队伍解散后跟着绑定的人走，不归放下它的外人；还没放下的方块也一样。
         party.leave(owner.getUUID());
         helper.assertTrue(working.findTeam() != null && team(owner).equals(working.getTeam()), "The machine followed whoever placed it instead of its author");
-        working.getInventory().clearContent();
         level.removeBlock(pos, false);
         helper.assertTrue(team(owner).equals(placed(hand, level, floor, fresh).getTeam()), "The binding did not follow its author after the team was disbanded");
         level.removeBlock(pos, false);
@@ -379,10 +529,10 @@ public final class ContactQuestsMailMachineGameTests {
         helper.succeed();
     }
 
-    private static MailCollectorBlockEntity placed(ServerPlayer player, ServerLevel level, BlockPos floor, ItemStack stack) {
+    private static MailMachineBlockEntity placed(ServerPlayer player, ServerLevel level, BlockPos floor, ItemStack stack) {
         player.setItemInHand(InteractionHand.MAIN_HAND, stack.copyWithCount(1));
         click(player, level, floor, false);
-        return (MailCollectorBlockEntity) level.getBlockEntity(floor.above());
+        return (MailMachineBlockEntity) level.getBlockEntity(floor.above());
     }
 
     /** 个人队伍的主人加入别的队以后，设备和个人邮箱一样仍然是他的，路人不能连货一起认领走。 */
@@ -394,7 +544,7 @@ public final class ContactQuestsMailMachineGameTests {
         BlockPos upper = mailbox(helper, 1), pos = upper.below().east(), floor = pos.below();
         bind(placer, upper);
         level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
-        Item item = ModMachines.INSTANCE.getCOLLECTOR_ITEM().get();
+        Item item = ModMachines.INSTANCE.getDISPATCHER_ITEM().get();
         for (Person claimer : List.of(leader, placer)) {
             var machine = placed(placer, level, floor, new ItemStack(item));
             helper.assertTrue(solo.equals(machine.getTeam()), "The machine did not belong to the personal team");
@@ -412,7 +562,7 @@ public final class ContactQuestsMailMachineGameTests {
             helper.assertTrue(before.equals(machine.saveWithFullMetadata()) && passer.containerMenu == passer.inventoryMenu
                     && passer.heard.size() == 1 && passer.heard.get(0).toString().contains("not_yours"), "A passer-by claimed the machine: " + passer.heard);
             // 存盘重读后规则不变。
-            var restored = (MailCollectorBlockEntity) BlockEntity.loadStatic(pos, machine.getBlockState(), before);
+            var restored = (MailMachineBlockEntity) BlockEntity.loadStatic(pos, machine.getBlockState(), before);
             restored.setLevel(level);
             restored.use(passer);
             helper.assertTrue(solo.equals(restored.getTeam()), "A passer-by claimed the machine after a restart");

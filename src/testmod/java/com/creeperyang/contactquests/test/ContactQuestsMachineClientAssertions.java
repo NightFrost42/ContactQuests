@@ -122,16 +122,21 @@ final class ContactQuestsMachineClientAssertions {
                 command("collector");
             }
             case 13 -> {
-                if (!(mc.screen instanceof CollectorScreen) || slot(0).getCount() != 5) return "the collector screen";
+                if (!(mc.screen instanceof CollectorScreen) || slot(0).getCount() != 5 || find(Items.GOLD_NUGGET, 3) < 0) return "the collector screen";
                 quickMove(0);
+                mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId, 0, 0, ClickType.PICKUP, mc.player);
+                quickMove(find(Items.GOLD_NUGGET, 3));
             }
             case 14 -> {
-                if (!slot(0).isEmpty() || waited < 5) return "the goods in the inventory";
-                int held = find(Items.GOLD_NUGGET, 5);
-                require(held > 0, "The goods did not arrive in the inventory");
-                quickMove(held);
-                require(slot(0).isEmpty() && find(Items.GOLD_NUGGET, 5) >= 9, "Items could be put into the collector");
-                pass("Goods can be taken out of the collector but not put in");
+                if (waited < 10) return "some time";
+                require(slot(0).getCount() == 5 && find(Items.GOLD_NUGGET, 5) < 0 && find(Items.GOLD_NUGGET, 3) >= 0 && mc.player.containerMenu.getCarried().isEmpty(),
+                        "A click moved something between the collector and the inventory: " + slot(0) + " " + mc.player.containerMenu.getCarried());
+                ContactQuestsClientTestController.screenshot("collector-view");
+                command("take");
+            }
+            case 15 -> {
+                if (slot(0).getCount() != 1) return "the screen to follow the mailbox";
+                pass("The collector shows the goods in the mailbox, lets nobody click them away, and follows the machine that takes them");
                 mc.player.closeContainer();
                 command("verify");
             }

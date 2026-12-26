@@ -13,7 +13,7 @@ enum class MachineState(val color: ChatFormatting) {
     NO_TEAM(ChatFormatting.RED),
     NO_MAILBOX(ChatFormatting.RED),
     OTHER_MAILBOX(ChatFormatting.RED),
-    FULL(ChatFormatting.GOLD),
+    GOODS(ChatFormatting.GREEN),
     WAITING(ChatFormatting.GREEN),
     NO_POSTBOX(ChatFormatting.RED),
     NO_RECIPIENT(ChatFormatting.GOLD),
