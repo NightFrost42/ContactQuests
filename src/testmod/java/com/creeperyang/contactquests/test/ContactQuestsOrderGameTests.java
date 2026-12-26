@@ -876,6 +876,39 @@ public final class ContactQuestsOrderGameTests {
         helper.succeed();
     }
 
+    /** 时间到了、还没轮到换新的那一刻，也不再收件；之前寄出的照样算。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 300)
+    public static void ordersCloseAtTheDeadlineEvenBeforeTheyChange(GameTestHelper helper) throws Exception {
+        var current = OrderBoard.class.getDeclaredField("current");
+        current.setAccessible(true);
+        var normal = current.get(null);
+        try (var fixture = new Fixture(helper, "exactdeadline")) {
+            // 收件时查的是正在使用的那一块订单板，测试期间换成自己的。
+            current.set(null, fixture.board);
+            String npc = "CQDeadline";
+            KubeJSNpcSavedData.Companion.get(fixture.level).setNpcData(npc, 200, false);
+            for (String period : List.of("days", "hours")) {
+                fixture.write("exact" + period, "{ '" + period + "': 1, 'orders': [{ 'tasks': [{ 'type': 'parcel', 'npc': '" + npc + "', 'item': 'minecraft:apple', 'count': 8 }] }] }");
+                var sender = player(fixture.level);
+                party(sender);
+                var task = parcel(fixture.open("exact" + period).get(0));
+                long due = fixture.group("exact" + period).getDue();
+                if (period.equals("days")) fixture.day = due - 1; else fixture.millis = due - 1000;
+                send(sender, npc, Items.APPLE, 1);
+                helper.assertTrue(pending(sender, task) == 1, "Mail before the deadline was refused, " + period);
+                if (period.equals("days")) fixture.day = due; else fixture.millis = due;
+                send(sender, npc, Items.APPLE, 3);
+                helper.assertTrue(!closed(task.getQuest()) && pending(sender, task) == 1, "Mail after the deadline was accepted, " + period + ": " + pending(sender, task));
+                fixture.board.tick();
+                helper.assertTrue(closed(task.getQuest()) && pending(sender, task) == 1 && parcel(fixture.open("exact" + period).get(0)).id != task.id, "The new batch lost the mail on its way, " + period);
+                fixture.write("exact" + period, "{ 'enabled': false, '" + period + "': 1, 'orders': [{ 'tasks': [{ 'type': 'parcel', 'npc': '" + npc + "', 'item': 'minecraft:apple', 'count': 8 }] }] }");
+            }
+        } finally {
+            current.set(null, normal);
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 300)
     public static void sequentialOrdersRotateWithFixedKeys(GameTestHelper helper) throws Exception {
         try (var fixture = new Fixture(helper, "sequentialkeys")) {

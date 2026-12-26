@@ -35,6 +35,7 @@
 | --- | --- |
 | `rotatingOrdersFollowTheirFile`、`documentedOrderFiles`、`brokenOrderFilesKeepTheLastVersion` | 自带示例和两页文档里的 JSON 都照原文执行；写错时一次列出全部问题，上一次正确的内容继续使用 |
 | `sequentialOrdersRotateWithFixedKeys` | 顺序订单不能跨步收件。重复写固定子键仍能连续换批，移除后不残留进度。 |
+| `ordersCloseAtTheDeadlineEvenBeforeTheyChange` | 时间一到就不再收件，不等换新；之前寄出的照样算，按天和按小时各一次。 |
 | `rotatingOrdersChangeOnTime`、`orderPeriodsStayAligned`、`orderDrawsAreWeightedAndVaried` | 用可以拨动的时间核对：只在到时间时更换一次，关服很久、改了周期、时间往回调都不会乱；按权重抽，不连着出同一个 |
 | `ordersCountMailSentBeforeTheDeadline`、`closedOrdersDoNotStayForever` | 截止前寄出的照样算数，奖励只寄一次；截止后不收；旧订单最多在任务书里留 14 天 |
 | `unfinishedOrdersSendEverythingBack` | 截止时没凑够的，原物退回队伍邮箱；路上还有邮件时先等着；做完的和当场退掉的不再退；换队、合并、存盘重读后数量都对 |
@@ -78,7 +79,8 @@ python3 tests/runner/run-tests.py create --newest-create  # 最新版，每周�
 | 界面 | `client.mail_ui.*`、`client.gallery.*` | 中文、英文、最小窗口和浅色主题下逐个打开，控件不越界、不重叠 |
 | 检查与状态命令 | `everyProblemIsReportedOnItsQuest`、`workingQuestsAreNotReported`、`configurationProblemsAreReported`、`statusExplainsWhereMailIsStuck` | 只读，不误报，不显示信件内容 |
 | 存档一致 | `changingQuestsDoesNotSaveProgressAhead`、`autosaveIncludesRewardsClaimedInTheSameTick`、`teammatesClaimingTogetherGetTheRightShare`、`leavingRightAfterSubmittingKeepsTheTeamsProgress`、`server.recovery.*` | 见下面的 recovery |
-| 规模 | `aThousandQuestsAndLettersStayFast` | 1000 个任务和 1000 封信，耗时写进日志 |
+| 规模 | `aThousandQuestsAndLettersStayFast` | 1000 个任务和 1000 封信，耗时写进日志；有脚本监听任务状态时再送一轮 |
+| 规模 | `slowDeliveriesContinueNextTick` | 一封信处理得很慢时，其余的留到下一刻，顺序不变 |
 
 单独运行：
 
@@ -166,6 +168,8 @@ npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs/official
 | --- | --- |
 | `collectionLargeStacksSaveAndReturnExactlyOnce` | 64、99、100、127、128、255、256 件，以及 16 件上限、单件工具和自定义 NBT 标签都能存取。回信计数正确，重复领奖不补发。 |
 | `invalidNpcConfigSurvivesQuestSyncAndRecovers` | 损坏、空值、错误枚举、加载后的手工改动均不会被自动覆盖。修复后可同步且备份内容逐字节一致。 |
+| `npcConfigMergesManualEditsAndWaitsForBusyFiles` | 手工改过、还没重载的 `npc_config.json`，自动补写新 NPC 时两边都保留；文件被占用时稍后补上。 |
+| `mutexEventsFollowSingleTasks` | 互斥指向别的任务里的某个子任务时，完成和重置都会通知脚本。 |
 | `delayedRemainderWaitsForSendingTeamAcrossReload` | 使用真实 FTB 队伍退队、保存、恢复和重新加入。验证提交 10 件、消耗 6 件时只保留 4 件，另测旧队伍字段缺失时的兼容路径。 |
 | `offlineChoicesSkipRepeatedSerializationAndInvalidate` | 统计奖励表唯一条目的真实序列化次数，首次到期 1 次，连续 80 次离线轮询无新增，任务图标脏后取消一次。 |
 | `llmKeepOverflowResumesReturnAcrossReload` | 256 栈满仓后保留整封信，经 NBT 往返和异步固定 mock 退还原物品。重复加载不重放。 |

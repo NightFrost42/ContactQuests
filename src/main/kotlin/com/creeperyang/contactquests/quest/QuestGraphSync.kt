@@ -25,6 +25,8 @@ object QuestGraphSync {
     private var broadcast = false
     private var retrySaveAt = 0L
     private var retrySyncAt = 0L
+    private var saveFailures = 0
+    private var syncFailures = 0
     private var pending = QuestGraphChanges()
     /** 上次同步时已有的对象。 */
     private var known = LongOpenHashSet()
@@ -85,7 +87,11 @@ object QuestGraphSync {
         }
         save = false
         retrySaveAt = 0
+        saveFailures = 0
     }
+
+    /** 连续失败时，每次多等一倍，最多 64 倍，免得一直刷日志、反复写整本任务书。 */
+    private fun later(ticks: Long, failures: Int) = ticks shl (failures - 1).coerceAtMost(6)
 
     /**
      * 只写任务和文字，不写队伍进度。进度要由自动保存和邮件、背包一起写：先写进度的话，
@@ -108,7 +114,7 @@ object QuestGraphSync {
             try {
                 saveNow()
             } catch (e: Exception) {
-                retrySaveAt = now + 100
+                retrySaveAt = now + later(100, ++saveFailures)
                 ContactQuests.error("Failed to save quest changes; will retry", e)
             }
         }
@@ -118,10 +124,11 @@ object QuestGraphSync {
                 broadcast = false
                 pending = QuestGraphChanges()
                 joined.clear()
+                syncFailures = 0
             } catch (e: Exception) {
                 // 部分玩家可能收到了部分消息，下一次用完整任务书重新对齐。
                 pending.everything()
-                retrySyncAt = now + 20
+                retrySyncAt = now + later(20, ++syncFailures)
                 ContactQuests.error("Failed to synchronize quest changes; will retry", e)
             }
         }
@@ -133,6 +140,8 @@ object QuestGraphSync {
         file = null
         retrySaveAt = 0
         retrySyncAt = 0
+        saveFailures = 0
+        syncFailures = 0
         save = false
         broadcast = false
         pending = QuestGraphChanges()

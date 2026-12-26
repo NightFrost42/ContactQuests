@@ -5763,6 +5763,46 @@
       ]
     },
     {
+      "id": "gametest.mutexEventsFollowSingleTasks",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Scripts hear about a mutex that points at a single task of another quest, also when that task is reset",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.npcConfigMergesManualEditsAndWaitsForBusyFiles",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Hand edits that were not reloaded yet are kept when a new NPC is added, and a busy file is written a little later",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.slowDeliveriesContinueNextTick",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "A slow letter ends the update, the others follow in order on the next tick",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.ordersCloseAtTheDeadlineEvenBeforeTheyChange",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "No mail is accepted once the deadline has passed, even before the batch changes; mail sent earlier still counts",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.aiRequestLimitCountsRetriesAndTools",
       "scope": "server",
       "required": true,

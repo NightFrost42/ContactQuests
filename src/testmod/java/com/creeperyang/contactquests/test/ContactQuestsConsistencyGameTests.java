@@ -203,6 +203,26 @@ public final class ContactQuestsConsistencyGameTests {
         return Math.round((System.nanoTime() - started) / 10_000.0) / 100.0;
     }
 
+    /** 脚本处理一封信就很慢时，这一刻不再继续，其余的下一刻按原来的顺序送。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
+    public static void slowDeliveriesContinueNextTick(GameTestHelper helper) {
+        var owner = UUID.randomUUID();
+        var queue = new com.creeperyang.contactquests.data.DeliveryQueue<String>(mail -> null, mail -> owner);
+        for (String mail : List.of("slow", "second", "third")) queue.add(mail, 1);
+        var arrived = new java.util.ArrayList<String>();
+        kotlin.jvm.functions.Function1<com.creeperyang.contactquests.data.DeliveryQueue.Ticket<String>, Integer> deliver = ticket -> {
+            arrived.add(ticket.getMail());
+            long until = System.nanoTime() + 12_000_000L;
+            while (ticket.getMail().equals("slow") && System.nanoTime() < until) Thread.onSpinWait();
+            return null;
+        };
+        queue.tick(deliver);
+        helper.assertTrue(arrived.equals(List.of("slow")), "First tick: " + arrived);
+        for (int i = 0; i < 3; i++) queue.tick(deliver);
+        helper.assertTrue(arrived.equals(List.of("slow", "second", "third")), "Later ticks: " + arrived);
+        helper.succeed();
+    }
+
     /** 上限放得很宽，只为发现“数量翻十倍、耗时翻百倍”这类问题；实际数字写在日志里。 */
     @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 200)
     public static void aThousandQuestsAndLettersStayFast(GameTestHelper helper) throws Exception {
@@ -244,18 +264,29 @@ public final class ContactQuestsConsistencyGameTests {
             }));
             limits.put("admin status", 2_000.0);
             times.put("admin status", millis(() -> new MailOverview(level.getServer(), null)));
-            var due = new TaskDeliverySavedData();
-            for (int i = 0; i < amount; i++) due.addParcel(player, quest(id + "/" + i).getTasks().iterator().next().id, 1, npc, 1, team);
-            limits.put("deliver 1000 letters", 10_000.0);
-            var updates = new java.util.ArrayList<Double>();
-            times.put("deliver 1000 letters", millis(() -> {
-                for (int i = 0; i < 20; i++) updates.add(millis(() -> due.tick(level)));
-            }));
-            com.creeperyang.contactquests.ContactQuests.info("CQ_DELIVERY_MS " + updates);
-            // 128 封的数量上限确保前八次都有投递。容许一次类加载或 GC 暂停。
-            helper.assertTrue(updates.stream().limit(8).filter(ms -> ms > 50).count() <= 1, "Repeated slow delivery ticks: " + updates);
-            long delivered = java.util.stream.IntStream.range(0, amount).filter(i -> progress(team).getProgress(quest(id + "/" + i).getTasks().iterator().next()) == 1).count();
-            helper.assertTrue(delivered == amount, "Only " + delivered + " letters arrived");
+            // 第二轮有脚本在听任务状态：普通进度变化不该让每封信都检查整本任务书。
+            for (int round = 1; round <= 2; round++) {
+                String step = "deliver 1000 letters" + (round == 1 ? "" : " while a script listens");
+                var due = new TaskDeliverySavedData();
+                for (int i = 0; i < amount; i++) due.addParcel(player, quest(id + "/" + i).getTasks().iterator().next().id, 1, npc, 1, team);
+                limits.put(step, 10_000.0);
+                var updates = new java.util.ArrayList<Double>();
+                java.util.function.Consumer<com.creeperyang.contactquests.quest.QuestStateEvents.Change> script = change -> {};
+                if (round == 2) com.creeperyang.contactquests.quest.QuestStateEvents.addListener(script);
+                try {
+                    times.put(step, millis(() -> {
+                        for (int i = 0; i < 40; i++) updates.add(millis(() -> due.tick(level)));
+                    }));
+                } finally {
+                    com.creeperyang.contactquests.quest.QuestStateEvents.removeListener(script);
+                }
+                com.creeperyang.contactquests.ContactQuests.info("CQ_DELIVERY_MS " + updates);
+                // 128 封的数量上限确保前八次都有投递。容许一次类加载或 GC 暂停。
+                helper.assertTrue(updates.stream().limit(8).filter(ms -> ms > 50).count() <= 1, "Repeated slow ticks, " + step + ": " + updates);
+                int expected = round;
+                long delivered = java.util.stream.IntStream.range(0, amount).filter(i -> progress(team).getProgress(quest(id + "/" + i).getTasks().iterator().next()) == expected).count();
+                helper.assertTrue(delivered == amount, "Only " + delivered + " letters arrived, " + step);
+            }
         } finally {
             run(level, false, batch -> batch.remove(id));
             QuestGraphSync.flush();

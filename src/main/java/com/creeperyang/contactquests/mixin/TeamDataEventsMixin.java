@@ -29,7 +29,8 @@ public abstract class TeamDataEventsMixin {
 
     @Inject(method = "setProgress", at = @At("HEAD"), remap = false)
     private void taskMutationHead(Task task, long progress, CallbackInfo ci) {
-        QuestStateEvents.begin((TeamData) (Object) this, progress == 0 ? "native_reset" : "native_progress");
+        // 清零时 FTB 直接删掉这个子任务的完成记录，不经过 setCompleted，所以这里也要写明是哪一个。
+        QuestStateEvents.begin((TeamData) (Object) this, progress == 0 ? "native_reset" : "native_progress", "", task.id);
     }
 
     @Inject(method = "setProgress", at = @At("RETURN"), remap = false)
