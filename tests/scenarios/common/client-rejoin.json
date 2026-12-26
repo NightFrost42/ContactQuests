@@ -37,6 +37,10 @@
     },
     {
       "action": "assert_server_case",
+      "id": "server.persistence.machines"
+    },
+    {
+      "action": "assert_server_case",
       "id": "server.persistence.graph_and_scripts"
     },
     {

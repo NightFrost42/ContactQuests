@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 import time
+import create_mod
 from network_checks import inspect_log
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +23,8 @@ SCENARIOS = ("client-smoke.json", "client-parcel-autofill.json",
 # The recovery test ends its server process with this code, exactly like a kill: nothing is saved.
 KILLED = 137
 RECOVERY_ROUNDS = 6
+# Neither a pass nor a failure: the mod to test with could not be obtained.
+NOT_RUN = 3
 FOCUSED_CLIENT_SCENARIOS = ("client-jade-mailbox.json", "client-autofill-lifecycle.json")
 INTEGRATED_SERVER_UI_ACTIONS = frozenset(("ui_navigation", "mailbox_binding_ui", "additional_ui", "jade_mailbox", "autofill_lifecycle", "local_sync",
                                           "player_comfort", "ui_gallery"))
@@ -98,6 +101,11 @@ def network_coverage_manifest(manifest):
         if entry["id"].startswith(INTEGRATED_SERVER_UI_CASE_PREFIXES) else entry
         for entry in manifest["scenarios"]
     ]}
+
+
+def create_coverage_manifest(manifest):
+    """With Create installed, everything required of the server still applies, plus the cases that need Create."""
+    return {**manifest, "scenarios": manifest["scenarios"] + read_json(ROOT / "tests/scenarios/common/coverage-create.json")["scenarios"]}
 
 
 def windows_path(path):
@@ -192,7 +200,7 @@ def record_needs_prepare(record):
     return sep == ";" or bool(re.match(r"^[A-Za-z]:[/\\]", java))
 
 
-def prepare(mode, result_dir):
+def prepare(mode, result_dir, options=()):
     executable = os.environ.get("CQ_GRADLE")
     if executable:
         command = [executable]
@@ -204,6 +212,7 @@ def prepare(mode, result_dir):
     if os.environ.get("CQ_GRADLE_INIT"):
         command += ["--init-script", os.environ["CQ_GRADLE_INIT"]]
     command += shlex.split(os.environ.get("CQ_GRADLE_ARGS", ""), posix=(os.name != "nt"))
+    command += options
     if mode == "compile":
         command += ["compileKotlin", "compileJava", "compileTestmodJava"]
     else:
@@ -793,7 +802,8 @@ def run_multiplayer(client_record, dedicated_record, game_root, result_dir, plat
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("compile", "server", "client", "suite", "multiplayer", "no-kubejs", "recovery"))
+    parser.add_argument("mode", choices=("compile", "server", "client", "suite", "multiplayer", "no-kubejs", "recovery", "create"))
+    parser.add_argument("--newest-create", action="store_true", help="Mode create: use the newest release instead of the pinned one")
     parser.add_argument("--scenario", choices=SCENARIOS + FOCUSED_CLIENT_SCENARIOS, default=SCENARIOS[0])
     parser.add_argument("--client-platform", choices=("host", "windows"), default=default_client_platform())
     parser.add_argument("--run-id", default=dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
@@ -827,6 +837,9 @@ def main():
         # Keep all explicit network phases, required flags and other case entries.
         write_json(result_dir / "coverage-manifest.json",
                    network_coverage_manifest(read_json(result_dir / "coverage-manifest.json")))
+    if args.mode == "create":
+        write_json(result_dir / "coverage-manifest.json",
+                   create_coverage_manifest(read_json(result_dir / "coverage-manifest.json")))
     if live_llm:
         frozen = read_json(result_dir / "coverage-manifest.json")
         frozen["realProvider"] = live_llm
@@ -849,6 +862,15 @@ def main():
     try:
         code = verify_runner(result_dir)
         metadata["runnerValidationExit"] = code
+        create_jars = None
+        if args.mode == "create" and not code:
+            try:
+                create_jar, metadata["create"] = create_mod.obtain(args.newest_create)
+                create_jars = create_mod.unpack(create_jar)
+                print(f"Testing with Create {metadata['create']['version']}: {create_jar}", flush=True)
+            except create_mod.Unavailable as error:
+                metadata["notRun"] = str(error)
+                code = NOT_RUN
         needed_records = []
         if args.mode not in ("compile", "no-kubejs", "recovery"):
             needed_records.append("runGameTestServer.json")
@@ -858,9 +880,9 @@ def main():
             needed_records.append("runServer.json")
         stale_prepared = any(record_needs_prepare(launch_record(name))
                              for name in needed_records)
-        if not args.prepared or stale_prepared:
+        if not args.prepared or stale_prepared or create_jars:
             if not code:
-                code = prepare(args.mode, result_dir)
+                code = prepare(args.mode, result_dir, [f"-Pcontactquests_create={create_jars}"] if create_jars else [])
                 metadata["prepareExit"] = code
         if not code and args.mode == "no-kubejs":
             client_record = launch_record("runClient.json")
@@ -896,6 +918,10 @@ def main():
                 write_json(result_dir / "run.json", metadata)
             game_dir = game_root / "server"
             stage(game_dir)
+            if create_jars:
+                (game_dir / "mods").mkdir()
+                for jar in server_record["create"]:
+                    shutil.copy2(jar, game_dir / "mods")
             code = launch(server_record, "server", game_dir, result_dir / "server", "host", args.timeout)
             metadata["phases"]["server"] = {"exitCode": code}
             game_tests = read_json(result_dir / "server/gametest-results.json")
@@ -1020,7 +1046,7 @@ def main():
         code = 1
     metadata.update(executionExit=code, exitCode=code, finishedAt=dt.datetime.now(dt.timezone.utc).isoformat())
     write_json(result_dir / "run.json", metadata)
-    if args.mode != "compile":
+    if args.mode != "compile" and not metadata.get("notRun"):
         source_freeze = result_dir / "source-manifest.json"
         coverage_check = subprocess.run([sys.executable, str(ROOT / "tests/report/code-coverage.py"),
                                          "--run-id", args.run_id, "--source-manifest", str(source_freeze)], cwd=ROOT, check=False)
@@ -1031,8 +1057,10 @@ def main():
         write_json(result_dir / "run.json", metadata)
     report_check = subprocess.run([sys.executable, str(ROOT / "tests/report/generate-report.py"),
                                   "--run-id", args.run_id, "--check"], cwd=ROOT, check=False)
-    if report_check.returncode:
+    if report_check.returncode and not metadata.get("notRun"):
         code = 1
+    if metadata.get("notRun"):
+        print("NOT RUN: " + metadata["notRun"], file=sys.stderr, flush=True)
     metadata.update(exitCode=code, reportExit=report_check.returncode)
     write_json(result_dir / "run.json", metadata)
     return code

@@ -114,6 +114,7 @@ public final class ContactQuestsTestMod {
         event.register(ContactQuestsMailTextGameTests.class);
         event.register(ContactQuestsNpcPostcardLettersGameTests.class);
         event.register(ContactQuestsExtendedGameTests.class);
+        if (net.minecraftforge.fml.ModList.get().isLoaded("create")) event.register(ContactQuestsCreateGameTests.class);
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
@@ -126,6 +127,11 @@ public final class ContactQuestsTestMod {
                                                     StringArgumentType.getString(context, "type"), StringArgumentType.getString(context, "phase"));
                                             return 1;
                                         }))))
+                        .then(Commands.literal("mail_machines")
+                                .then(Commands.argument("phase", StringArgumentType.word()).executes(context -> {
+                                    ContactQuestsMachineFixtures.run(context.getSource().getPlayerOrException(), StringArgumentType.getString(context, "phase"));
+                                    return 1;
+                                })))
                         .then(Commands.literal("prepare_reload").executes(context -> {
                             ContactQuestsNativeReloadAssertions.prepare(context.getSource().getPlayerOrException()); return 1;
                         }))

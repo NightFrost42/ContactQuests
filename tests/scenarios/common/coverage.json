@@ -7087,6 +7087,323 @@
       "phases": [
         "client-rejoin"
       ]
+    },
+    {
+      "id": "server.persistence.machines",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "新进程读回取件台和寄件台：绑定、缓冲、材料、升级、策略、收件人、轮流位置与停服前逐项相同",
+      "phases": [
+        "client-rejoin",
+        "client-multiplayer-rejoin"
+      ]
+    },
+    {
+      "id": "gametest.collectorOpensOnlyGoodsMail",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "取件台拆开装物品的包裹、信件和末影包裹；明信片、红包、套着的邮件、自选奖励和不认识的外壳原样留在邮箱",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.collectorIgnoresOtherTeams",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "取件台只取绑定队伍的邮箱，贴着两个邮箱时只取自己的；总开关关闭时停下",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.collectorKeepsEveryItemWhenFull",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "缓冲放不下时逐格拆，每轮存盘读回后物品总数不变；接口只能取出不能放入",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.hopperEmptiesCollector",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "原版漏斗从取件台取走货物",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.bindingFollowsTheRules",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "潜行右键预先绑定，放下归放置者，假玩家放置不绑定，外人不能用，拆除即解绑并掉落物品，队伍解散后跟随放置者",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.staleItemBindingsAreIgnored",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "物品上的绑定只在绑定的人仍是队员时算数：队员绑好后外人和假玩家放下都算那支队伍的；绑定的人离队后，真人放下归自己的队，假玩家放下保持未绑定，都不碰原队伍的邮件；没有记下绑定者的标签不算；队伍解散后跟着绑定的人走",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.strangersCannotClaimAbandonedMachines",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "个人队伍的主人加入别的队后，设备停止工作，路人右键只看到说明，绑定、货物和邮箱都不变，存盘重读后也一样；原来绑定的人或他的新队友可以重新绑定，货物保留",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.machinesDoNotMailClosedOrders",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "轮换订单已截止、但还有邮件在路上时，寄件台不再给它收货、打包和寄出：散装货物、写好地址的机械动力包裹和派件升级都一样，红石信号也不例外；说明里只提正在收的订单，新订单照常寄",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.packagesAreSplitIntoParcels",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "机械动力包裹按 Contact 的容量分装，整箱都寄或都不寄，材料不够时原样留着，一箱最多算一次寄错",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.looseGoodsAreSentAtTheRightMoment",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "散装货物在凑齐、四格装满或收到红石信号时寄出，不多寄",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.dispatcherExplainsWhyItWaits",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "没有邮筒、没有收件人、未知收件人、AI NPC、没有任务需要、材料不够等情况都不寄并说明原因",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.sealedMailNeedsNoWrapping",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "已经封好的 Contact 邮件不收材料；关闭材料需求后不消耗材料",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.travellingGoodsAreCounted",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "在途的数量算进任务，不会重复寄",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.hopperFeedsDispatcher",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "原版漏斗向寄件台送货和材料，用不上的留在漏斗里",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.strategiesChooseInTheirOrder",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "派件升级的四种策略各按自己的顺序挑任务",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.chosenTaskGetsTheProgress",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "多个任务要同一种物品时，进度记到选中的那一个",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.openChoicesAreLeftToPlayers",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "还没选边的互斥任务和独占分支不自动寄，并说明",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.unsuitableTasksAreSkipped",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "AI NPC、已完成、未解锁和隐藏的任务不参与自动挑选",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.onlyWholeTasksAreMailedWhenAsked",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "打开“齐了再寄”后只寄能完成的任务，一个包裹装不下的任务照常分批",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.removingTheUpgradeKeepsTheGoods",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "取下升级后货物留在原处，可以取出，不会丢",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.unaddressedPackagesAreSorted",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "没写地址的机械动力包裹拆成散货分给各个任务，放不下或有用不上的就原样留着",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.crowdedDispatcherSendsWhatItHas",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "十二格都占满时先寄出手里的，不会卡死；同一种最多占四格",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aThousandTasksStayFast",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "一千个任务时只在变化后重新整理，平时每次检查不扫描任务",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "client.machines.recipient",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "真实客户端从名单里选收件人，回到同一个寄件台界面",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "client.machines.materials",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Shift 点击把信封、包装纸和货物放进正确的格子，凑齐后立刻寄出并用掉一个信封",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "client.machines.strategy",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "装上派件升级后出现策略和“齐了再寄”按钮，左右键切换，服务器确认后才变",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "client.machines.complete_only",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "没凑齐时写明任务和还差的数量，凑齐后一次寄出",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "client.machines.collector",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "从取件台取出货物，不能放入",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "server.machines.ui_roundtrip",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "界面操作在服务端的结果：两个任务的进度、策略、开关、收件人、升级和剩余材料都准确",
+      "phases": [
+        "client-smoke",
+        "client-multiplayer"
+      ]
+    },
+    {
+      "id": "server.recovery.machines",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "强制结束服务器后，取件台和寄件台与最后一次存盘逐项相同，自动寄件和取件途中的物品不丢不多",
+      "phases": [
+        "recovery"
+      ]
     }
   ]
 }

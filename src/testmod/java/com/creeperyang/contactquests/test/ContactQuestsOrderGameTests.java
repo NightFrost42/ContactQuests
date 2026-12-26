@@ -5,6 +5,7 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData;
 import com.creeperyang.contactquests.config.StarterFiles;
 import com.creeperyang.contactquests.data.DataManager;
 import com.creeperyang.contactquests.data.TaskDeliverySavedData;
+import com.creeperyang.contactquests.machine.MachineState;
 import com.creeperyang.contactquests.order.OrderBoard;
 import com.creeperyang.contactquests.order.OrderFile;
 import com.creeperyang.contactquests.order.OrderMarks;
@@ -437,6 +438,68 @@ public final class ContactQuestsOrderGameTests {
                 throw new IllegalStateException(e);
             }
         }).thenSucceed();
+    }
+
+    /** 已截止、但还有邮件在路上的订单仍然对寄件的队伍开放，寄件台不能再往里寄。 */
+    @GameTest(template = "contactquestsgametests.empty", batch = "mail_machines", timeoutTicks = 200)
+    public static void machinesDoNotMailClosedOrders(GameTestHelper helper) throws Exception {
+        try (var fixture = new Fixture(helper, "machines")) {
+            var bench = new ContactQuestsMailDispatcherGameTests.Bench(helper);
+            KubeJSNpcSavedData.Companion.get(fixture.level).setNpcData(bench.npc, 12_000, false);
+            String file = "'amount': 1, 'days': 1, 'pick': 'in_order', 'enabled': ";
+            fixture.write("bench", pool(bench.npc, file + true, "heart_of_the_sea", "echo_shard"));
+            helper.assertTrue(fixture.board.getProblems().isEmpty(), "Problems: " + fixture.board.getProblems());
+            var old = fixture.open("bench").get(0);
+            var upgrade = new ItemStack(com.creeperyang.contactquests.registry.ModMachines.INSTANCE.getDISPATCH_UPGRADE().get());
+
+            // 截止前寄出三个，再留一个在台子里。升级这时已经排好计划，准备继续寄给这个订单。
+            bench.wraps(20, 20, 0);
+            helper.assertTrue(bench.insert(new ItemStack(Items.HEART_OF_THE_SEA, 3)) == 3, "The open order refused its goods");
+            bench.machine.signal(true);
+            bench.machine.serverTick(bench.level);
+            helper.assertTrue(pending(bench.owner, parcel(old)) == 3 && bench.wrapsLeft(19, 20, 0), "The goods were not mailed before the deadline");
+            bench.set(16, upgrade);
+            helper.assertTrue(bench.insert(new ItemStack(Items.HEART_OF_THE_SEA, 1)) == 1 && bench.run() == MachineState.WAITING, "The upgrade does not collect for the open order");
+
+            fixture.day += 24_000;
+            fixture.board.tick();
+            var current = fixture.open("bench").get(0);
+            helper.assertTrue(closed(old) && !closed(current) && team(bench.owner).canStartTasks(old) && !team(bench.owner).isCompleted(old), "The order is not waiting for its mail");
+            helper.assertTrue(bench.run() == MachineState.UNWANTED && bench.insert(new ItemStack(Items.HEART_OF_THE_SEA, 4)) == 0, "The upgrade still collects for a closed order");
+            push(bench);
+            helper.assertTrue(pending(bench.owner, parcel(old)) == 3 && bench.get(0).getCount() == 1 && bench.wrapsLeft(19, 20, 0), "The upgrade mailed goods to a closed order");
+
+            // 没有升级时一样，写好地址的机械动力包裹也不寄。
+            bench.set(16, ItemStack.EMPTY);
+            helper.assertTrue(bench.run() == MachineState.NOT_NEEDED && bench.insert(new ItemStack(Items.HEART_OF_THE_SEA, 4)) == 0, "The dispatcher still collects for a closed order");
+            bench.set(ContactQuestsMailDispatcherGameTests.PARCEL, ContactQuestsMailDispatcherGameTests.pack(bench.npc, new ItemStack(Items.HEART_OF_THE_SEA, 2)));
+            push(bench);
+            helper.assertTrue(pending(bench.owner, parcel(old)) == 3 && bench.get(0).getCount() == 1 && bench.wrapsLeft(19, 20, 0)
+                    && !bench.get(ContactQuestsMailDispatcherGameTests.PARCEL).isEmpty(), "The dispatcher mailed goods to a closed order");
+            bench.set(ContactQuestsMailDispatcherGameTests.PARCEL, ItemStack.EMPTY);
+            bench.set(0, ItemStack.EMPTY);
+
+            // 说明里只提新订单，新订单照常寄。
+            var text = bench.machine.run(bench.level).text().toString();
+            helper.assertTrue(text.contains("echo_shard") && !text.contains("heart_of_the_sea"), "The dispatcher asks for the wrong goods: " + text);
+            bench.set(16, upgrade);
+            helper.assertTrue(bench.insert(new ItemStack(Items.ECHO_SHARD, 20)) == 8, "The current order was not supplied");
+            bench.run();
+            helper.assertTrue(pending(bench.owner, parcel(current)) == 8, "The current order got no mail");
+
+            // 停用以后只剩已截止的订单，不再说收件人还要什么。
+            bench.set(16, ItemStack.EMPTY);
+            fixture.write("bench", pool(bench.npc, file + false, "heart_of_the_sea", "echo_shard"));
+            helper.assertTrue(closed(current) && bench.run() == MachineState.NOT_NEEDED, "The dispatcher still asks for a closed order");
+            bench.machine.getInventory().clearContent();
+        }
+        helper.succeed();
+    }
+
+    private static void push(ContactQuestsMailDispatcherGameTests.Bench bench) {
+        bench.machine.signal(false);
+        bench.machine.signal(true);
+        bench.machine.serverTick(bench.level);
     }
 
     /** 没人来领的奖励不会让旧订单永远留着，在途的邮件会。 */

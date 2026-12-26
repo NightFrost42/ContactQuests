@@ -11,14 +11,23 @@ import com.creeperyang.contactquests.data.CollectionSavedData;
 import com.creeperyang.contactquests.data.DataManager;
 import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.data.TaskDeliverySavedData;
+import com.creeperyang.contactquests.machine.AddressedParcel;
+import com.creeperyang.contactquests.machine.DispatchStrategy;
+import com.creeperyang.contactquests.machine.MailCollectorBlockEntity;
+import com.creeperyang.contactquests.machine.MailDispatcherBlockEntity;
+import com.creeperyang.contactquests.machine.MailMachineBlockEntity;
 import com.creeperyang.contactquests.order.OrderBoard;
 import com.creeperyang.contactquests.order.OrderMarks;
 import com.creeperyang.contactquests.order.OrderSavedData;
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward;
 import com.creeperyang.contactquests.quest.reward.RedPacketReward;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
+import com.creeperyang.contactquests.registry.ModMachines;
+import com.flechazo.contact.common.block.MailboxBlock;
 import com.flechazo.contact.common.item.ParcelItem;
 import com.flechazo.contact.common.item.PostcardItem;
+import com.flechazo.contact.common.registry.BlockRegistry;
+import com.flechazo.contact.common.registry.ItemRegistry;
 import com.flechazo.contact.platform.PlatformHelper;
 import com.mojang.authlib.GameProfile;
 import dev.architectury.event.EventResult;
@@ -57,6 +66,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.nbt.TagParser;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import static com.creeperyang.contactquests.test.ContactQuestsQuestBatchGameTests.*;
 
@@ -69,7 +82,9 @@ public final class ContactQuestsRecoveryAssertions {
     private static final boolean LAST = ROUND == Integer.getInteger("contactquests.test.recoveryRounds", 0);
     private static final int KILLED = 137, QUESTS = 80, START = 640, STONES = 256;
     private static final String CHAPTER = "cqtest:recovery", NPC = "CQRecovery", ORDERS = "cq_recovery";
-    private static final Path STAGES = Path.of("recovery-stages.txt");
+    private static final Path STAGES = Path.of("recovery-stages.txt"), MACHINES = Path.of("recovery-machines.txt");
+    /** 邮筒、寄件台，隔一段再放取件台和队伍的邮箱。所在区块一直加载。 */
+    private static final BlockPos POSTBOX = new BlockPos(8, 120, 8), DISPATCHER = POSTBOX.east(), COLLECTOR = POSTBOX.south(3), MAILBOX = COLLECTOR.east();
     private static final Set<String> EXPECTED = Set.of("TASK", "TRANSIT", "FULL", "NPC", "CHOICE", "HELD", "LOST_WORK", "ORDER");
 
     private static final Random random = new Random(20260000L + ROUND);
@@ -134,8 +149,11 @@ public final class ContactQuestsRecoveryAssertions {
             ContactQuestsAdminGameTests.join(player);
             players.add(player);
         }
+        // 区块平时会各自存盘，和任务、邮件的存盘时刻不同。这里只核对同一次存盘里的数据，所以平时不让它单独存。
+        level.noSave = true;
         if (ROUND == 1) create(level);
         team = FTBTeamsAPI.api().getManager().getTeamForPlayer(players.get(0)).orElseThrow();
+        if (ROUND > 1) machinesAsSaved(level);
         ContactConfig.INSTANCE.getRetryInterval().set(20);
         check(level, "after starting round " + ROUND);
         if (ROUND > 1) Files.writeString(STAGES, stages(level) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -147,7 +165,7 @@ public final class ContactQuestsRecoveryAssertions {
     private static void create(ServerLevel level) throws Exception {
         var party = ContactQuestsBoundaryTests.party(players.get(0));
         ContactQuestsBoundaryTests.join(party, players.get(0), players.get(1));
-        PlatformHelper.setMailboxData(party.getId(), level.dimension(), new BlockPos(20_000_000, 64, 20_000_000));
+        build(level, party.getId());
         var mailbox = PlatformHelper.getMailboxContents(party.getId());
         // 邮箱只留两格空位，其余一直占着，奖励会经常因为满箱而等待。
         for (int slot = 0; slot < mailbox.getContainerSize() - 2; slot++) mailbox.setItem(slot, new ItemStack(Items.PAPER));
@@ -170,7 +188,77 @@ public final class ContactQuestsRecoveryAssertions {
         KubeJSNpcSavedData.Companion.get(level).setNpcData(NPC, 12, null);
         createOrders(level);
         // 之后的核对都以存过一次盘为前提。
-        level.getServer().saveEverything(true, false, false);
+        save(level);
+    }
+
+    /** 队伍的真实邮箱和取件台，邮筒和装了派件升级、轮流寄件的寄件台。 */
+    private static void build(ServerLevel level, UUID team) {
+        level.setChunkForced(POSTBOX.getX() >> 4, POSTBOX.getZ() >> 4, true);
+        var postbox = BlockRegistry.RED_POSTBOX.get().defaultBlockState();
+        level.setBlock(POSTBOX, postbox.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER), 18);
+        level.setBlock(POSTBOX.above(), postbox.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER), 18);
+        var mailbox = BlockRegistry.GREEN_MAILBOX.get().defaultBlockState();
+        level.setBlock(MAILBOX.below(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(MAILBOX, mailbox.setValue(MailboxBlock.HALF, DoubleBlockHalf.LOWER), 3);
+        level.setBlock(MAILBOX.above(), mailbox.setValue(MailboxBlock.HALF, DoubleBlockHalf.UPPER), 3);
+        PlatformHelper.setMailboxData(team, level.dimension(), MAILBOX.above());
+        var owner = players.get(0).getUUID();
+        MailDispatcherBlockEntity dispatcher = ContactQuestsMailMachineGameTests.place(level, DISPATCHER, ModMachines.INSTANCE.getDISPATCHER().get(), team, owner);
+        dispatcher.getInventory().setItem(16, new ItemStack(ModMachines.INSTANCE.getDISPATCH_UPGRADE().get()));
+        dispatcher.setStrategy(DispatchStrategy.ROTATE, false);
+        ContactQuestsMailMachineGameTests.place(level, COLLECTOR, ModMachines.INSTANCE.getCOLLECTOR().get(), team, owner);
+    }
+
+    private static MailDispatcherBlockEntity dispatcher(ServerLevel level) { return (MailDispatcherBlockEntity) level.getBlockEntity(DISPATCHER); }
+    private static List<MailMachineBlockEntity> machines(ServerLevel level) { return List.of(dispatcher(level), (MailCollectorBlockEntity) level.getBlockEntity(COLLECTOR)); }
+
+    /** 区块、任务、邮件和队伍在同一刻写完，另外记下两台机器此刻的全部数据。 */
+    private static void save(ServerLevel level) throws Exception {
+        level.getServer().saveEverything(true, true, true);
+        Files.write(MACHINES, machines(level).stream().map(machine -> machine.saveWithFullMetadata().toString()).toList());
+    }
+
+    /** 重新启动后，绑定、缓冲、材料、升级、策略和轮流位置都和最后一次存盘时一样。 */
+    private static void machinesAsSaved(ServerLevel level) throws Exception {
+        var saved = Files.readAllLines(MACHINES);
+        for (int i = 0; i < 2; i++) {
+            var now = machines(level).get(i).saveWithFullMetadata();
+            if (!TagParser.parseTag(saved.get(i)).equals(now)) throw new IllegalStateException("A machine changed over the restart: " + saved.get(i) + " became " + now);
+            if (!team.getId().equals(machines(level).get(i).getTeam())) throw new IllegalStateException("A machine lost its team");
+        }
+        if (dispatcher(level).getStrategy() != DispatchStrategy.ROTATE || !MailDispatcherBlockEntity.Companion.isUpgraded(dispatcher(level).getInventory()))
+            throw new IllegalStateException("The dispatcher lost its upgrade or strategy");
+        // 最后一轮开始前，两台机器都要真的做过事。
+        if (!LAST) return;
+        boolean used = TagParser.parseTag(saved.get(0)).getLong("LastTask") != 0 && machines(level).get(1).getInventory().countItem(Items.EMERALD) > 0;
+        ContactQuestsTestServerController.recordCase("server.recovery.machines", used, "After five kills both machines had exactly their saved contents: " + String.join(" | ", saved));
+    }
+
+    /** 从机器的接口送进煤，有时装在写好地址的机械动力包裹里，还夹着没人要的钻石。包装材料不参与核对，随时补满。 */
+    private static void feed(ServerLevel level) {
+        var goods = dispatcher(level).getInventory();
+        goods.setItem(12, new ItemStack(ItemRegistry.ENVELOPE.get(), 64));
+        goods.setItem(13, new ItemStack(ItemRegistry.WRAPPING_PAPER.get(), 64));
+        var player = anyone();
+        var stack = take(player, Items.COAL, 1 + random.nextInt(6));
+        if (stack.isEmpty()) return;
+        if (random.nextInt(3) == 0) {
+            var diamonds = take(player, Items.DIAMOND, random.nextInt(3));
+            stack = diamonds.isEmpty() ? ContactQuestsMailDispatcherGameTests.pack(NPC, stack) : ContactQuestsMailDispatcherGameTests.pack(NPC, stack, diamonds);
+        }
+        var handler = ContactQuestsMailMachineGameTests.handler(level, DISPATCHER, net.minecraft.core.Direction.UP);
+        for (int slot = 0; slot < handler.getSlots(); slot++) stack = handler.insertItem(slot, stack, false);
+        for (var left : opened(stack)) if (!player.getInventory().add(left.copy())) throw new IllegalStateException("The inventory is full");
+        if (random.nextInt(4) == 0) {
+            dispatcher(level).signal(true);
+            dispatcher(level).signal(false);
+        }
+    }
+
+    /** 机械动力包裹里的东西；不是包裹时就是它自己。 */
+    private static List<ItemStack> opened(ItemStack stack) {
+        var parcel = AddressedParcel.Companion.read(stack);
+        return stack.isEmpty() ? List.of() : parcel == null ? List.of(stack) : parcel.getItems();
     }
 
     private static void createOrders(ServerLevel level) throws Exception {
@@ -231,7 +319,7 @@ public final class ContactQuestsRecoveryAssertions {
                     claim(level);
                     sendBeforeDeadline(level);
                 }
-                level.getServer().saveEverything(true, false, false);
+                save(level);
                 sinceSave = 0;
                 planKill(level);
             }
@@ -287,8 +375,9 @@ public final class ContactQuestsRecoveryAssertions {
 
     private static void act(ServerLevel level) {
         sinceSave++;
-        switch (random.nextInt(9)) {
+        switch (random.nextInt(11)) {
             case 0, 1, 2 -> send(level);
+            case 8, 9 -> feed(level);
             case 3, 4 -> claim(level);
             case 5 -> choose(level);
             case 6 -> { if (random.nextInt(4) == 0) collect(false); }
@@ -395,7 +484,15 @@ public final class ContactQuestsRecoveryAssertions {
         return list(ChoiceRewardSavedData.Companion.get(level).save(new CompoundTag()), "Requests");
     }
 
-    private static int found(ServerLevel level, Item item) { return found(level, players, team.getId(), NPC, item); }
+    private static int found(ServerLevel level, Item item) {
+        int total = found(level, players, team.getId(), NPC, item);
+        for (var machine : machines(level)) {
+            for (int slot = 0; slot < machine.getInventory().getContainerSize(); slot++) {
+                for (var stack : opened(machine.getInventory().getItem(slot))) total += count(stack, item);
+            }
+        }
+        return total;
+    }
 
     /** 背包、邮箱、各队列和 NPC 手里一共有多少。 */
     static int found(ServerLevel level, List<ServerPlayer> players, UUID team, String npc, Item item) {

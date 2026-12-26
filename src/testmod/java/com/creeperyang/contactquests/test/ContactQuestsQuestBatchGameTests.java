@@ -196,6 +196,9 @@ public final class ContactQuestsQuestBatchGameTests {
         var team = ServerQuestFile.INSTANCE.getOrCreateTeamData(player);
         team.setProgress(task(first, 0), 2);
         QuestGraphSync.INSTANCE.flush();
+        // 同时进行的其他用例可能改了任务还没有存，先存好，免得算到这里头上。
+        ServerQuestFile.INSTANCE.saveNow();
+
 
         Map<String, Consumer<QuestGraphBatch>> stages = Map.ofEntries(
                 Map.entry("create", batch -> guild(id + "/new", npc, 1).accept(batch)),

@@ -1,0 +1,74 @@
+{
+  "scenarios": [
+    {
+      "id": "gametest.createWasLoaded",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "真正的 Create 6 已经加载，包裹物品和数据格式与寄件台读取的一致",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.createBeltFeedsDispatcher",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "传送带经漏斗把散货和写好地址的包裹送进寄件台并寄出",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.createBeltCarriesCollectedGoods",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "取件台经漏斗把货物送上传送带，全部到达仓库",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.createFunnelsServeBothMachines",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "漏斗接住掉落物送进寄件台，也能从取件台取货",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.createPackagerMailsCollectedGoods",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "打包机从取件台打包，按告示牌写地址，包裹进寄件台后寄给任务收件人",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.createPackagerUnpacksIntoDispatcher",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "打包机把包裹拆进寄件台；里面有用不上的东西时整箱退回",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.createFrogportDeliversToDispatcher",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "蛙口从链式传送机接下包裹，放进下方的寄件台",
+      "phases": [
+        "server"
+      ]
+    }
+  ]
+}

@@ -198,6 +198,12 @@ public final class ContactQuestsClientTestController {
                         waitTicks = 1;
                     }
                 }
+                case "mail_machines_ui" -> {
+                    if (!ContactQuestsMachineClientAssertions.run()) {
+                        stepIndex--;
+                        waitTicks = 1;
+                    }
+                }
                 case "ui_gallery" -> {
                     if (!ContactQuestsUiGallery.run(step)) {
                         stepIndex--;

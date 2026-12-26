@@ -70,6 +70,7 @@ base {
 configurations {
     contactquestsCoverageAgent { transitive = false }
     contactquestsCoverageCli { transitive = false }
+    contactquestsCreate { transitive = false }
     oelibJarJar {
         canBeConsumed = false
         canBeResolved = true
@@ -260,6 +261,20 @@ dependencies {
     contactquestsCoverageCli 'org.jacoco:org.jacoco.cli:0.8.16:nodeps@jar'
 }
 
+// The test mode "create" passes a folder with the jars of the real Create. This mod itself does not use them.
+if (project.hasProperty('contactquests_create')) {
+    def createJars = file(project.property('contactquests_create'))
+    def createRepository = repositories.flatDir { dirs createJars; content { includeGroup 'create.tests' } }
+    // First, so that no server is asked for these names.
+    repositories.remove(createRepository)
+    repositories.addFirst(createRepository)
+    fileTree(createJars).files.each { jar ->
+        def split = jar.name.lastIndexOf('-')
+        dependencies.add('contactquestsCreate',
+                fg.deobf("create.tests:${jar.name.substring(0, split)}:${jar.name.substring(split + 1) - '.jar'}"))
+    }
+}
+
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [
             minecraft_version       : minecraft_version, minecraft_version_range: minecraft_version_range,
@@ -413,6 +428,7 @@ def exportTestLaunch = { String name, String runName, String prepareName ->
                 releaseJar: tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
                 coverageAgent: configurations.contactquestsCoverageAgent.singleFile.absolutePath,
                 coverageCli: configurations.contactquestsCoverageCli.singleFile.absolutePath,
+                create: configurations.contactquestsCreate.files.collect { it.absolutePath },
                 dependencies: [forge: forge_version, ftbquests: ftbquests_version,
                     ftblibrary: ftblibrary_version, ftbteams: ftbteams_version,
                     kotlinforforge: kotlinforforge_version, kubejs: kubejs_forge_20,

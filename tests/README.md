@@ -32,6 +32,26 @@
 | `server.recovery.orders` | 每次存盘时都有已截止、还在路上的订单；连续五次强制结束后，每个订单只完成一次，物品和奖励总数对得上 |
 | `client.mail_ui.order_deadline`、`client.gallery.*` 的 `order_book` 和 `order` | 任务书、任务图标和寄件单上的剩余时间，放得进一行；多语言和存档里改过的副标题也带着截止时间 |
 
+### 取件台、寄件台与机械动力
+
+逐项断言写在 `scenarios/common/coverage.json`，需要机械动力的写在 `scenarios/common/coverage-create.json`。
+
+| 范围 | 用例 |
+| --- | --- |
+| 绑定与取件台 | `bindingFollowsTheRules`、`staleItemBindingsAreIgnored`、`strangersCannotClaimAbandonedMachines`、`collectorOpensOnlyGoodsMail`、`collectorIgnoresOtherTeams`、`collectorKeepsEveryItemWhenFull`、`hopperEmptiesCollector` |
+| 寄件台 | `packagesAreSplitIntoParcels`、`looseGoodsAreSentAtTheRightMoment`、`dispatcherExplainsWhyItWaits`、`sealedMailNeedsNoWrapping`、`travellingGoodsAreCounted`、`hopperFeedsDispatcher`、`machinesDoNotMailClosedOrders`（轮换订单截止后不再寄） |
+| 派件升级 | `strategiesChooseInTheirOrder`、`chosenTaskGetsTheProgress`、`openChoicesAreLeftToPlayers`、`unsuitableTasksAreSkipped`、`onlyWholeTasksAreMailedWhenAsked`、`removingTheUpgradeKeepsTheGoods`、`unaddressedPackagesAreSorted`、`crowdedDispatcherSendsWhatItHas`、`aThousandTasksStayFast` |
+| 真实客户端 | `client.machines.*`、`server.machines.ui_roundtrip`，单机和独立服务器各跑一次；界面截图在 `client.gallery.*` |
+| 重启与强制关服 | `server.persistence.machines`、`server.recovery.machines` |
+| 真正的机械动力 6 | `create*`：传送带、漏斗、打包机、蛙口与两个方块互通 |
+
+```bash
+python3 tests/runner/run-tests.py create                  # 固定版本的机械动力，校验哈希后放进 test-downloads/
+python3 tests/runner/run-tests.py create --newest-create  # 最新版，每周的工作流用它
+```
+
+`create` 会把全部服务端用例和 `create*` 一起跑一遍。正式发布的机械动力和它内嵌的 Flywheel、Ponder、Registrate 用的是混淆后的方法名，而测试在开发环境里运行，所以先由 Gradle 逐个换成开发环境的方法名再加载，其他内容不变。取不到机械动力时，报告写“未运行”，退出码是 3，不算通过。平时的运行不装机械动力，也不下载；那时用纸加上同样格式的 NBT 代替它的包裹。
+
 ## 2.3.0 新增回归
 
 逐项断言写在 `scenarios/common/coverage.json`，这里只列范围。
