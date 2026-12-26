@@ -21,8 +21,6 @@ jobs:
         include:
           - branch: master
             java: '21'
-            # The other branch joins once its test runner can start Create.
-            create: true
           - branch: '1.20.1'
             java: '17'
     steps:
@@ -58,7 +56,7 @@ jobs:
           export CQ_PRODUCTION_JAR="$(ls "$RUNNER_TEMP"/released/*.jar)"
           python3 tests/runner/run-tests.py server --run-id newest-dependencies
       - name: Run it again with the newest Create
-        if: matrix.create && !cancelled()
+        if: ${{ !cancelled() }}
         env:
           CQ_GRADLE_ARGS: ${{ steps.newest.outputs.options }}
         run: |
