@@ -226,6 +226,8 @@ public final class ContactQuestsClientTestController {
                 case "run_team_binding_flow" -> sendServerCommand("contactquests_test team_binding_flow");
                 case "run_command_smoke" -> sendServerCommand("contactquests_test command_smoke");
                 case "no_kubejs" -> sendServerCommand("contactquests_test no_kubejs " + step.get("phase").getAsString());
+                case "orders" -> sendServerCommand("contactquests_test orders " + step.get("phase").getAsString());
+                case "orders_ui" -> ContactQuestsOrderClientAssertions.run(step.get("phase").getAsString());
                 case "assert_no_kubejs" -> assertCase("client.no_kubejs.dependencies_absent",
                         ContactQuestsNoKubejsFixtures.dependenciesAbsent(), "KubeJS/Rhino mods and classes are absent in the real client");
                 case "assert_no_jei" -> assertCase("client.no_jei.dependencies_absent",

@@ -225,6 +225,36 @@
       "requires_real_llm": true
     },
     {
+      "action": "orders",
+      "phase": "rejoin"
+    },
+    {
+      "action": "wait_for_server_case",
+      "id": "server.orders.rejoin",
+      "timeout_seconds": 30
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 60
+    },
+    {
+      "action": "orders",
+      "phase": "settled"
+    },
+    {
+      "action": "wait_for_server_case",
+      "id": "server.orders.settled",
+      "timeout_seconds": 30
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 20
+    },
+    {
+      "action": "orders_ui",
+      "phase": "rejoin"
+    },
+    {
       "action": "finish"
     }
   ]

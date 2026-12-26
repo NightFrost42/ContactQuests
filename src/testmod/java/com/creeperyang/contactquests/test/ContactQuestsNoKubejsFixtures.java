@@ -170,7 +170,7 @@ public final class ContactQuestsNoKubejsFixtures {
         var collection = CollectionSavedData.Companion.get(player.serverLevel());
         int countBefore = collection.getTriggerCount(player.getUUID(), NPC);
         var container = new SimpleContainer(new ItemStack(Items.DIAMOND, 2), new ItemStack(Items.DIRT, 3));
-        sendThroughContact(player, ParcelItem.getParcel(container, false, "NoKubeJS"));
+        sendThroughContact(player, NPC, ParcelItem.getParcel(container, false, "NoKubeJS"));
         var parcelTask = quest.getTasks().stream().filter(t -> t instanceof ParcelTask).findFirst().orElseThrow();
         require(data.getProgress(parcelTask) == 2, "Mixed parcel did not credit exactly diamond x2");
         CompoundTag saved = collection.save(new CompoundTag());
@@ -193,10 +193,10 @@ public final class ContactQuestsNoKubejsFixtures {
                 "Mixed-mail remainder or wrong-mail batch count is incorrect: dirt=" + dirt + ", unexpected=" + unexpected);
         ContactQuestsTestServerController.recordCase("server.no_kubejs.mixed_mail", true,
                 "Real Contact send consumed envelope, credited diamond=2, retained dirt=3 once, wrong-mail batches=1");
-        sendThroughContact(player, RedPacketUtils.INSTANCE.getRedPacket(new SimpleContainer(new ItemStack(Items.GOLD_INGOT, 2)), "without scripts", "NoKubeJS"));
+        sendThroughContact(player, NPC, RedPacketUtils.INSTANCE.getRedPacket(new SimpleContainer(new ItemStack(Items.GOLD_INGOT, 2)), "without scripts", "NoKubeJS"));
         var card = PostcardItem.getPostcard(new ResourceLocation("contact:creeper"), false);
         PostcardItem.setText(card, "without scripts");
-        sendThroughContact(player, card);
+        sendThroughContact(player, NPC, card);
         var redTask = quest.getTasks().stream().filter(t -> t instanceof RedPacketTask).findFirst().orElseThrow();
         var postcardTask = quest.getTasks().stream().filter(t -> t instanceof PostcardTask).findFirst().orElseThrow();
         require(data.getProgress(redTask) == 2 && data.getProgress(postcardTask) == 1 && data.isCompleted(quest),
@@ -221,13 +221,13 @@ public final class ContactQuestsNoKubejsFixtures {
         sync(player);
     }
 
-    private static void sendThroughContact(ServerPlayer player, ItemStack mail) {
+    static void sendThroughContact(ServerPlayer player, String npc, ItemStack mail) {
         var original = player.containerMenu;
         try {
             var postbox = new com.flechazo.contact.common.screenhandler.PostboxScreenHandler(90, player.getInventory(), false);
             player.containerMenu = postbox;
             postbox.parcel.setItem(0, mail);
-            NetworkHelper.handleSendMail(player, NPC, 0);
+            NetworkHelper.handleSendMail(player, npc, 0);
             require(postbox.parcel.getItem(0).isEmpty(), "Contact did not consume the accepted envelope");
         } finally { player.containerMenu = original; }
     }

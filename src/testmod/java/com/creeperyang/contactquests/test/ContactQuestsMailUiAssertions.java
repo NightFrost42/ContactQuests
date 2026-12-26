@@ -22,6 +22,7 @@ import com.creeperyang.contactquests.quest.reward.RedPacketReward;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
 import com.creeperyang.contactquests.quest.task.PostcardTask;
 import com.creeperyang.contactquests.quest.task.RedPacketTask;
+import com.creeperyang.contactquests.utils.QuestObjectText;
 import dev.ftb.mods.ftblibrary.config.ConfigGroup;
 import dev.ftb.mods.ftblibrary.config.ConfigValue;
 import dev.ftb.mods.ftblibrary.config.ui.EditConfigScreen;
@@ -203,6 +204,8 @@ final class ContactQuestsMailUiAssertions {
         var tags = (List<String>) read(quest, "tags");
         var required = ((IQuestExtension) (Object) quest).contactQuests$getRules().requiredTags;
         String before = quest.getSubtitle().getString();
+        var texts = (IQuestExtension) (Object) quest;
+        String locale = QuestObjectText.locale(quest.getQuestFile());
         var ready = new ItemStack(Items.DIAMOND, 7);
         mc.player.getInventory().setItem(0, new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("contact:envelope"))));
         mc.player.getInventory().setItem(1, ready);
@@ -223,6 +226,11 @@ final class ContactQuestsMailUiAssertions {
                 require(quest.getSubtitle().getString().contains(start), "The quest book shows " + quest.getSubtitle().getString());
                 require(shown.contains(start), "The slip shows " + shown);
                 require(tooltip.getLines().stream().anyMatch(line -> line.getString().contains(start)), "The task icon does not show the deadline");
+                // 多语言和存档里改过的副标题在这个版本单独存放，也要带上截止时间。
+                texts.contactQuests$setSubtitleOverride(locale, "Own subtitle");
+                String both = quest.getSubtitle().getString();
+                require(both.startsWith("Own subtitle · ") && both.contains(start), "A translated subtitle hides the deadline: " + both);
+                texts.contactQuests$setSubtitleOverride(locale, null);
             }
             required.add(OrderMarks.CLOSED);
             String closed = text("contactquests.order.closed");
@@ -230,6 +238,7 @@ final class ContactQuestsMailUiAssertions {
         } finally {
             tags.clear();
             required.clear();
+            texts.contactQuests$setSubtitleOverride(locale, null);
             quest.clearCachedData();
             mc.setScreen(null);
         }

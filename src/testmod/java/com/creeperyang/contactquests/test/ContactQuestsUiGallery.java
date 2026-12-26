@@ -75,6 +75,12 @@ final class ContactQuestsUiGallery {
             var quest = task("supply").getQuest();
             ClientQuestFile.openGui(quest, false).viewQuest(quest);
         });
+        PAGES.put("order_book", () -> {
+            editing(false);
+            var quest = task("order").getQuest();
+            ClientQuestFile.openGui(quest, false).viewQuest(quest);
+        });
+        PAGES.put("order", () -> open("order"));
         PAGES.put("parcel", () -> open("supply"));
         PAGES.put("parcel_missing", () -> open("herbs"));
         PAGES.put("red_packet", () -> open("packet"));
@@ -405,6 +411,11 @@ final class ContactQuestsUiGallery {
                             Map.of("key", ROOT + "/supply/item", "type", "parcel", "npc", "会长", "item", "minecraft:emerald", "count", 32),
                             Map.of("key", ROOT + "/supply/packet", "type", "red_packet", "npc", "老猎人", "item", "minecraft:gold_nugget", "count", 16),
                             Map.of("key", ROOT + "/supply/card", "type", "postcard", "npc", "会长", "text", "多谢！"))));
+            // 轮换订单的截止时间；多留半分钟，截图里的分钟数就不会变。
+            batch.quest(ROOT, ROOT + "/order", Map.of("title", "丰收节的南瓜派", "subtitle", "杂货店今天要办宴会", "icon", "minecraft:pumpkin_pie",
+                    "x", 2, "y", 0, "tags", List.of("cq_order_time_" + (System.currentTimeMillis() / 1000 + 5 * 3600 + 30 * 60 + 30)),
+                    "tasks", List.of(mailTask("order", "parcel", "杂货店老板", "item", "minecraft:pumpkin_pie", "count", 8)),
+                    "rewards", List.of(Map.of("key", ROOT + "/order/item", "type", "parcel", "npc", "杂货店老板", "item", "minecraft:emerald", "count", 4))));
             return kotlin.Unit.INSTANCE;
         });
         var file = ServerQuestFile.INSTANCE;

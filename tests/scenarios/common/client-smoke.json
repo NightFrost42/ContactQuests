@@ -3323,6 +3323,23 @@
       "timeout_seconds": 160
     },
     {
+      "action": "orders",
+      "phase": "prepare"
+    },
+    {
+      "action": "wait_for_server_case",
+      "id": "server.orders.prepare",
+      "timeout_seconds": 30
+    },
+    {
+      "action": "wait_ticks",
+      "ticks": 20
+    },
+    {
+      "action": "orders_ui",
+      "phase": "open"
+    },
+    {
       "action": "finish"
     }
   ]
