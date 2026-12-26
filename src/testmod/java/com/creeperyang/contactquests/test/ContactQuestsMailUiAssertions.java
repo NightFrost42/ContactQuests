@@ -1,5 +1,6 @@
 package com.creeperyang.contactquests.test;
 
+import com.creeperyang.contactquests.bridge.IQuestExtension;
 import com.creeperyang.contactquests.client.ClientMailStatus;
 import com.creeperyang.contactquests.client.gui.MailLogScreen;
 import com.creeperyang.contactquests.client.gui.PostcardTextScreen;
@@ -12,6 +13,7 @@ import com.creeperyang.contactquests.data.MailKind;
 import com.creeperyang.contactquests.data.MailRecord;
 import com.creeperyang.contactquests.data.MailState;
 import com.creeperyang.contactquests.network.MailPageMessage;
+import com.creeperyang.contactquests.order.OrderMarks;
 import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward;
 import com.creeperyang.contactquests.quest.reward.ParcelRandomReward;
 import com.creeperyang.contactquests.quest.reward.ParcelReward;
@@ -30,6 +32,7 @@ import dev.ftb.mods.ftblibrary.ui.Panel;
 import dev.ftb.mods.ftblibrary.ui.TextBox;
 import dev.ftb.mods.ftblibrary.ui.Widget;
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton;
+import dev.ftb.mods.ftblibrary.util.TooltipList;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
 import dev.ftb.mods.ftbquests.quest.Chapter;
@@ -65,6 +68,8 @@ final class ContactQuestsMailUiAssertions {
                     "Untitled mail tasks describe who gets what instead of showing the task type"),
             new Step("slip_notes", ContactQuestsMailUiAssertions::slipNotes,
                     "The slip states why it cannot be sent, then how many matching items are carried, without hovering"),
+            new Step("order_deadline", ContactQuestsMailUiAssertions::orderDeadline,
+                    "The quest book, the task icon and the slip show how long a rotating order stays open and that a closed one takes no mail"),
             new Step("recipient_picker", ContactQuestsMailUiAssertions::openPicker, null),
             new Step("recipient_picker", ContactQuestsMailUiAssertions::pickKnownName, null),
             new Step("recipient_picker", ContactQuestsMailUiAssertions::typeNewName, null),
@@ -189,6 +194,46 @@ final class ContactQuestsMailUiAssertions {
         require(empty.contains(text("contactquests.slip.no_items")), "Missing items are not explained: " + empty);
         require(ready.equals(text("contactquests.slip.in_bag", 7)), "Wrong amount: " + ready);
         Minecraft.getInstance().setScreen(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void orderDeadline() throws Exception {
+        var mc = Minecraft.getInstance();
+        var quest = parcel.getQuest();
+        var tags = (List<String>) read(quest, "tags");
+        var required = ((IQuestExtension) (Object) quest).contactQuests$getRules().requiredTags;
+        String before = quest.getSubtitle().getString();
+        var ready = new ItemStack(Items.DIAMOND, 7);
+        mc.player.getInventory().setItem(0, new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("contact:envelope"))));
+        mc.player.getInventory().setItem(1, ready);
+        var screen = new ValidParcelItemsScreen(parcel, new ArrayList<>(List.of(new ItemStack(Items.DIAMOND))));
+        try {
+            for (String tag : List.of("cq_order_day_" + (mc.level.getDayTime() / 24_000 + 3), "cq_order_time_" + (System.currentTimeMillis() / 1000 + 90_000))) {
+                tags.clear();
+                tags.add(tag);
+                quest.clearCachedData();
+                String wanted = OrderMarks.note(quest, mc.level.getDayTime(), System.currentTimeMillis()).getString();
+                screen.openGui();
+                String shown = notes(screen);
+                var tooltip = new TooltipList();
+                parcel.addMouseOverText(tooltip, ClientQuestFile.INSTANCE.selfTeamData);
+                // 剩余时间每秒都在变，只比较不会变的开头部分。
+                String start = wanted.substring(0, 5);
+                require(!wanted.contains("contactquests") && mc.font.width(wanted) <= 230, "The deadline does not fit on one line: " + wanted);
+                require(quest.getSubtitle().getString().contains(start), "The quest book shows " + quest.getSubtitle().getString());
+                require(shown.contains(start), "The slip shows " + shown);
+                require(tooltip.getLines().stream().anyMatch(line -> line.getString().contains(start)), "The task icon does not show the deadline");
+            }
+            required.add(OrderMarks.CLOSED);
+            String closed = text("contactquests.order.closed");
+            require(quest.getSubtitle().getString().contains(closed) && notes(screen).contains(closed), "A closed order looks open: " + quest.getSubtitle().getString() + " / " + notes(screen));
+        } finally {
+            tags.clear();
+            required.clear();
+            quest.clearCachedData();
+            mc.setScreen(null);
+        }
+        require(quest.getSubtitle().getString().equals(before), "An ordinary quest shows a deadline: " + quest.getSubtitle().getString());
     }
 
     private static void openPicker() throws Exception {
