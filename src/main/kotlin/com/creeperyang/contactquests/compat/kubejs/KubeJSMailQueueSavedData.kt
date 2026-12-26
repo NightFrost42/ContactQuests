@@ -127,17 +127,29 @@ class KubeJSMailQueueSavedData : SavedData() {
         isPostcard: Boolean,
         isRedPacket: Boolean,
         originalItems: List<ItemStack>? = null
+    ) = addMail(player.uuid, FTBTeamsAPI.api().manager.getTeamForPlayerID(player.uuid).orElse(null)?.id,
+        recipient, items, delay, isPostcard, isRedPacket, originalItems)
+
+    fun addMail(
+        sender: UUID,
+        teamId: UUID?,
+        recipient: String,
+        items: List<ItemStack>,
+        delay: Int,
+        isPostcard: Boolean,
+        isRedPacket: Boolean,
+        originalItems: List<ItemStack>? = null
     ) {
         enqueue(
             PendingMail(
-                player.uuid,
+                sender,
                 recipient,
                 items.map { it.copy() },
                 delay.coerceAtLeast(0),
                 isPostcard,
                 isRedPacket,
                 originalItems?.map { it.copy() },
-                FTBTeamsAPI.api().manager.getTeamForPlayerID(player.uuid).orElse(null)?.id
+                teamId
             )
         )
         setDirty()

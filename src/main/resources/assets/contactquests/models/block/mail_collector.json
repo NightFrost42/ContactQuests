@@ -1,0 +1,10 @@
+{
+    "parent": "minecraft:block/orientable_with_bottom",
+    "textures": {
+        "particle": "contact:block/center_mailbox_side",
+        "front": "contact:block/center_mailbox",
+        "side": "contact:block/center_mailbox_side",
+        "top": "contact:block/center_mailbox_top",
+        "bottom": "contact:block/center_mailbox_bottom"
+    }
+}

@@ -22,6 +22,7 @@ import com.creeperyang.contactquests.registry.ModItems
 import com.creeperyang.contactquests.mailbox.TeamMailboxBinding
 import com.creeperyang.contactquests.order.OrderBoard
 import com.creeperyang.contactquests.quest.QuestGraphSync
+import com.creeperyang.contactquests.registry.ModMachines
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import java.util.Locale
 import net.minecraft.server.MinecraftServer
@@ -86,6 +87,7 @@ object ContactQuests {
         RewardRegistry.init()
         TeamMailboxBinding.init()
         ModItems.register(MOD_BUS)
+        ModMachines.register(MOD_BUS)
         EVENT_BUS.register(ModCommands)
         EVENT_BUS.register(EventHandler)
 

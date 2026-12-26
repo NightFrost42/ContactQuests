@@ -9,7 +9,7 @@ import net.minecraftforge.network.simple.SimpleChannel
 import java.util.function.BiConsumer
 
 object NetworkHandler {
-    private const val PROTOCOL_VERSION = "3"
+    private const val PROTOCOL_VERSION = "4"
     val CHANNEL: SimpleChannel = NetworkRegistry.newSimpleChannel(
         ResourceLocation("contactquests", "main"), { PROTOCOL_VERSION },
         { it == PROTOCOL_VERSION }, { it == PROTOCOL_VERSION }
@@ -68,6 +68,16 @@ object NetworkHandler {
         CHANNEL.messageBuilder(MailPageMessage::class.java, 10, NetworkDirection.PLAY_TO_CLIENT)
             .encoder { msg, buf -> msg.encode(buf) }
             .decoder { buf -> MailPageMessage.decode(buf) }
+            .consumerNetworkThread(BiConsumer { msg, ctx -> msg.handle(ctx) })
+            .add()
+        CHANNEL.messageBuilder(MachineViewMessage::class.java, 11, NetworkDirection.PLAY_TO_CLIENT)
+            .encoder { msg, buf -> msg.encode(buf) }
+            .decoder { buf -> MachineViewMessage.decode(buf) }
+            .consumerNetworkThread(BiConsumer { msg, ctx -> msg.handle(ctx) })
+            .add()
+        CHANNEL.messageBuilder(DispatcherRecipientMessage::class.java, 12, NetworkDirection.PLAY_TO_SERVER)
+            .encoder { msg, buf -> msg.encode(buf) }
+            .decoder { buf -> DispatcherRecipientMessage.decode(buf) }
             .consumerNetworkThread(BiConsumer { msg, ctx -> msg.handle(ctx) })
             .add()
     }

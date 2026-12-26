@@ -1,0 +1,6 @@
+{
+    "values": [
+        "contactquests:mail_collector",
+        "contactquests:mail_dispatcher"
+    ]
+}

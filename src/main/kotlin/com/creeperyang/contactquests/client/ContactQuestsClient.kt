@@ -1,6 +1,8 @@
 package com.creeperyang.contactquests.client
 
+import com.creeperyang.contactquests.client.gui.CollectorScreen
 import com.creeperyang.contactquests.client.gui.ContactConfigScreen
+import com.creeperyang.contactquests.client.gui.DispatcherScreen
 import com.creeperyang.contactquests.client.gui.MailLogScreen
 import com.creeperyang.contactquests.client.renderer.MailboxGlobalRenderer
 import com.creeperyang.contactquests.client.util.ParcelAutoFiller
@@ -8,11 +10,13 @@ import com.creeperyang.contactquests.client.util.PostcardAutoFiller
 import com.creeperyang.contactquests.client.util.RecipientFiller
 import com.creeperyang.contactquests.client.util.RedPacketAutoFiller
 import com.creeperyang.contactquests.config.ContactClientConfig
+import com.creeperyang.contactquests.registry.ModMachines
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ftb.mods.ftbquests.client.ClientQuestFile
 import dev.ftb.mods.ftbquests.client.GuiProviders
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.MenuScreens
 import net.minecraftforge.client.ConfigScreenHandler
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent
 import net.minecraftforge.client.event.ScreenEvent
@@ -69,6 +73,10 @@ object ContactQuestsClient {
     }
 
     private fun onClientSetup(event: FMLClientSetupEvent) {
+        event.enqueueWork {
+            MenuScreens.register(ModMachines.COLLECTOR_MENU.get(), ::CollectorScreen)
+            MenuScreens.register(ModMachines.DISPATCHER_MENU.get(), ::DispatcherScreen)
+        }
         GuiProviders.setTaskGuiProviders()
         GuiProviders.setRewardGuiProviders()
     }

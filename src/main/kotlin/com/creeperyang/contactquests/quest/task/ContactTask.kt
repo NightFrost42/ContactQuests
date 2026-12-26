@@ -35,7 +35,7 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     override fun getMaxProgress(): Long = count
 
     /** 要寄的东西，不含数量，例如“铁锭”。 */
-    protected abstract fun itemName(): Component
+    abstract fun itemName(): Component
 
     /** 要寄的东西和数量，例如“铁锭 ×64”。 */
     fun contentName(): Component = contentName(count)
@@ -50,6 +50,9 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
     override fun getAltTitle(): Component =
         if (targetAddressee.isBlank()) contentName()
         else Component.translatable("contactquests.task.title", targetAddressee, contentName())
+
+    /** 任务要求按顺序完成时，是否已经轮到这一项。 */
+    fun isNextInOrder(teamData: TeamData): Boolean = checkTaskSequence(teamData)
 
     fun getAmountNeeded(teamData: TeamData): Long {
         return max(0L, count - teamData.getProgress(this))

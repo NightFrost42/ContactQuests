@@ -17,6 +17,10 @@ object ContactConfig {
 
     val defaultTargetAddressee: ForgeConfigSpec.ConfigValue<String>
 
+    val mailAutomation: ForgeConfigSpec.BooleanValue
+
+    val automationNeedsWrapping: ForgeConfigSpec.BooleanValue
+
     init {
         BUILDER.comment("Contact Quests General Configuration").push("general")
 
@@ -45,6 +49,16 @@ object ContactConfig {
             .comment("新创建的任务和奖励默认的收件人 (Default target addressee for new rewards)")
             .comment("这将作为默认值填入，你可以随时在任务编辑器中修改它。")
             .define("default_target_addressee", "QuestNPC")
+
+        mailAutomation = BUILDER
+            .comment("是否允许取件台和寄件台工作 (Allow the Mail Collector and Mail Dispatcher to work)")
+            .comment("关闭后方块和里面的物品都保留，只是不再收寄。(When off, they keep their items but stop working.)")
+            .define("mail_automation", true)
+
+        automationNeedsWrapping = BUILDER
+            .comment("寄件台打包散装货物和机械动力包裹时，是否像手动寄件一样消耗信封或包装纸")
+            .comment("(Whether the Mail Dispatcher uses up envelopes or wrapping paper, as mailing by hand does)")
+            .define("automation_needs_wrapping", true)
 
         BUILDER.pop()
 
