@@ -45,15 +45,15 @@ The documentation is on the [wiki](https://github.com/NightFrost42/ContactQuests
 **Players**
 
 - **Contact book** The mail log has a new page with one row per NPC: what they are waiting for, how much is missing and how much mail is on its way. Click a row to open its quest, or search. Only NPCs you have dealt with are listed, so locked quests stay secret.
-- **Mail Collector** Place it next to your team's mailbox. It unpacks parcels and letters, and hoppers can take the goods out. Postcards, red packets, choice rewards and letters with a clue stay in the mailbox for you to open.
+- **Mail Collector** Place it next to your team's mailbox, and hoppers can take the goods in your parcels and letters from it. It stores nothing itself: goods leave the mailbox only when a hopper takes them. Postcards, red packets, choice rewards and letters with a clue stay in the mailbox for you to open.
 - **Mail Dispatcher** Place it next to a postbox. It packs the goods you feed it and mails them to the recipient, using envelopes or wrapping paper as you would by hand. It only accepts what quests still need.
 - **Dispatch Upgrade** Put it into a Mail Dispatcher to pick your team's parcel quests automatically. Choose what goes first: quest book order, closest to done, taking turns, or pinned quests only. Quests that close another path wait for your decision.
-- **Whose machine** Both machines work for one team, and only its members can open them. Placing one binds it to your team. To have someone else or a machine place it, bind it first by sneaking and right-clicking with it in hand. Breaking it removes the binding, and a binding made by someone who has left the team no longer counts.
-- **Create support** The Mail Dispatcher accepts Create 6 packages, mails them to the address on the package, and splits those that do not fit. Goods from a Mail Collector can go on to a Packager. Without Create, everything works with hoppers.
+- **Whose machine** Both machines work for one team, and only its members can open them. Placing one binds it to your team. To have someone else or a machine place it, bind it first by sneaking and right-clicking with it in hand. Breaking it removes the binding, and a binding made by someone who has left the team no longer counts. If a stranger, a machine or an explosion breaks a Mail Dispatcher, its contents are mailed to your team's mailbox.
+- **Create support** The Mail Dispatcher accepts Create 6 packages, mails them to the address on the package, and splits those that do not fit. A Packager can also take goods from a Mail Collector. Without Create, everything works with hoppers.
 
 **Pack authors**
 
-- **Rotating orders** One JSON file in `config/contactquests/orders/` makes a set of jobs change by in-game days or real time, without KubeJS. Everything mailed before the deadline counts, and rewards arrive on their own. The quest book and the mailing slip show the time left. `/contactquests admin setup` writes an example.
+- **Rotating orders** One JSON file in `config/contactquests/orders/` makes a set of jobs change by in-game days or real time, without KubeJS. Everything mailed before the deadline counts, and rewards arrive on their own. Goods sent for an unfinished order come back, and members who were away still get their rewards when they return. The quest book and the mailing slip show the time left. `/contactquests admin setup` writes an example.
 
 **Server owners**
 
