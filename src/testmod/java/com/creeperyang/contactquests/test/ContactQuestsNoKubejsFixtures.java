@@ -273,7 +273,8 @@ public final class ContactQuestsNoKubejsFixtures {
                 if (stack.is(Items.APPLE)) apples += stack.getCount();
                 else if (stack.is(Items.EMERALD)) emeralds += stack.getCount();
                 else if (stack.is(Items.DIAMOND)) diamonds += stack.getCount();
-                else if (!stack.isEmpty()) unexpected += stack.getCount();
+                // 重启前客户端还领过放回来的轮换订单，数量由 ContactQuestsOrderFixtures 核对。
+                else if (!stack.isEmpty() && !(restartedJournal && stack.is(Items.RABBIT_HIDE))) unexpected += stack.getCount();
             }
         }
         require(apples == 2 && emeralds == 3 && diamonds == 8 && cards == 1 && unexpected == 0,
