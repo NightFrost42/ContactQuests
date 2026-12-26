@@ -108,6 +108,18 @@ public final class ContactQuestsNativeReloadAssertions {
             return functions ? now.keySet().equals(saved.keySet()) : now.equals(saved);
         }
 
+        /** 和之前不同的条目，失败时用来说明原因。 */
+        String difference() {
+            Map now = (Map) live;
+            Map saved = (Map) before;
+            var keys = new HashSet<Object>(now.keySet());
+            keys.addAll(saved.keySet());
+            keys.removeIf(key -> functions ? now.containsKey(key) && saved.containsKey(key) : java.util.Objects.equals(now.get(key), saved.get(key)));
+            var lines = new ArrayList<String>();
+            keys.forEach(key -> lines.add(key + ": " + saved.get(key) + " -> " + now.get(key)));
+            return String.join(", ", lines);
+        }
+
         void restore() {
             if (live instanceof Map map) {
                 map.clear();
@@ -369,14 +381,18 @@ public final class ContactQuestsNativeReloadAssertions {
                             && s.overrides.equals(QuestOverrideSavedData.Companion.get(player.serverLevel())
                             .save(new CompoundTag())),
                     "Six disturbed public API tasks/rewards and all rejoin text restored exactly; native NBT/override SavedData unchanged");
-            check("indices_and_npc", s.indices.stream().allMatch(ContainerState::sameIndex) && !DataManager.targetsDirty
-                            && DataManager.INSTANCE.getParcelTasks().get(s.task.getId()) == s.task
-                            && DataManager.INSTANCE.getItemTestFunc().get(s.task.getId()).invoke(new ItemStack(Items.DIAMOND))
-                            && !DataManager.INSTANCE.getItemTestFunc().get(s.task.getId()).invoke(new ItemStack(Items.DIRT))
-                            && GSON.toJsonTree(s.npcMap.live).equals(JsonParser.parseString(new String(s.npcBytes,
-                            java.nio.charset.StandardCharsets.UTF_8)))
-                            && Arrays.equals(s.npcBytes, Files.readAllBytes(s.npcPath)),
-                    "Removed receiver/task/item-test entries and cleared NPC cache rebuilt from the native reload; config file bytes unchanged");
+            var wrong = new ArrayList<String>();
+            for (int i = 0; i < s.indices.size(); i++) if (!s.indices.get(i).sameIndex()) wrong.add("index " + i + " {" + s.indices.get(i).difference() + "}");
+            if (DataManager.targetsDirty) wrong.add("the index is waiting to be rebuilt");
+            if (DataManager.INSTANCE.getParcelTasks().get(s.task.getId()) != s.task
+                    || !DataManager.INSTANCE.getItemTestFunc().get(s.task.getId()).invoke(new ItemStack(Items.DIAMOND))
+                    || DataManager.INSTANCE.getItemTestFunc().get(s.task.getId()).invoke(new ItemStack(Items.DIRT))) wrong.add("the removed task did not come back");
+            if (!GSON.toJsonTree(s.npcMap.live).equals(JsonParser.parseString(new String(s.npcBytes,
+                    java.nio.charset.StandardCharsets.UTF_8)))) wrong.add("the NPC settings in use {" + s.npcMap.difference() + "}");
+            if (!Arrays.equals(s.npcBytes, Files.readAllBytes(s.npcPath))) wrong.add("npc_config.json was written");
+            check("indices_and_npc", wrong.isEmpty(),
+                    "Removed receiver/task/item-test entries and cleared NPC cache rebuilt from the native reload; config file bytes unchanged"
+                            + (wrong.isEmpty() ? "" : "; wrong: " + String.join("; ", wrong)));
             var team = FTBTeamsAPI.api().getManager().getTeamForPlayer(player).orElseThrow();
             var ext = (ITeamDataExtension) s.team;
             check("state_unchanged", team.getId().equals(s.team.getTeamId())

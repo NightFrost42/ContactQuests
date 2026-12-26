@@ -201,6 +201,7 @@ public final class ContactQuestsOrderGameTests {
             fixture.board.load();
             fixture.board.tick();
             helper.assertTrue(fixture.open("shop").equals(shop) && fixture.open("daily_orders").equals(orders) && team(player).getProgress(parcel(full)) == 2, "Reading the files again changed the orders");
+            helper.assertTrue(!DataManager.targetsDirty, "Reading the files left the mail index out of date");
             run(fixture.level, false, batch -> batch.remove("cqtest/orders/file2"));
         }
         helper.succeed();
