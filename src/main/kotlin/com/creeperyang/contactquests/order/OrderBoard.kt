@@ -266,11 +266,16 @@ internal class OrderBoard(
         }
         // 已截止的任务对大家都锁着。还有邮件在路上的队伍单独放行，送达后才能完成。
         val forced = held.values.flatMap { it.entries }.flatMap { (quest, teams) -> teams.map { it to quest.id } }
-            .filter { (team, quest) -> ((team as Any) as ITeamDataExtension).`contactQuests$forceQuest`(quest) }
+            .filter { (team, quest) ->
+                val ext = (team as Any) as ITeamDataExtension
+                return@filter !ext.`contactQuests$isQuestBlocked`(quest) && ext.`contactQuests$forceQuest`(quest)
+            }
         held.keys.forEach { it.closedAt = time.millis }
         val live = group.live.filter { !it.open } + fresh
+        val removed = (leaving - held.keys).flatMap(::quests)
+        val progress = OrderRewards.Progress(removed)
         val errors = apply { batch ->
-            (leaving - held.keys).flatMap(::quests).forEach { batch.remove(it.codeString) }
+            removed.forEach { batch.remove(it.codeString) }
             place(Page(batch), name, live, due)
         }
         group.period = file?.period?.id.orEmpty()
@@ -285,6 +290,8 @@ internal class OrderBoard(
             if (file != null) apply { place(Page(it), name, group.live, due) }
             return errors
         }
+        // 和 sweep 一样，只在删除成功后清理。失败回滚时保留进度。
+        if (removed.isNotEmpty()) progress.forget(quests!!, deleted = true)
         failed -= name
         if (file != null) group.cursor = (group.cursor + file.amount) % file.orders.size
         group.serial = serial
@@ -315,9 +322,10 @@ internal class OrderBoard(
             val done = group.live.filter { !it.open && finished(group, it, time, busy) }
             if (done.isEmpty()) continue
             val old = done.flatMap(::quests)
+            val progress = OrderRewards.Progress(old)
             val owed = done.associateWith { live -> quests(live).flatMap { quest -> file.allTeamData.flatMap { OrderRewards.unclaimed(it, quest) } } }
             if (apply { batch -> old.forEach { batch.remove(it.codeString) } }.isNotEmpty()) continue
-            OrderRewards.forget(file, old)
+            progress.forget(file, deleted = true)
             group.live.removeAll(done)
             for ((live, debts) in owed.filterValues { it.isNotEmpty() }) {
                 val order = group.owed.find { it.key == live.key } ?: Owed(live.key, live.quests, mutableListOf()).also(group.owed::add)
@@ -383,7 +391,7 @@ internal class OrderBoard(
                 errors.isNotEmpty()
             }
             if (returning.isEmpty() || apply { place(Page(it), name, group.live + returning, group.due) }.isNotEmpty()) continue
-            OrderRewards.forget(file, returning.flatMap(::quests))
+            OrderRewards.Progress(returning.flatMap(::quests)).forget(file, deleted = false)
             group.live += returning
             saved.setDirty()
         }
@@ -421,6 +429,14 @@ internal class OrderBoard(
 
         /** 写在任务上的标记都以它开头。 */
         fun isMark(tag: String) = tag.startsWith(MARK)
+
+        /** 实际收件时也核对截止点，避免低 TPS 下两次定时检查之间继续收件。 */
+        fun expired(quest: Quest): Boolean {
+            val board = current ?: return false
+            if (board.mark !in quest.tags || board.quests !== quest.questFile) return false
+            val time = board.clock()
+            return OrderMarks.expired(quest, time.dayTime, time.millis)
+        }
 
         val folder: Path get() = FMLPaths.CONFIGDIR.get().resolve("contactquests/orders")
 

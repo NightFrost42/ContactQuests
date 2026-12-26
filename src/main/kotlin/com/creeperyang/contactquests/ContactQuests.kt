@@ -150,8 +150,8 @@ object ContactQuests {
     /** 开服时由 [onServerStarted] 处理，这里只管运行中重新读取。 */
     fun onQuestFileLoaded(file: ServerQuestFile) {
         if (file !== ServerQuestFile.INSTANCE || !file.server.isReady) return
-        DataManager.invalidateTargets()
-        DataManager.ensureTargetsFresh()
+        DataManager.clearWorld()
+        DataManager.init()
         QuestGraphSync.changes.everything()
         loadScriptData(file.server)
         loadOrders(file.server)
@@ -222,6 +222,8 @@ object ContactQuests {
         MailArrivals.clear()
         QuestGraphSync.clear()
         OrderBoard.clear()
+        DataManager.clearWorld()
+        com.creeperyang.contactquests.quest.QuestKeys.clear()
         com.creeperyang.contactquests.compat.kubejs.SavedOverrideBaselines.clear()
     }
     private fun onConfigLoad(event: ModConfigEvent.Loading) {

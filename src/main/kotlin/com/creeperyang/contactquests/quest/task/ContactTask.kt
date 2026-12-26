@@ -1,6 +1,7 @@
 package com.creeperyang.contactquests.quest.task
 
 import com.creeperyang.contactquests.client.ClientMailStatus
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.RecipientConfig
 import dev.ftb.mods.ftblibrary.config.ConfigGroup
@@ -51,8 +52,10 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
         if (targetAddressee.isBlank()) contentName()
         else Component.translatable("contactquests.task.title", targetAddressee, contentName())
 
-    /** 任务要求按顺序完成时，是否已经轮到这一项。 */
-    fun isNextInOrder(teamData: TeamData): Boolean = checkTaskSequence(teamData)
+    /** 通讯录、手动寄件、机器试算和实际收件共用同一套判定。 */
+    fun canReceive(teamData: TeamData): Boolean =
+        !teamData.isLocked && !teamData.isCompleted(this) && teamData.canStartTasks(quest) &&
+            !OrderMarks.closed(quest) && isNext(teamData)
 
     /** 重新放回任务书的旧订单只恢复了完成状态，角标仍按做完显示。 */
     override fun formatProgress(teamData: TeamData, progress: Long): String =
@@ -66,7 +69,7 @@ abstract class ContactTask(id: Long, quest: Quest) : Task(id, quest), Predicate<
         val test = if (needTest) {
             test(stack)
         } else true
-        if (!teamData.isCompleted(this) && test && teamData.canStartTasks(quest)) {
+        if (test && canReceive(teamData)) {
             val add = min(stack.count.toLong(), count - teamData.getProgress(this))
 
             if (add > 0L) {

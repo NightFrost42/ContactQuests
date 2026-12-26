@@ -10,7 +10,7 @@ import dev.ftb.mods.ftbquests.quest.TeamData
 import net.minecraft.nbt.Tag
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
-import java.util.WeakHashMap
+import java.util.UUID
 
 /** 装了派件升级后先寄哪个任务。 */
 enum class DispatchStrategy {
@@ -58,7 +58,7 @@ internal class DispatchPlan private constructor(private val data: TeamData, priv
     init {
         DataManager.parcelTasks.values.forEachIndexed { place, task ->
             val quest = task.quest
-            if (task.targetAddressee.isBlank() || !TaskMailAllocator.isOpen(task, data) || !quest.isVisible(data) || !task.isNextInOrder(data)) return@forEachIndexed
+            if (task.targetAddressee.isBlank() || !TaskMailAllocator.isOpen(task, data) || !quest.isVisible(data)) return@forEachIndexed
             when {
                 NpcLlmConfig.npc(task.targetAddressee) != null -> personal++
                 QuestBranches.isUndecided(quest, data) -> undecided++
@@ -111,13 +111,19 @@ internal class DispatchPlan private constructor(private val data: TeamData, priv
 
     companion object {
         private const val LIFETIME = 100
-        private val plans = WeakHashMap<TeamData, Pair<Long, DispatchPlan>>()
+        private val plans = hashMapOf<UUID, Pair<Long, DispatchPlan>>()
+
+        fun clear() = plans.clear()
+
+        fun expire(time: Long) {
+            if (time % LIFETIME == 0L) plans.values.removeIf { time - it.first !in 0 until LIFETIME }
+        }
 
         fun of(data: TeamData, time: Long): DispatchPlan {
             DataManager.ensureTargetsFresh()
-            val key = Key(DataManager.questRevision, QuestStateEvents.revision(data.teamId), NpcLlmConfig.current())
-            plans[data]?.let { (made, plan) -> if (plan.data === data && plan.key == key && time - made in 0 until LIFETIME) return plan }
-            return DispatchPlan(data, key).also { plans[data] = time to it }
+            val key = Key(DataManager.questRevision, QuestStateEvents.revision(data), NpcLlmConfig.current())
+            plans[data.teamId]?.let { (made, plan) -> if (plan.data === data && plan.key == key && time - made in 0 until LIFETIME) return plan }
+            return DispatchPlan(data, key).also { plans[data.teamId] = time to it }
         }
     }
 }

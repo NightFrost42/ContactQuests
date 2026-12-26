@@ -63,6 +63,8 @@ object EventHandler {
         ContactCompat.call(ContactCompat.Feature.REPLIES, Unit) { com.creeperyang.contactquests.llm.NpcLlmService.tick(level) }
         com.creeperyang.contactquests.data.RewardDistributionManager.onServerTick(level)
         com.creeperyang.contactquests.order.OrderBoard.tick(event.server)
+        com.creeperyang.contactquests.machine.DispatchPlan.expire(level.gameTime)
+        com.creeperyang.contactquests.config.NpcConfigManager.retrySync()
         MailArrivals.tick(event.server)
         com.creeperyang.contactquests.data.TaskDeliverySavedData[level].sync(level)
         com.creeperyang.contactquests.data.MailHistorySavedData.get(level).applyLimit()

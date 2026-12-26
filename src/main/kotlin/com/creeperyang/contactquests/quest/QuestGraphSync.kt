@@ -23,6 +23,8 @@ object QuestGraphSync {
     private var file: ServerQuestFile? = null
     private var save = false
     private var broadcast = false
+    private var retrySaveAt = 0L
+    private var retrySyncAt = 0L
     private var pending = QuestGraphChanges()
     /** 上次同步时已有的对象。 */
     private var known = LongOpenHashSet()
@@ -73,8 +75,7 @@ object QuestGraphSync {
     fun saveNow() {
         val current = file ?: return
         if (!save) return
-        save = false
-        DataManager.invalidateTargets()
+        DataManager.ensureTargetsFresh()
         try {
             writeBook(current)
         } catch (changed: LinkageError) {
@@ -82,6 +83,8 @@ object QuestGraphSync {
             current.markDirty()
             current.saveNow()
         }
+        save = false
+        retrySaveAt = 0
     }
 
     /**
@@ -98,20 +101,38 @@ object QuestGraphSync {
     @JvmStatic
     fun flush() {
         val current = file ?: return clear()
-        try {
-            if (current !== ServerQuestFile.INSTANCE) return
-            saveNow()
-            if (broadcast) broadcast(current)
-        } catch (e: Exception) {
-            ContactQuests.error("Failed to save or synchronize quest changes", e)
-        } finally {
-            clear()
+        if (current !== ServerQuestFile.INSTANCE) return clear()
+        val now = current.server.overworld().gameTime
+        // 写盘与同步独立重试。磁盘暂时不可写时，客户端仍能收到改动，服务器也不会每刻重写整本书。
+        if (save && now >= retrySaveAt) {
+            try {
+                saveNow()
+            } catch (e: Exception) {
+                retrySaveAt = now + 100
+                ContactQuests.error("Failed to save quest changes; will retry", e)
+            }
         }
+        if (broadcast && now >= retrySyncAt) {
+            try {
+                broadcast(current)
+                broadcast = false
+                pending = QuestGraphChanges()
+                joined.clear()
+            } catch (e: Exception) {
+                // 部分玩家可能收到了部分消息，下一次用完整任务书重新对齐。
+                pending.everything()
+                retrySyncAt = now + 20
+                ContactQuests.error("Failed to synchronize quest changes; will retry", e)
+            }
+        }
+        if (!save && !broadcast) clear()
     }
 
     @JvmStatic
     fun clear() {
         file = null
+        retrySaveAt = 0
+        retrySyncAt = 0
         save = false
         broadcast = false
         pending = QuestGraphChanges()

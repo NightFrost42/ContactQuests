@@ -2,11 +2,13 @@ package com.creeperyang.contactquests.order
 
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
 import com.creeperyang.contactquests.order.OrderSavedData.Debt
+import com.creeperyang.contactquests.quest.QuestKeys
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObject
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.TeamData
 import dev.ftb.mods.ftbquests.quest.reward.Reward
+import dev.ftb.mods.ftbquests.quest.task.Task
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
 import net.minecraft.server.level.ServerPlayer
 import java.util.Date
@@ -80,12 +82,18 @@ internal object OrderRewards {
         if (extension.`contactQuests$isQuestForced`(quest.id)) extension.`contactQuests$unforceQuest`(quest.id)
     }
 
-    /** 删除任务时 FTB 会清掉领奖记录，却留着完成记录；不一起清掉的话，任务放回来时每支队伍都能再领一次。 */
-    fun forget(file: ServerQuestFile, quests: List<Quest>) {
-        val parts: List<QuestObject> = quests.flatMap { it.tasks + it }
-        for (team in file.allTeamData) for (part in parts) {
-            if (team.isCompleted(part)) team.setCompleted(part.id, null)
-            if (team.isStarted(part)) team.setStarted(part.id, null)
+    /** FTB 删除时会拆开父子关系。先记录所有子任务，等整批操作成功后再清理，回滚时不动队伍进度。 */
+    class Progress(quests: List<Quest>) {
+        private val parts: List<QuestObject> = quests.flatMap { it.tasks + it }
+        private val rewardIds = quests.flatMap { q -> q.rewards.map { it.id } }
+
+        fun forget(file: ServerQuestFile, deleted: Boolean) {
+            if (deleted) QuestKeys.forget(parts.map { it.id } + rewardIds)
+            for (team in file.allTeamData) for (part in parts) {
+                if (part is Task) team.resetProgress(part)
+                if (team.isCompleted(part)) team.setCompleted(part.id, null)
+                if (team.isStarted(part)) team.setStarted(part.id, null)
+            }
         }
     }
 }

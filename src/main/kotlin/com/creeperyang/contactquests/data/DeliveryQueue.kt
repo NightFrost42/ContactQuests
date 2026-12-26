@@ -66,7 +66,10 @@ internal class DeliveryQueue<T>(
         if (due.isEmpty()) return false
         clock++
         val cutoff = sequence
-        repeat(128) {
+        // 单条回调可能触发昂贵的脚本或发奖。至少处理一条，超时后保留原截止时间和 FIFO 顺序。
+        val started = System.nanoTime()
+        repeat(128) { processed ->
+            if (processed > 0 && System.nanoTime() - started >= 6_000_000L) return true
             val ticket = due.peek() ?: return true
             if (ticket.due > clock || ticket.sequence >= cutoff) return true
             due.remove()

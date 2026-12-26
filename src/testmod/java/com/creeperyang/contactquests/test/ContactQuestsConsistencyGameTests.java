@@ -247,7 +247,13 @@ public final class ContactQuestsConsistencyGameTests {
             var due = new TaskDeliverySavedData();
             for (int i = 0; i < amount; i++) due.addParcel(player, quest(id + "/" + i).getTasks().iterator().next().id, 1, npc, 1, team);
             limits.put("deliver 1000 letters", 10_000.0);
-            times.put("deliver 1000 letters", millis(() -> { for (int i = 0; i < 20; i++) due.tick(level); }));
+            var updates = new java.util.ArrayList<Double>();
+            times.put("deliver 1000 letters", millis(() -> {
+                for (int i = 0; i < 20; i++) updates.add(millis(() -> due.tick(level)));
+            }));
+            com.creeperyang.contactquests.ContactQuests.info("CQ_DELIVERY_MS " + updates);
+            // 128 封的数量上限确保前八次都有投递。容许一次类加载或 GC 暂停。
+            helper.assertTrue(updates.stream().limit(8).filter(ms -> ms > 50).count() <= 1, "Repeated slow delivery ticks: " + updates);
             long delivered = java.util.stream.IntStream.range(0, amount).filter(i -> progress(team).getProgress(quest(id + "/" + i).getTasks().iterator().next()) == 1).count();
             helper.assertTrue(delivered == amount, "Only " + delivered + " letters arrived");
         } finally {

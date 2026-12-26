@@ -17,7 +17,7 @@ import java.util.Date;
 public abstract class TeamDataEventsMixin {
     @Inject(method = "setCompleted", at = @At("HEAD"), remap = false)
     private void completionMutationHead(long id, Date date, CallbackInfoReturnable<Boolean> cir) {
-        QuestStateEvents.begin((TeamData) (Object) this, date == null ? "native_reset" : "native_complete");
+        QuestStateEvents.begin((TeamData) (Object) this, date == null ? "native_reset" : "native_complete", "", id);
     }
 
     @Inject(method = "setCompleted", at = @At("RETURN"), remap = false)

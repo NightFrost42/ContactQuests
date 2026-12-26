@@ -183,6 +183,19 @@ object NpcLlmService {
         RewardDistributionManager.flush(player.serverLevel())
     }
 
+    /** 工具只能由原队伍的寄信人执行。正式离队时只退回这一封，不重放工具或动用队伍的寄存物。 */
+    private fun returnIfDeparted(level: ServerLevel, c: NpcLlmSavedData.Conversation): Boolean {
+        if (c.pendingTools.isEmpty() || c.resolved) return false
+        val sender = c.pendingPlayer ?: return false
+        val manager = FTBTeamsAPI.api().manager
+        val current = manager.getTeamForPlayerID(sender).orElse(null) ?: return false
+        if (!current.isValid || current.id == c.teamId || !manager.getTeamByID(c.teamId).isPresent) return false
+        returnPending(level, c, current.id)
+        c.lastTick = Long.MIN_VALUE
+        NpcLlmSavedData.get(level).setDirty()
+        return true
+    }
+
     private fun pump(
         level: ServerLevel,
         c: NpcLlmSavedData.Conversation,
@@ -198,10 +211,12 @@ object NpcLlmService {
                 if (level.gameTime >= c.retryAfterTick) deliver(level, c, store)
                 return
             }
-            if (level.gameTime < c.retryAfterTick || running.containsKey(runtimeKey(level, c))) return
+            if (running.containsKey(runtimeKey(level, c))) return
+            if (returnIfDeparted(level, c)) return
+            if (level.gameTime < c.retryAfterTick) return
             if (ready(c.pendingPlayer)) {
-                // 次数用完后，没请求成功的信留到明天再试；已经执行过工具的，要让它把话说完。
-                if (c.pendingTools.isEmpty() && !requestsLeft(store, c.npc, npc)) c.retryAfterTick = level.gameTime + ABSENT_RETRY_TICKS
+                // 工具结果已随对话保存，次日继续，不重新发布。
+                if (!requestsLeft(store, c.npc, npc)) c.retryAfterTick = level.gameTime + ABSENT_RETRY_TICKS
                 else start(level, c, npc)
                 return
             }
@@ -374,14 +389,30 @@ object NpcLlmService {
             executeAndFollowUp(level, c, npc, provider, input, key, id)
             return
         }
-        try {
-            request(level, c.npc, npc, provider) { NpcLlmTransport.call(provider, input, it) }
-                .whenComplete { response, error -> level.server.execute { answered(level, c, npc, provider, input, key, id, response, error) } }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // 队列已持久化，待工作线程池空闲时自动重试
-            running.remove(key, id)
-            c.retryAfterTick = level.gameTime + BUSY_RETRY_TICKS
+        submitRequest(level, c, npc, provider, input, key, id) { NpcLlmTransport.call(provider, input, it) }
+    }
+
+    /** 所有轮次在服务端线程逐一核对配额。提交后立即登记，线程池拒绝或限额不足时保留原信。 */
+    private fun submitRequest(
+        level: ServerLevel, c: NpcLlmSavedData.Conversation, npc: NpcLlmConfig.Npc,
+        provider: NpcLlmConfig.Provider, input: NpcLlmTransport.Input, key: String, id: UUID,
+        call: ((NpcLlmTransport.Usage) -> Unit) -> NpcLlmTransport.Response
+    ) {
+        val store = NpcLlmSavedData.get(level)
+        if (requestsLeft(store, c.npc, npc)) {
+            try {
+                request(level, c.npc, npc, provider, call).whenComplete { response, error ->
+                    level.server.execute { answered(level, c, npc, provider, input, key, id, response, error) }
+                }
+                return
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                c.retryAfterTick = level.gameTime + BUSY_RETRY_TICKS
+            }
+        } else {
+            c.retryAfterTick = level.gameTime + ABSENT_RETRY_TICKS
         }
+        running.remove(key, id)
+        store.setDirty()
     }
 
     /** 服务商答复之后：写好了回信就投递，要用工具就先执行，再把结果交回去。 */
@@ -435,9 +466,8 @@ object NpcLlmService {
         val player = c.pendingPlayer?.let { level.server.playerList.getPlayer(it) }
         val originalTeam = player?.let { FTBTeamsAPI.api().manager.getTeamForPlayer(it).orElse(null)?.id } == c.teamId
         if (player == null || !originalTeam) {
-            // 工具必须以寄信人和原队伍的身份执行，等其回来再继续；隔一段时间查一次即可。
             running.remove(key, id)
-            c.retryAfterTick = level.gameTime + ABSENT_RETRY_TICKS
+            if (!returnIfDeparted(level, c)) c.retryAfterTick = level.gameTime + ABSENT_RETRY_TICKS
             return
         }
         val tools = runCatching {
@@ -467,13 +497,8 @@ object NpcLlmService {
         // 只查了旧任务，或者发布被驳回时，再给它机会发布或改正；发布成功后只剩写回信。
         val published = c.pendingTools.any { it.name == "publish_quest" && it.result?.startsWith(REJECTED) == false }
         val more = if (published || rounds.size >= MAX_TOOL_ROUNDS) emptySet() else input.tools
-        try {
-            request(level, c.npc, npc, provider) { NpcLlmTransport.followUp(provider, input, rounds, more, it) }
-                .whenComplete { response, error -> level.server.execute { answered(level, c, npc, provider, input, key, id, response, error) } }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // 工具结果已持久化，仅需在空闲时重试最终回复轮次
-            running.remove(key, id)
-            c.retryAfterTick = level.gameTime + BUSY_RETRY_TICKS
+        submitRequest(level, c, npc, provider, input, key, id) {
+            NpcLlmTransport.followUp(provider, input, rounds, more, it)
         }
     }
 
@@ -515,11 +540,11 @@ object NpcLlmService {
     }
 
     /** 按配置放弃这封信：连同附件原样退回，此前由 NPC 保留的物品不受影响。 */
-    private fun returnPending(level: ServerLevel, c: NpcLlmSavedData.Conversation) {
+    private fun returnPending(level: ServerLevel, c: NpcLlmSavedData.Conversation, destination: UUID = c.teamId) {
         val playerId = c.pendingPlayer
         val mail = c.inbox.firstOrNull { it.id == c.pendingId }
         if (playerId != null) mail?.items?.forEach {
-            RewardDistributionManager.distributeTo(playerId, c.teamId, it, c.npc, false, true)
+            RewardDistributionManager.distributeTo(playerId, destination, it, c.npc, false, true)
         }
         RewardDistributionManager.flush(level)
         notifySender(level, c, "contactquests.llm.returned")

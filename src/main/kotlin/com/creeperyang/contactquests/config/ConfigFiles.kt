@@ -11,16 +11,21 @@ internal object ConfigFiles {
     fun reason(error: Exception): String = error.cause?.message ?: error.message ?: error.toString()
 
     /** 先写临时文件再替换，进程中途退出也不会留下半截配置。 */
-    fun replace(path: Path, bytes: ByteArray) {
+    fun replace(path: Path, bytes: ByteArray) = replace(path, bytes, ATTEMPTS)
+
+    /** 自动同步可以在下一刻重试，文件被占用时立即把控制权交回主线程。 */
+    fun replaceOnce(path: Path, bytes: ByteArray) = replace(path, bytes, 1)
+
+    private fun replace(path: Path, bytes: ByteArray, attempts: Int) {
         val temp = Files.createTempFile(path.parent, path.fileName.toString(), ".tmp")
         try {
             Files.write(temp, bytes)
-            for (attempt in 1..ATTEMPTS) {
+            for (attempt in 1..attempts) {
                 try {
                     return move(temp, path)
                 } catch (busy: AccessDeniedException) {
                     // Windows 上，杀毒软件和编辑器会短暂占用刚写过的文件，稍等就好。
-                    if (attempt == ATTEMPTS) throw busy
+                    if (attempt == attempts) throw busy
                     Thread.sleep(20)
                 }
             }

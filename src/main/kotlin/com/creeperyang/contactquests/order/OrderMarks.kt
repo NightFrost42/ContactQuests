@@ -19,6 +19,14 @@ object OrderMarks {
     @JvmStatic
     fun closed(quest: Quest): Boolean = CLOSED in ((quest as Any) as? IQuestExtension)?.`contactQuests$getRequiredTags`().orEmpty()
 
+    internal fun expired(quest: Quest, dayTime: Long, millis: Long) = quest.tags.any { tag ->
+        when {
+            tag.startsWith(DAY) -> tag.removePrefix(DAY).toLongOrNull()?.let { dayTime >= it * OrderPeriod.DAY } == true
+            tag.startsWith(TIME) -> tag.removePrefix(TIME).toLongOrNull()?.let { millis >= it * 1000 } == true
+            else -> false
+        }
+    }
+
     /** 给玩家看的截止说明；不是轮换订单时为 null。 */
     @JvmStatic
     fun note(quest: Quest, dayTime: Long, millis: Long): MutableComponent? {

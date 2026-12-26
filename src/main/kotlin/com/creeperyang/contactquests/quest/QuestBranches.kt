@@ -16,6 +16,11 @@ internal object QuestBranches {
     private var revision = -1L
     private var rivals = emptyMap<Long, Set<Quest>>()
 
+    fun clear() {
+        file = null
+        rivals = emptyMap()
+    }
+
     /** 完成 [quest] 会让别的任务再也做不了，而队伍还没有在这一边动过手。 */
     fun isUndecided(quest: Quest, data: TeamData): Boolean {
         val others = rivals(data.file as ServerQuestFile)[quest.id] ?: return false

@@ -23,6 +23,10 @@ internal object QuestKeys {
     /** 本次运行中用过的键名。ID 算不回键名，写错时靠它提示相近的名字，导出时也用它。 */
     private val names = hashMapOf<Long, String>()
 
+    fun clear() = names.clear()
+
+    fun forget(ids: Iterable<Long>) = ids.forEach(names::remove)
+
     fun stableId(kind: Kind, key: String): Long {
         require(keyPattern.matches(key)) {
             "'$key' is not a usable key; use lowercase letters, digits and _ . / : -, for example guild/job_1"

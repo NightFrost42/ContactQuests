@@ -90,7 +90,24 @@ object NpcConfigManager {
         if (loadFromDisk()) ContactQuests.info("从硬盘重载NPC数据")
     }
 
+    private val pendingNames = linkedSetOf<String>()
+    private var retries = 0
+
+    internal fun clearPending() {
+        pendingNames.clear()
+        retries = 0
+    }
+
+    /** 只重试自动补写的名字。每次重新核对文件，禁止拿旧快照覆盖管理员的修改。 */
+    internal fun retrySync() {
+        if (pendingNames.isEmpty()) return
+        val names = pendingNames.toSet()
+        pendingNames.clear()
+        syncWithQuests(names)
+    }
+
     private fun loadFromDisk(): Boolean {
+        clearPending()
         loadedBytes = null
         try {
             val path = CONFIG_FILE.toPath()
@@ -142,8 +159,13 @@ object NpcConfigManager {
         if (loadedBytes == null) return
         val missing = (parcelNpcs + redPacketNpcs + postcardNpcs + rewardNpcs) - npcMap.keys
         if (missing.isEmpty()) return
+        if (pendingNames.isNotEmpty()) {
+            pendingNames += missing
+            return
+        }
         val updated = npcMap + missing.associateWith { NpcData() }
-        if (persist(updated)) {
+        if (persist(updated, automatic = true)) {
+            retries = 0
             npcMap.putAll(updated)
             ContactQuests.info("同步新NPC到配置文件")
         }
@@ -203,17 +225,23 @@ object NpcConfigManager {
 
     private fun save(): Boolean = persist(npcMap)
 
-    private fun persist(updated: Map<String, NpcData>): Boolean {
+    private fun persist(updated: Map<String, NpcData>, automatic: Boolean = false): Boolean {
         val previous = loadedBytes ?: return false
         val path = CONFIG_FILE.toPath()
         return try {
             val next = GSON.toJson(updated).toByteArray()
             check(previous.contentEquals(Files.readAllBytes(path))) { "File changed since last load" }
-            ConfigFiles.replace(path.resolveSibling("npc_config.json.bak"), previous)
-            ConfigFiles.replace(path, next)
+            val write = if (automatic) ConfigFiles::replaceOnce else ConfigFiles::replace
+            write(path.resolveSibling("npc_config.json.bak"), previous)
+            write(path, next)
             loadedBytes = next
             true
         } catch (e: Exception) {
+            if (automatic && e is java.nio.file.AccessDeniedException && ++retries < 10) {
+                pendingNames += updated.keys - npcMap.keys
+                return false
+            }
+            clearPending()
             loadedBytes = null
             problem = ConfigFiles.reason(e)
             ContactQuests.error("保存 npc_config.json 失败，暂停写入，请检查后重载。%s", e)

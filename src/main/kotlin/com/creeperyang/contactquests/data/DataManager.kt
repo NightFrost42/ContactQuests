@@ -63,13 +63,18 @@ object DataManager {
         // FTB Quests 更新后收不到改动通知时，改为最多每 5 秒重建一次。
         if (!targetsDirty && (OptionalMixinPlugin.isActive("ServerQuestFileMixin") || file.server.tickCount < nextRebuild)) return
         nextRebuild = file.server.tickCount + 100
-        init()
+        rebuild(file)
     }
 
+    /** 只有显式重载才重读 NPC 文件。写入进度和重建寄件索引不覆盖当前内存中的设置。 */
     fun init() {
         val file = ServerQuestFile.INSTANCE ?: return
-        clearAllMaps()
         NpcConfigManager.reload()
+        rebuild(file)
+    }
+
+    private fun rebuild(file: ServerQuestFile) {
+        clearAllMaps()
 
         file.allChapters.forEach { chapter ->
             chapter.quests.forEach { quest ->
@@ -123,6 +128,15 @@ object DataManager {
         // 若此前中途返回，保持 targetsDirty 为 true，以便后续查询时继续尝试重建索引。
         questRevision++
         targetsDirty = false
+    }
+
+    internal fun clearWorld() {
+        NpcConfigManager.clearPending()
+        clearAllMaps()
+        invalidateTargets()
+        com.creeperyang.contactquests.machine.DispatchPlan.clear()
+        com.creeperyang.contactquests.quest.QuestBranches.clear()
+        com.creeperyang.contactquests.quest.QuestStateEvents.clear()
     }
 
     private fun clearAllMaps() {

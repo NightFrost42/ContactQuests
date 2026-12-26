@@ -3,6 +3,8 @@ package com.creeperyang.contactquests.quest
 import com.creeperyang.contactquests.ContactQuests
 import com.creeperyang.contactquests.bridge.IQuestExtension
 import com.creeperyang.contactquests.bridge.ITeamDataExtension
+import com.creeperyang.contactquests.data.DataManager
+import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
 import dev.ftb.mods.ftbquests.quest.TeamData
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
@@ -36,12 +38,11 @@ object QuestStateEvents {
 
     private data class Transaction(
         var depth: Int,
-        val before: Map<String, State>,
+        val before: MutableMap<Quest, State>,
         val beforeTags: List<String>,
         val actor: ServerPlayer?,
         val actorId: UUID?,
-        val cause: String,
-        val tag: String
+        val cause: String
     )
 
     private val transactions = java.util.IdentityHashMap<TeamData, Transaction>()
@@ -53,10 +54,10 @@ object QuestStateEvents {
     private val queue = java.util.ArrayDeque<Change>()
     private var dispatching = false
     private var sequence = 0L
-    private val revisions = hashMapOf<UUID, Long>()
+    private val revisions = java.util.WeakHashMap<TeamData, Long>()
 
     /** 每当队伍的任务进度或标签可能有变化时增加，用来判断缓存是否过期。 */
-    fun revision(team: UUID): Long = revisions[team] ?: 0L
+    fun revision(team: TeamData): Long = revisions[team] ?: 0L
 
     @JvmStatic
     fun withActor(player: ServerPlayer?, cause: String, action: Runnable) {
@@ -127,83 +128,99 @@ object QuestStateEvents {
         }
     }
 
+    /** 互斥只跟引用目标的完成状态有关。普通进度变化不需要给整本任务书拍快照。 */
+    private class Index(val file: ServerQuestFile, val revision: Long) {
+        val mutex = hashMapOf<Long, MutableList<Quest>>()
+        val tags = hashMapOf<String, MutableList<Quest>>()
+
+        init {
+            for (chapter in file.allChapters) for (quest in chapter.quests) {
+                val rule = ((quest as Any) as? IQuestExtension)?.`contactQuests$getRules`() ?: continue
+                for (target in rule.mutexTargets(file)) mutex.getOrPut(target.id, ::mutableListOf).add(quest)
+                for (tag in rule.requiredTags.distinct()) tags.getOrPut(tag, ::mutableListOf).add(quest)
+            }
+        }
+    }
+
+    private var index: Index? = null
+    private fun index(file: ServerQuestFile): Index {
+        val current = index
+        if (current != null && current.file === file && current.revision == DataManager.questRevision) return current
+        return Index(file, DataManager.questRevision).also { index = it }
+    }
+
+    internal fun clear() {
+        index = null
+        revisions.clear()
+        transactions.clear()
+        queue.clear()
+    }
+
     @JvmStatic
     @JvmOverloads
-    fun begin(team: TeamData, cause: String, tag: String = "") {
-        if (team.file !is ServerQuestFile || !(team.file as ServerQuestFile).server.isSameThread) return
+    fun begin(team: TeamData, cause: String, tag: String = "", changedId: Long? = null) {
+        val file = team.file as? ServerQuestFile ?: return
+        if (!file.server.isSameThread) return
         val previous = transactions[team]
-        if (previous != null) {
-            previous.depth++
-            return
+        if (previous == null && !observed()) return
+        // FTB 的一次进度写入可能嵌套多次完成、解锁或脚本操作。只保留每个受影响任务的第一次快照。
+        val tx = previous ?: Transaction(
+            0, linkedMapOf(), tags(team), actors.get() ?: file.currentPlayer,
+            actorIds.get() ?: file.currentPlayer?.uuid, causes.get() ?: cause
+        ).also { transactions[team] = it }
+        tx.depth++
+        fun watch(quest: Quest) {
+            tx.before.getOrPut(quest) { state(team, quest, tx.beforeTags) }
         }
-        if (!observed()) return
-        val file = team.file as ServerQuestFile
-        transactions[team] = Transaction(
-            1,
-            snapshot(team),
-            tags(team),
-            actors.get() ?: file.currentPlayer,
-            actorIds.get() ?: file.currentPlayer?.uuid,
-            causes.get() ?: cause,
-            tag
-        )
+        when {
+            tag.isNotEmpty() -> index(file).tags[tag]?.forEach(::watch)
+            changedId == null -> Unit
+            cause.startsWith("script_") -> (file.getBase(changedId) as? Quest)?.let(::watch)
+            else -> index(file).mutex[changedId]?.forEach(::watch)
+        }
     }
 
     @JvmStatic
     fun end(team: TeamData) {
-        if ((team.file as? ServerQuestFile)?.server?.isSameThread == true) revisions.merge(team.teamId, 1L, Long::plus)
+        val file = team.file as? ServerQuestFile ?: return
+        if (!file.server.isSameThread) return
+        revisions.merge(team, 1L, Long::plus)
         val tx = transactions[team] ?: return
         if (--tx.depth != 0) return
         transactions.remove(team)
-        val after = snapshot(team)
-        val members = FTBTeamsAPI.api().manager.getTeamByID(team.teamId)
-            .orElse(null)?.members.orEmpty().sortedBy { it.toString() }
-        fun emit(kind: String, questId: String, tag: String, before: State, now: State) {
-            queue.add(
-                Change(
-                    kind, questId, tag, team.teamId, tx.actorId, tx.actor, members,
-                    before, now, tx.cause, ++sequence
-                )
-            )
-        }
         val beforeTags = tx.beforeTags
         val afterTags = tags(team)
-        (afterTags - beforeTags.toSet()).forEach { tag ->
-            val matching = (team.file as ServerQuestFile).allChapters.flatMap { it.quests }
-                .filter { ((it as Any) as? IQuestExtension)?.`contactQuests$getRequiredTags`()?.contains(tag) == true }
-            if (matching.isEmpty()) emit(
-                "tagUnlocked", "", tag,
-                State(beforeTags, false, false, false),
-                State(afterTags, false, false, false)
-            )
-            else matching.forEach { q ->
-                emit(
-                    "tagUnlocked", q.codeString, tag,
-                    tx.before[q.codeString] ?: State(beforeTags, false, false, false),
-                    after.getValue(q.codeString)
-                )
-            }
+        if (tx.before.isEmpty() && beforeTags == afterTags) return
+        val members by lazy {
+            FTBTeamsAPI.api().manager.getTeamByID(team.teamId).orElse(null)
+                ?.members.orEmpty().sortedBy { it.toString() }
         }
-        after.forEach { (id, state) ->
-            val before = tx.before[id] ?: return@forEach
-            if (before.mutex != state.mutex) emit("mutexChanged", id, "", before, state)
-            if (before.scriptBlocked != state.scriptBlocked) emit("scriptBlockChanged", id, "", before, state)
+        fun emit(kind: String, questId: String, tag: String, before: State, now: State) {
+            queue.add(Change(kind, questId, tag, team.teamId, tx.actorId, tx.actor, members,
+                before, now, tx.cause, ++sequence))
+        }
+        for (tag in afterTags - beforeTags.toSet()) {
+            val matching = index(file).tags[tag].orEmpty()
+            if (matching.isEmpty()) emit("tagUnlocked", "", tag,
+                State(beforeTags, false, false, false), State(afterTags, false, false, false))
+            for (q in matching) emit("tagUnlocked", q.codeString, tag,
+                tx.before[q] ?: State(beforeTags, false, false, false), state(team, q, afterTags))
+        }
+        for ((q, before) in tx.before) {
+            if (file.getBase(q.id) !== q) continue
+            val now = state(team, q, afterTags)
+            if (before.mutex != now.mutex) emit("mutexChanged", q.codeString, "", before, now)
+            if (before.scriptBlocked != now.scriptBlocked) emit("scriptBlockChanged", q.codeString, "", before, now)
         }
         drain()
     }
 
-    private fun snapshot(team: TeamData): Map<String, State> {
-        val ext = team as? ITeamDataExtension
-        val tags = tags(team)
-        return (team.file as ServerQuestFile).allChapters.flatMap { it.quests }.associate { q ->
-            q.codeString to State(
-                tags,
-                ((q as Any) as? IQuestExtension)?.`contactQuests$isLockedByMutex`(team) == true,
-                ext?.`contactQuests$isQuestBlocked`(q.id) == true,
-                team.canStartTasks(q)
-            )
-        }
-    }
+    private fun state(team: TeamData, quest: Quest, tags: List<String>) = State(
+        tags,
+        ((quest as Any) as? IQuestExtension)?.`contactQuests$isLockedByMutex`(team) == true,
+        (team as? ITeamDataExtension)?.`contactQuests$isQuestBlocked`(quest.id) == true,
+        team.canStartTasks(quest)
+    )
 
     private fun tags(team: TeamData) = (team as? ITeamDataExtension)?.`contactQuests$getTags`()?.sorted().orEmpty()
 
