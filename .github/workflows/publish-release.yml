@@ -237,6 +237,7 @@ jobs:
             umyGl7zF(optional)
             nvQzSEkH(optional)
             u6dRKJwZ(optional)
+            LNytGWDc(optional)
           retry-attempts: 1
           fail-mode: fail
 
@@ -281,5 +282,6 @@ jobs:
             kubejs(optional)
             jade(optional)
             jei(optional)
+            create(optional)
           retry-attempts: 1
           fail-mode: fail
