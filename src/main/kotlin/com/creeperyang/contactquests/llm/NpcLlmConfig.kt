@@ -24,7 +24,7 @@ object NpcLlmConfig {
         val model: String = "fixed-mock",
         val reasoning: String = "default",
         val timeoutSeconds: Int = 30,
-        val maxTokens: Int = 1024,
+        val maxTokens: Int = 4096,
         val tools: List<String> = emptyList(),
         val userAgent: String = DEFAULT_USER_AGENT,
         val maxTokensField: String = "max_tokens"

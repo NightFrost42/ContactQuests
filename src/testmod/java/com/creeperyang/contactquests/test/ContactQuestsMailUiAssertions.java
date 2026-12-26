@@ -22,10 +22,13 @@ import com.creeperyang.contactquests.quest.reward.RedPacketReward;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
 import com.creeperyang.contactquests.quest.task.PostcardTask;
 import com.creeperyang.contactquests.quest.task.RedPacketTask;
+import com.creeperyang.contactquests.quest.reward.RewardRegistry;
+import com.creeperyang.contactquests.quest.task.TaskRegistry;
 import com.creeperyang.contactquests.utils.QuestObjectText;
 import dev.ftb.mods.ftblibrary.config.ConfigGroup;
 import dev.ftb.mods.ftblibrary.config.ConfigValue;
 import dev.ftb.mods.ftblibrary.config.ui.EditConfigScreen;
+import dev.ftb.mods.ftblibrary.config.ui.SelectItemStackScreen;
 import dev.ftb.mods.ftblibrary.ui.BaseScreen;
 import dev.ftb.mods.ftblibrary.ui.Button;
 import dev.ftb.mods.ftblibrary.ui.IScreenWrapper;
@@ -75,8 +78,29 @@ final class ContactQuestsMailUiAssertions {
             new Step("recipient_picker", ContactQuestsMailUiAssertions::pickKnownName, null),
             new Step("recipient_picker", ContactQuestsMailUiAssertions::typeNewName, null),
             new Step("recipient_picker", ContactQuestsMailUiAssertions::useTypedName, null),
+            new Step("recipient_picker", () -> type(TYPED + "甲"), null),
+            new Step("recipient_picker", ContactQuestsMailUiAssertions::confirmTypedName, null),
+            new Step("recipient_picker", () -> type(TYPED), null),
+            new Step("recipient_picker", ContactQuestsMailUiAssertions::enterTypedName, null),
+            new Step("recipient_picker", ContactQuestsMailUiAssertions::escapePicker, null),
             new Step("recipient_picker", ContactQuestsMailUiAssertions::cancelPicker,
-                    "The picker lists used names, accepts a typed one, keeps the value on Cancel and returns to the same editor"),
+                    "The picker lists used names, takes typing without a click, accepts a typed name by its row, by Confirm and by Enter, keeps the value on Esc and Cancel and returns to the same editor"),
+            new Step("new_object_settings", () -> create(0), null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::pickItem, null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::confirmNew, null),
+            new Step("new_object_settings", () -> create(1), null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::pickItem, null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::confirmNew, null),
+            new Step("new_object_settings", () -> create(2), null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::pickItem, null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::confirmNew, null),
+            new Step("new_object_settings", () -> create(3), null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::pickItem, null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::confirmNew, null),
+            new Step("new_object_settings", () -> create(0), null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::pickItem, null),
+            new Step("new_object_settings", ContactQuestsMailUiAssertions::cancelNew,
+                    "A new parcel or red packet, as a task or as a reward, asks for its settings right after the item, and Cancel creates nothing"),
             new Step("postcard_text", ContactQuestsMailUiAssertions::openText, null),
             new Step("postcard_text", ContactQuestsMailUiAssertions::writeText, null),
             new Step("postcard_text", ContactQuestsMailUiAssertions::discardText, null),
@@ -98,6 +122,7 @@ final class ContactQuestsMailUiAssertions {
     private static EditConfigScreen editor;
     private static ConfigValue<?> value;
     private static final List<ItemStack> inventory = new ArrayList<>();
+    private static final List<Object> created = new ArrayList<>();
 
     private ContactQuestsMailUiAssertions() {}
 
@@ -257,11 +282,76 @@ final class ContactQuestsMailUiAssertions {
         click(editor, value);
     }
 
+    /** 打开后不点输入框，直接打字。 */
     private static void typeNewName() throws Exception {
-        var box = ContactQuestsUiGallery.flatten(gui(RecipientSelectionScreen.class)).stream()
+        for (char typed : TYPED.toCharArray()) Minecraft.getInstance().screen.charTyped(typed, 0);
+        var box = box();
+        require(box.getText().equals(TYPED), "Typing right after opening the picker was lost: " + box.getText());
+        require(box.ghostText.equals(text("contactquests.gui.search_or_new")), "The box does not say that a new name can be typed: " + box.ghostText);
+    }
+
+    private static TextBox box() {
+        return ContactQuestsUiGallery.flatten(gui(RecipientSelectionScreen.class)).stream()
                 .filter(TextBox.class::isInstance).map(TextBox.class::cast).findFirst().orElseThrow();
-        box.setText(TYPED);
+    }
+
+    private static void type(String name) {
+        var box = box();
+        box.setText(name);
         box.onTextChanged();
+    }
+
+    private static void confirmTypedName() throws Exception {
+        press(gui(RecipientSelectionScreen.class), text("gui.accept"));
+        require(value.getValue().equals(TYPED + "甲") && current() == editor, "Confirm ignored the typed name: " + value.getValue());
+        click(editor, value);
+    }
+
+    private static void enterTypedName() throws Exception {
+        Minecraft.getInstance().screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        require(value.getValue().equals(TYPED) && current() == editor, "Enter ignored the typed name: " + value.getValue());
+        click(editor, value);
+    }
+
+    /** 新建邮寄任务和奖励：选物品 → 设置 → 才真正建出来。 */
+    private static void create(int kind) {
+        created.clear();
+        var quest = parcel.getQuest();
+        switch (kind) {
+            case 0 -> TaskRegistry.PARCEL.getGuiProvider().openCreationGui(editor, quest, created::add);
+            case 1 -> TaskRegistry.RED_PACKET.getGuiProvider().openCreationGui(editor, quest, created::add);
+            case 2 -> RewardRegistry.INSTANCE.getPARCEL().getGuiProvider().openCreationGui(editor, quest, created::add);
+            default -> RewardRegistry.INSTANCE.getRED_PACKET().getGuiProvider().openCreationGui(editor, quest, created::add);
+        }
+    }
+
+    private static void pickItem() {
+        var screen = gui(SelectItemStackScreen.class);
+        press(screen, new ItemStack(Items.GOLD_INGOT).getHoverName().getString());
+        press(screen, text("gui.accept"));
+        require(created.isEmpty() && gui(EditConfigScreen.class) != editor, "Picking the item skipped the settings: " + created);
+    }
+
+    private static void confirmNew() throws Exception {
+        var screen = gui(EditConfigScreen.class);
+        require(ContactQuestsUiGallery.flatten(screen).stream().anyMatch(w -> {
+            try { return w.getClass().getSimpleName().equals("ConfigEntryButton") && read(w, "configValue") instanceof RecipientConfig; }
+            catch (Exception error) { return false; }
+        }), "The new object's settings have no recipient");
+        press(screen, text("gui.accept"));
+        require(created.size() == 1 && current() == editor, "Confirming the settings created " + created);
+        ItemStack item = ItemStack.EMPTY;
+        if (created.get(0) instanceof ParcelTask task) item = task.getItemStack();
+        else if (created.get(0) instanceof RedPacketTask task) item = task.getItemStack();
+        else if (created.get(0) instanceof ParcelReward reward) item = reward.getItem();
+        else if (created.get(0) instanceof RedPacketReward reward) item = reward.getItem();
+        require(item.is(Items.GOLD_INGOT), "The chosen item was lost: " + item);
+    }
+
+    private static void cancelNew() {
+        press(gui(EditConfigScreen.class), text("gui.cancel"));
+        require(created.isEmpty() && current() == editor, "Cancel still created " + created);
+        Minecraft.getInstance().setScreen(null);
     }
 
     private static void useTypedName() throws Exception {
@@ -270,6 +360,13 @@ final class ContactQuestsMailUiAssertions {
         require(!shown.contains(NPC), "Typing did not filter the list: " + shown);
         press(screen, text("contactquests.gui.use_name", TYPED));
         require(value.getValue().equals(TYPED) && current() == editor, "The typed name was not used: " + value.getValue());
+        click(editor, value);
+    }
+
+    private static void escapePicker() throws Exception {
+        type(TYPED + "乙");
+        Minecraft.getInstance().screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
+        require(value.getValue().equals(TYPED) && current() == editor, "One Esc should leave the picker and keep the name: " + value.getValue());
         click(editor, value);
     }
 

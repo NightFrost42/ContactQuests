@@ -2,9 +2,7 @@ package com.creeperyang.contactquests.data
 
 import com.creeperyang.contactquests.compat.contact.ContactCompat
 import com.creeperyang.contactquests.config.ContactConfig
-import com.creeperyang.contactquests.mailbox.MailArrivals
-import com.flechazo.contact.common.handler.MailboxManager
-import com.flechazo.contact.platform.PlatformHelper
+import com.creeperyang.contactquests.mailbox.TeamMailHelper
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import dev.ftb.mods.ftbteams.api.FTBTeamsAPI
@@ -91,18 +89,12 @@ class RewardDeliverySavedData : SavedData() {
             else teamManager.getTeamForPlayerID(entry.playerUUID).orElse(null)
         if (team == null || !team.isValid) return MailState.WAITING_TEAM
 
-        val pos = PlatformHelper.getMailboxPos(team.id) ?: return MailState.UNBOUND
-        if (PlatformHelper.isMailboxFull(team.id)) return MailState.FULL
-        val toSend = entry.parcelStack.copy()
-        if (!entry.preserveSender) toSend.orCreateTag.putString("Sender", entry.sender)
-        if (!PlatformHelper.addMailboxContents(team.id, toSend)) return MailState.FULL
-
-        val mailboxLevel = level.server.getLevel(pos.dimension())
-        if (mailboxLevel != null && mailboxLevel.hasChunkAt(pos.pos())) {
-            MailboxManager.updateState(mailboxLevel, pos.pos())
+        return when (TeamMailHelper.sendParcelToTeam(level, team.id, entry.parcelStack, entry.sender, entry.preserveSender)) {
+            null -> MailState.DELIVERED
+            "message.contact.mailbox.full" -> MailState.FULL
+            "message.contact.mailbox.no_owner" -> MailState.UNBOUND
+            else -> MailState.WAITING_TEAM
         }
-        MailArrivals.add(level.server, team.id, entry.sender)
-        return MailState.DELIVERED
     }
 
     /** 自动保存排在本 tick 打包奖励之前。这时领奖记录已经要写盘，刚领取的奖励必须一起写。 */

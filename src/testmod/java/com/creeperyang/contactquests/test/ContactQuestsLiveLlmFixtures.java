@@ -92,7 +92,9 @@ public final class ContactQuestsLiveLlmFixtures {
         var graph = QuestGraphService.INSTANCE;
         var chapter = graph.createChapter(player.serverLevel(), "cqtest:live_llm/chapter", "Live provider acceptance");
         var providers = new LinkedHashMap<>(original.getProviders());
-        providers.put("live", new NpcLlmConfig.Provider("openai_compatible", System.getProperty("contactquests.test.llmEndpoint"), "",
+        // 只传环境变量的名字，密钥本身不进入参数、日志和测试结果。
+        providers.put("live", new NpcLlmConfig.Provider("openai_compatible", System.getProperty("contactquests.test.llmEndpoint"),
+                System.getProperty("contactquests.test.llmKeyEnv", ""),
                 "unused-provider-default", "default", 180, 2048, List.of("publish_quest", "get_quest")));
         var npcs = new LinkedHashMap<String, NpcLlmConfig.Npc>();
         // The old fixture deliberately left a mock journal for the next JVM. Keep it paused during this acceptance.
@@ -155,6 +157,8 @@ public final class ContactQuestsLiveLlmFixtures {
         } catch (Exception error) { fail(player, "response", error); }
     }
     private static void verify(ServerPlayer player, NpcLlmSavedData.Conversation c, String phase) throws Exception {
+        // 回信先进投递队列，下一刻才放进邮箱；这里和它可能在同一刻，先送完再检查。
+        RewardDistributionManager.INSTANCE.onServerTick(player.serverLevel());
         if (phase.equals("publish")) {
             require(c.getPublished().size() == 1 && c.getPublished().containsKey("intro"),
                     "Provider did not invoke authorized publication exactly once; actual reply=" + c.getTurns().get(c.getTurns().size() - 1).getText());
@@ -293,7 +297,8 @@ public final class ContactQuestsLiveLlmFixtures {
         var replies = cards().stream().filter(s -> NPC.equals(ContactMailNbt.INSTANCE.getSender(s))).toList();
         require(replies.size() == expected.size() && expected.stream().allMatch(text -> replies.stream().filter(s -> PostcardItem.getText(s).equals(text)).mapToInt(ItemStack::getCount).sum() == 1)
                 && replies.stream().allMatch(s -> new ResourceLocation("contact:default").equals(ContactMailNbt.INSTANCE.getPostcardStyleId(s))),
-                "Actual Contact reply card text/style/sender/count differs from fixed live-provider contract");
+                "Actual Contact reply card text/style/sender/count differs from fixed live-provider contract: expected " + expected + ", mailbox "
+                        + cards().stream().map(s -> s.getCount() + "x " + ContactMailNbt.INSTANCE.getSender(s) + "/" + ContactMailNbt.INSTANCE.getPostcardStyleId(s) + "/" + PostcardItem.getText(s)).toList());
     }
     private static boolean cRestart() { return firstPid != ProcessHandle.current().pid(); }
 }

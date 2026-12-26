@@ -26,7 +26,10 @@ object TeamMailHelper {
         val toSend = content.copy()
 
         if (!preserveSender) toSend.orCreateTag.putString("Sender", senderName)
-        if (!PlatformHelper.addMailboxContents(teamId, toSend)) return "message.contact.mailbox.full"
+        // Contact 的 addMailboxContents 会给编号相同的玩家立刻弹一次提示，单人队伍正是这样，会和合并后的提示重复。
+        val mailbox = PlatformHelper.getMailboxContents(teamId)
+        mailbox.setItem((0 until mailbox.containerSize).first { mailbox.getItem(it).isEmpty }, toSend)
+        PlatformHelper.setMailboxContents(teamId, mailbox)
 
         val mailboxLevel = level.server.getLevel(pos.dimension())
         if (mailboxLevel != null && mailboxLevel.hasChunkAt(pos.pos())) {

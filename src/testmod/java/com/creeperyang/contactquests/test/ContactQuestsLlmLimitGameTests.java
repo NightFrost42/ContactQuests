@@ -10,6 +10,8 @@ import com.creeperyang.contactquests.quest.QuestAudit;
 import com.creeperyang.contactquests.quest.QuestGraphService;
 import com.creeperyang.contactquests.utils.ContactMailNbt;
 import com.flechazo.contact.common.item.PostcardItem;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
@@ -37,6 +39,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -282,6 +286,108 @@ public final class ContactQuestsLlmLimitGameTests {
                     && world.store.getUsage().requests(single) == 1 && world.store.getUsage().requests(busy) == 1, "The request limit of one NPC was not its own");
             text = status(level, "");
             helper.assertTrue(text.contains("AI requests today: 2, no limit") && text.contains("until midnight, letters are returned: " + single), "Status: " + text);
+        }
+        helper.succeed();
+    }
+
+    private static String toolCall(String name, String arguments) {
+        var calls = new JsonArray();
+        calls.add(ContactQuestsLlmTransportGameTests.tool("call_" + UUID.randomUUID(), name, arguments));
+        return ContactQuestsLlmTransportGameTests.completion(JsonNull.INSTANCE, calls);
+    }
+    private static Set<String> offered(JsonObject body) {
+        var names = new TreeSet<String>();
+        if (body.has("tools")) body.getAsJsonArray("tools").forEach(tool -> names.add(tool.getAsJsonObject().getAsJsonObject("function").get("name").getAsString()));
+        return names;
+    }
+    private static String lastMessage(JsonObject body) {
+        var messages = body.getAsJsonArray("messages");
+        return messages.get(messages.size() - 1).getAsJsonObject().get("content").getAsString();
+    }
+
+    /** 模型常常先查一次、或者第一次填错。它得有机会改正，否则玩家收到的信里写着有委托，任务书里却没有。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiCorrectsARejectedQuestInTheSameLetter(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper); var endpoint = new ContactQuestsLlmTransportGameTests.Endpoint()) {
+            var player = world.join();
+            String name = "CQRounds_" + player.getUUID();
+            var chapter = QuestGraphService.INSTANCE.createChapter(world.level, "cqtest:llm-rounds-" + player.getUUID(), "Rounds");
+            var both = List.of("publish_quest", "get_quest");
+            world.configure(new NpcLlmConfig.DailyLimit(0, 0), new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "", "model", "default", 5, 512, both),
+                    Map.of(name, npc("cqlimit", null, both, chapter.getCodeString(), 0)));
+            String good = "{\"key\":\"%s\",\"options\":{\"title\":\"%s\",\"x\":0,\"y\":0},\"tasks\":[{\"type\":\"contactquests:parcel_task\",\"data\":{\"item\":\"minecraft:apple\",\"count\":2}}],"
+                    + "\"rewards\":[{\"type\":\"contactquests:parcel\",\"data\":{\"item\":\"minecraft:emerald\",\"count\":1}}]}";
+
+            endpoint.answer(200, toolCall("publish_quest", good.formatted("apples", "Apples").replace("minecraft:apple", "minecraft:no_such_item")));
+            endpoint.answer(200, toolCall("publish_quest", good.formatted("apples", "Apples")));
+            endpoint.answer(200, reaction("Bring me two apples.", "keep"));
+            world.send(player, name, "Any work for me?");
+            var first = endpoint.request().body();
+            var second = endpoint.request().body();
+            var third = endpoint.request().body();
+            var talk = world.talk(player, name);
+            helper.assertTrue(offered(first).equals(Set.of("publish_quest")), "Without earlier quests there is nothing to look up: " + offered(first));
+            helper.assertTrue(first.getAsJsonArray("tools").toString().contains("full item ID"), "The model is not told which fields a quest needs");
+            helper.assertTrue(offered(second).equals(Set.of("publish_quest")) && lastMessage(second).startsWith("rejected:"),
+                    "The model could not correct the rejected quest: " + offered(second) + ", " + lastMessage(second));
+            helper.assertTrue(!third.has("tools") && third.has("response_format") && third.getAsJsonArray("messages").size() == 6
+                    && lastMessage(third).equals(talk.getPublished().get("apples")), "The last request does not carry both rounds: " + third.getAsJsonArray("messages"));
+            helper.assertTrue(world.store.getUsage().total().getRequests() == 3 && chapter.getQuests().size() == 1 && talk.getPendingTools().isEmpty()
+                    && talk.getTurns().get(talk.getTurns().size() - 1).getText().equals("Bring me two apples."), "The corrected quest was not published once");
+
+            // 第二封信：先查旧任务，再发新的；两个任务不能叠在同一个位置。
+            endpoint.answer(200, toolCall("get_quest", "{\"key\":\"apples\"}"));
+            endpoint.answer(200, toolCall("publish_quest", good.formatted("more", "More apples")));
+            endpoint.answer(200, reaction("Two more, then.", "keep"));
+            world.send(player, name, "Something else?");
+            first = endpoint.request().body();
+            second = endpoint.request().body();
+            endpoint.request();
+            helper.assertTrue(offered(first).equals(Set.of("get_quest", "publish_quest")) && lastMessage(first).contains("apples = Apples"),
+                    "The model does not know its earlier quests: " + lastMessage(first));
+            var read = JsonParser.parseString(lastMessage(second)).getAsJsonObject();
+            helper.assertTrue(read.get("title").getAsString().equals("Apples") && !read.get("completed").getAsBoolean() && read.get("progress").getAsString().equals("0%"),
+                    "The progress of a quest was not reported: " + read);
+            var quests = chapter.getQuests();
+            helper.assertTrue(quests.size() == 2 && (Math.abs(quests.get(0).getX() - quests.get(1).getX()) >= 1 || Math.abs(quests.get(0).getY() - quests.get(1).getY()) >= 1),
+                    "Two quests of the NPC lie on top of each other");
+
+            // 一直要求使用工具的模型也必须停下来写信。
+            for (int i = 0; i < 3; i++) endpoint.answer(200, toolCall("get_quest", "{\"key\":\"unknown\"}"));
+            endpoint.answer(200, reaction("Enough looking.", "keep"));
+            int before = world.store.getUsage().total().getRequests();
+            world.send(player, name, "And now?");
+            for (int i = 0; i < 3; i++) helper.assertTrue(offered(endpoint.request().body()).size() == 2, "Round " + i + " had no tools");
+            helper.assertTrue(!endpoint.request().body().has("tools") && world.store.getUsage().total().getRequests() == before + 4, "The number of rounds is not limited");
+        }
+        helper.succeed();
+    }
+
+    /** 改正到一半时重启：已经驳回的一轮不再执行，接着原来的进度。 */
+    @GameTest(template = "contactquestsgametests.empty", timeoutTicks = 400)
+    public static void aiToolRoundsContinueAfterARestart(GameTestHelper helper) throws Exception {
+        try (var world = new World(helper); var endpoint = new ContactQuestsLlmTransportGameTests.Endpoint()) {
+            var player = world.join();
+            String name = "CQRoundsRestart_" + player.getUUID();
+            var chapter = QuestGraphService.INSTANCE.createChapter(world.level, "cqtest:llm-rounds-restart-" + player.getUUID(), "Rounds");
+            var tools = List.of("publish_quest");
+            world.configure(new NpcLlmConfig.DailyLimit(0, 0), new NpcLlmConfig.Provider("openai_compatible", endpoint.url(), "", "model", "default", 5, 512, tools),
+                    Map.of(name, npc("cqlimit", null, tools, chapter.getCodeString(), 0)));
+            var talk = world.talk(player, name);
+            var mail = new NpcLlmSavedData.Mail(UUID.randomUUID(), player.getUUID(), "Any work?", List.of());
+            talk.getInbox().add(mail);
+            talk.setPendingId(mail.getId());
+            talk.setPendingPlayer(player.getUUID());
+            talk.setPendingText(mail.getText());
+            talk.getPendingTools().add(new NpcLlmSavedData.ToolState("one", "publish_quest", "{\"key\":\"x\"}", "rejected: tasks is required", 0));
+            talk.getPendingTools().add(new NpcLlmSavedData.ToolState("two", "publish_quest", "{\"key\":\"y\"}", "rejected: rewards is required", 1));
+            world.restart();
+            endpoint.answer(200, reaction("Nothing today.", "keep"));
+            NpcLlmService.INSTANCE.tick(world.level);
+            world.await(() -> world.talk(player, name).getPendingId() == null, "the letter after the restart");
+            var body = endpoint.request().body();
+            helper.assertTrue(body.getAsJsonArray("messages").size() == 6 && offered(body).equals(Set.of("publish_quest")) && chapter.getQuests().isEmpty(),
+                    "The rounds were not continued after the restart: " + body.getAsJsonArray("messages"));
         }
         helper.succeed();
     }

@@ -940,7 +940,7 @@ public final class ContactQuestsFeatureGameTests {
             var parcel = ParcelItem.getParcel(items, false, f.player.getScoreboardName());
             helper.assertTrue(DataManager.INSTANCE.matchParcelTaskItem(f.player, parcel, npcName), "LLM parcel was not accepted");
             var first = c.getInbox().get(c.getInbox().size() - 1);
-            helper.assertTrue(f.data.getProgress(parcelTask) == 2 && first.getText().startsWith("[Task submission: 2 units accepted]")
+            helper.assertTrue(f.data.getProgress(parcelTask) == 2 && first.getText().startsWith("[Task submission: 2 units accepted and used up: minecraft:diamond x2]")
                     && first.getText().contains("minecraft:diamond x3") && first.getText().contains("minecraft:dirt x3")
                     && first.getItems().stream().filter(s -> s.is(Items.DIAMOND)).mapToInt(ItemStack::getCount).sum() == 3
                     && first.getItems().stream().filter(s -> s.is(Items.DIRT)).mapToInt(ItemStack::getCount).sum() == 3,
@@ -949,13 +949,13 @@ public final class ContactQuestsFeatureGameTests {
             var red = com.creeperyang.contactquests.utils.RedPacketUtils.INSTANCE.getRedPacket(gold, "Receipt blessing", f.player.getScoreboardName());
             helper.assertTrue(DataManager.INSTANCE.matchRedPacketTaskItem(f.player, red, npcName), "LLM red packet was not accepted");
             var second = c.getInbox().get(c.getInbox().size() - 1);
-            helper.assertTrue(f.data.getProgress(redTask) == 2 && second.getText().startsWith("[Task submission: 2 units accepted]")
+            helper.assertTrue(f.data.getProgress(redTask) == 2 && second.getText().startsWith("[Task submission: 2 units accepted and used up: minecraft:gold_ingot x2]")
                     && second.getText().contains("minecraft:gold_ingot x3") && second.getText().contains("Receipt blessing")
                     && ContactMailNbt.INSTANCE.readContents(second.getItems().get(0)).get(0).getCount() == 3,
                     "LLM red packet facts counted envelopes rather than accepted inner items");
             helper.assertTrue(DataManager.INSTANCE.matchPostcardTaskItem(f.player, card("Receipt postcard"), npcName), "LLM postcard was not accepted");
             var third = c.getInbox().get(c.getInbox().size() - 1);
-            helper.assertTrue(f.data.getProgress(cardTask) == 1 && third.getText().equals("[Task submission: 1 units accepted]\nReceipt postcard")
+            helper.assertTrue(f.data.getProgress(cardTask) == 1 && third.getText().equals("[Task submission: 1 units accepted and used up: contact:postcard x1]\nReceipt postcard")
                     && third.getItems().isEmpty(), "Fully consumed task postcard did not produce an exact factual LLM receipt");
             helper.assertTrue(!NpcLlmService.INSTANCE.submit(f.player, "DisabledNPC", "text") && !NpcLlmService.INSTANCE.submit(f.player, npcName, " ")
                     && !NpcLlmService.INSTANCE.submit(f.player, npcName, "x".repeat(2001)) && NpcLlmService.INSTANCE.submit(f.player, npcName, "Direct postcard submission")

@@ -43,7 +43,7 @@ internal object OrderCommands {
 
     private fun next(row: OrderBoard.Row): Component {
         val at = if (row.period.inGame) text("day", row.due / OrderPeriod.DAY + 1)
-            else Component.literal(clock.format(Instant.ofEpochMilli(row.due).atZone(ZoneId.systemDefault())))
+            else text("time", clock.format(Instant.ofEpochMilli(row.due).atZone(ZoneId.systemDefault())))
         return Component.translatable("contactquests.command.orders.next", at, OrderMarks.duration(row.secondsLeft))
     }
 

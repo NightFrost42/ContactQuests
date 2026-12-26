@@ -6,7 +6,9 @@ import com.creeperyang.contactquests.client.gui.MailLogScreen;
 import com.creeperyang.contactquests.client.util.RecipientFiller;
 import com.creeperyang.contactquests.config.ContactClientConfig;
 import com.creeperyang.contactquests.config.NpcConfigManager;
+import com.creeperyang.contactquests.data.RewardDeliverySavedData;
 import com.creeperyang.contactquests.mailbox.MailArrivals;
+import com.creeperyang.contactquests.mailbox.TeamMailHelper;
 import com.creeperyang.contactquests.quest.QuestGraphBatch;
 import com.creeperyang.contactquests.quest.QuestKeys;
 import com.creeperyang.contactquests.quest.task.ParcelTask;
@@ -15,6 +17,7 @@ import com.flechazo.contact.client.gui.screen.NewMailToast;
 import com.flechazo.contact.client.gui.screen.PostboxScreen;
 import com.flechazo.contact.common.item.ParcelItem;
 import com.flechazo.contact.common.screenhandler.PostboxScreenHandler;
+import com.flechazo.contact.platform.PlatformHelper;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.ftb.mods.ftblibrary.util.client.ClientUtils;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
@@ -37,7 +40,10 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
+import net.minecraft.core.GlobalPos;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
@@ -191,7 +197,7 @@ final class ContactQuestsPlayerComfortClientAssertions {
                 require(messages.size() == 1 && received(MailArrivals.ARRIVED).isEmpty() && text.contains(A) && text.contains(B) && text.contains("3"),
                         "Three letters arriving together should be one message: " + messages);
                 require(bells == (sound() ? 1 : 0), "Bell rang " + bells + " times");
-                require(mc.getToasts().getToast(NewMailToast.class, Toast.NO_TOKEN) != null, "Contact's own mail popup did not appear");
+                require(popups() == 1, "Three letters arriving together should show Contact's popup once, showed " + popups());
                 pass("Three letters: one message naming both senders, one bell (sound device: " + sound() + ") and Contact's own popup: " + text);
                 current = "mail_sound_off";
                 ContactClientConfig.INSTANCE.getMailSound().set(false);
@@ -243,13 +249,53 @@ final class ContactQuestsPlayerComfortClientAssertions {
         return null;
     }
 
+    /** Contact 的新邮件弹窗，正在显示的和排队的都算。 */
+    private static int popups() throws Exception {
+        var toasts = Minecraft.getInstance().getToasts();
+        int count = 0;
+        for (String name : List.of("visible", "queued")) {
+            var field = toasts.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            for (Object shown : (Iterable<?>) field.get(toasts)) {
+                if (!(shown instanceof Toast)) {
+                    var get = shown.getClass().getDeclaredMethod("getToast");
+                    get.setAccessible(true);
+                    shown = get.invoke(shown);
+                }
+                if (shown instanceof NewMailToast) count++;
+            }
+        }
+        return count;
+    }
+
+    /** 真的投进队伍邮箱：单人队伍和玩家编号相同，Contact 自己也会为它弹提示。第一封走奖励投递，其余直接寄到。 */
     private static void notices(List<String> senders) {
         bells = 0;
         seen = ContactQuestsClientTestController.receivedSystemMessages.size();
         server = onServer(player -> {
             var team = FTBTeamsAPI.api().getManager().getTeamForPlayer(player).orElseThrow().getId();
             MailArrivals.INSTANCE.clear();
-            senders.forEach(sender -> MailArrivals.INSTANCE.add(player.server, team, sender));
+            var mailbox = PlatformHelper.getMailboxContents(team);
+            var place = GlobalPos.of(player.level().dimension(), player.blockPosition());
+            boolean borrowed = PlatformHelper.getMailboxPos(team) == null;
+            if (borrowed) PlatformHelper.setMailboxData(team, place.dimension(), place.pos());
+            var before = new ArrayList<ItemStack>();
+            for (int i = 0; i < mailbox.getContainerSize(); i++) before.add(mailbox.getItem(i));
+            try {
+                var reward = new RewardDeliverySavedData();
+                reward.addPendingReward(UUID.randomUUID(), new ItemStack(Items.PAPER), 0, senders.get(0), team);
+                reward.tick(player.server.overworld());
+                for (String sender : senders.subList(1, senders.size())) {
+                    require(TeamMailHelper.INSTANCE.sendParcelToTeam(player.serverLevel(), team, new ItemStack(Items.PAPER), sender) == null, "The mailbox refused a letter");
+                }
+                var filled = PlatformHelper.getMailboxContents(team);
+                long letters = IntStream.range(0, filled.getContainerSize()).filter(i -> !filled.getItem(i).isEmpty()).count();
+                require(letters == before.stream().filter(stack -> !stack.isEmpty()).count() + senders.size(), "The mailbox holds " + letters + " letters");
+            } finally {
+                mailbox = PlatformHelper.getMailboxContents(team);
+                for (int i = 0; i < before.size(); i++) mailbox.setItem(i, before.get(i));
+                if (borrowed) PlatformHelper.removeMailboxData(place);
+            }
         });
     }
 

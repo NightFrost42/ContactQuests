@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 @GameTestHolder(ContactQuestsTestMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class ContactQuestsLlmTransportGameTests {
-    private record Request(String path, Map<String, String> headers, JsonObject body) {}
+    record Request(String path, Map<String, String> headers, JsonObject body) {}
     private record Answer(int status, String body, boolean stall) {}
 
     static final class Endpoint implements AutoCloseable {
@@ -91,7 +91,7 @@ public final class ContactQuestsLlmTransportGameTests {
         if (policy != null) value.addProperty("mail_policy", policy);
         return completion(new JsonPrimitive(value.toString()), null);
     }
-    private static String completion(JsonElement content, JsonArray tools) {
+    static String completion(JsonElement content, JsonArray tools) {
         var message = new JsonObject(); message.add("content", content);
         if (tools != null) message.add("tool_calls", tools);
         var choice = new JsonObject(); choice.add("message", message);
@@ -99,7 +99,7 @@ public final class ContactQuestsLlmTransportGameTests {
         var response = new JsonObject(); response.add("choices", choices);
         return response.toString();
     }
-    private static JsonObject tool(String id, String name, String arguments) {
+    static JsonObject tool(String id, String name, String arguments) {
         var function = new JsonObject(); function.addProperty("name", name); function.addProperty("arguments", arguments);
         var tool = new JsonObject(); tool.addProperty("id", id); tool.addProperty("type", "function"); tool.add("function", function);
         return tool;
@@ -269,6 +269,16 @@ public final class ContactQuestsLlmTransportGameTests {
                         "Malformed tool arguments were not identified without exposing provider content");
             }
             endpoint.request();
+            var cut = JsonParser.parseString(completion(new JsonPrimitive(""), null)).getAsJsonObject();
+            cut.getAsJsonArray("choices").get(0).getAsJsonObject().addProperty("finish_reason", "length");
+            endpoint.answer(200, cut.toString());
+            try {
+                NpcLlmTransport.INSTANCE.call(provider, input);
+                throw new AssertionError("An answer that was cut off was accepted");
+            } catch (IllegalArgumentException expected) {
+                helper.assertTrue(expected.getMessage().contains("maxTokens = 512"), "The administrator is not told to raise maxTokens: " + expected.getMessage());
+            }
+            endpoint.request();
             endpoint.answer(200, completion(new JsonPrimitive("{\"reply\":"), null));
             try {
                 NpcLlmTransport.INSTANCE.call(provider, input);
@@ -331,12 +341,20 @@ public final class ContactQuestsLlmTransportGameTests {
             var limits = new NpcLlmConfig.RewardLimits(2, 7, 9, false, List.of("#c:gems"), List.of("minecraft:diamond"));
             endpoint.answer(200, reaction("Limits announced", "keep"));
             NpcLlmTransport.INSTANCE.call(custom, new NpcLlmTransport.Input("NPC", "Persona", "model", "default", List.of(), "text",
-                    Set.of("publish_quest"), limits, false));
-            var function = endpoint.request().body.getAsJsonArray("tools").get(0).getAsJsonObject().getAsJsonObject("function");
+                    Set.of("publish_quest"), limits, false, Map.of(), "zh_cn"));
+            var sent = endpoint.request().body;
+            helper.assertTrue(sent.getAsJsonArray("messages").get(1).getAsJsonObject().get("content").getAsString().contains("the language of their game, zh_cn"),
+                    "The model does not know which language to use when the letter has no words");
+            var function = sent.getAsJsonArray("tools").get(0).getAsJsonObject().getAsJsonObject("function");
             String description = function.get("description").getAsString();
             helper.assertTrue(description.contains("at most 2 rewards, 7 of one item, 9 items") && description.contains("#c:gems")
                     && description.contains("minecraft:diamond") && !function.toString().contains("ftbquests:checkmark"),
                     "The model was not told about the server's publication limits");
+            // 打勾任务点一下就完成，要告诉模型别拿它代替真正要做的事。
+            var tasks = NpcLlmTransport.INSTANCE.schema("publish_quest").getAsJsonObject("function").getAsJsonObject("parameters")
+                    .getAsJsonObject("properties").getAsJsonObject("tasks").getAsJsonObject("items").getAsJsonObject("properties");
+            helper.assertTrue(tasks.getAsJsonObject("type").get("description").getAsString().contains("ftbquests:checkmark")
+                    && !function.toString().contains("single click"), "The model was not warned about checkmark tasks, or was warned although they are off");
         }
         helper.succeed();
     }

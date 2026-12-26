@@ -5713,6 +5713,26 @@
       ]
     },
     {
+      "id": "gametest.aiCorrectsARejectedQuestInTheSameLetter",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "The model may correct a rejected quest or publish after a lookup in the same letter, knows its earlier quests and their progress, and has to stop after three rounds",
+      "phases": [
+        "server"
+      ]
+    },
+    {
+      "id": "gametest.aiToolRoundsContinueAfterARestart",
+      "scope": "server",
+      "required": true,
+      "implementation": "implemented",
+      "description": "Tool rounds survive a restart and are not executed again",
+      "phases": [
+        "server"
+      ]
+    },
+    {
       "id": "gametest.aiRequestLimitCountsRetriesAndTools",
       "scope": "server",
       "required": true,
@@ -6931,6 +6951,16 @@
       "required": true,
       "implementation": "implemented",
       "description": "收件人可以从用过的名字里选，也可以输入新的；取消时不改变，并回到原来的编辑界面",
+      "phases": [
+        "client-smoke"
+      ]
+    },
+    {
+      "id": "client.mail_ui.new_object_settings",
+      "scope": "client",
+      "required": true,
+      "implementation": "implemented",
+      "description": "在编辑器里新建寄包裹、寄红包任务和包裹、红包奖励时，选好物品就接着填收件人和数量；取消时什么都不建",
       "phases": [
         "client-smoke"
       ]

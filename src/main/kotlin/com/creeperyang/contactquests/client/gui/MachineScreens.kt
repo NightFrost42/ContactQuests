@@ -207,6 +207,6 @@ class RecipientPicker private constructor(private val names: List<String>, priva
     override fun entries(): List<Entry> = names.map { Entry(it) }
     override fun select(name: String) = done(name)
     override fun doCancel() = done(null)
-    override fun doAccept() = done(null)
+    override fun keep() = done(null)
     override fun onBack() = done(null)
 }

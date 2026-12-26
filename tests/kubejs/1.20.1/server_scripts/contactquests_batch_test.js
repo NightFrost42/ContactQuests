@@ -78,6 +78,6 @@
       b.template('send_item', { chapter: 'cqtest:script/main', key: 'cqtest:script/' + 'template', npc: npc, item: Item.of('minecraft:coal'), count: 3 + 2 }).forEach(key => made.push(String(key)))
     })
     check(made.join() === 'cqtest:script/template' && Number(ContactQuests.listTasks(level, made[0]).get(0).count) === 5
-      && String(ContactQuests.getQuest(level, made[0]).rawTitle) === '寄给CQScript的包裹', 'The template was not filled in: ' + made)
+      && String(ContactQuests.listTasks(level, made[0]).get(0).targetAddressee) === 'CQScript' && !String(ContactQuests.getQuest(level, made[0]).rawTitle), 'The template was not filled in: ' + made)
   })
 })()

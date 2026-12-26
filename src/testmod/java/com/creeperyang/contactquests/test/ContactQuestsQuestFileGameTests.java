@@ -332,11 +332,15 @@ public final class ContactQuestsQuestFileGameTests {
         for (var entry : keys.entrySet()) for (String key : entry.getValue()) {
             var quest = quest(key);
             String text = quest.getRawTitle() + quest.getRawDescription();
-            helper.assertTrue(!quest.getRawTitle().isEmpty() && !text.contains("{") && !quest.getTasks().isEmpty(), entry.getKey() + " was not filled in: " + text);
+            helper.assertTrue(!com.creeperyang.contactquests.quest.QuestTexts.INSTANCE.name(quest).getString().isEmpty() && !text.contains("{") && !quest.getTasks().isEmpty(), entry.getKey() + " was not filled in: " + text);
         }
         helper.assertTrue(keys.get("unlock_clue").equals(List.of(id + "/unlock_clue", id + "/unlock_clue/found")) && keys.get("either_or").size() == 2, "Unexpected quests: " + keys);
-        helper.assertTrue(quest(id + "/send_item").getRawTitle().equals("寄给" + npc + "的包裹") && ((ParcelTask) task(id + "/send_item", 0)).getCount() == 8,
-                "Defaults or parameters inside a text are wrong: " + quest(id + "/send_item").getRawTitle());
+        // 不写标题时按物品显示，同一个收件人的几个订单才分得清。
+        var sent = quest(id + "/send_item");
+        String shown = com.creeperyang.contactquests.quest.QuestTexts.INSTANCE.name(sent).getString();
+        helper.assertTrue(sent.getRawTitle().isEmpty() && shown.contains(npc) && shown.contains("×8") && sent.getRawDescription().toString().contains("寄给" + npc)
+                        && ((ParcelTask) task(id + "/send_item", 0)).getCount() == 8,
+                "Defaults or parameters inside a text are wrong: " + shown + " / " + sent.getRawDescription());
 
         // 填写的数量保留数字类型；x、y 是整组任务的偏移；前置加给没有自己前置的任务。
         apply(helper, batch -> batch.template("either_or", with(required.get("either_or"), "chapter", id, "key", id + "/moved", "firstCount", 3.0, "x", 10, "y", 2,

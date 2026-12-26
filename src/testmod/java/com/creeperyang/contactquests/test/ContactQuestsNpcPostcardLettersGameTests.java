@@ -46,26 +46,24 @@ public final class ContactQuestsNpcPostcardLettersGameTests {
     /**
      * Independent conservative oracle using substring boundaries: LF ends a line, overflow rewinds
      * to the final ASCII space (including the overflowing space), and terminal LF adds no extra line.
-     * Each code point is charged 12 pixels, exceeding the bundled default font's advances.
+     * Printable ASCII is charged 8 pixels and everything else 12, exceeding the bundled default font's advances.
      */
     private static List<String> worstCaseLines(String text, int width) {
         List<String> lines = new ArrayList<>();
-        int columns = width / 12;
         for (int start = 0; start < text.length();) {
-            int limit = text.offsetByCodePoints(start, Math.min(columns, text.codePointCount(start, text.length())));
-            int newline = text.indexOf('\n', start);
-            int end;
-            if (newline >= 0 && newline <= limit) end = newline + 1;
-            else if (limit == text.length()) end = limit;
-            else if (text.charAt(limit) == ' ') end = limit + 1;
-            else {
-                int space = text.lastIndexOf(' ', limit - 1);
-                end = space >= start ? space + 1 : limit;
-            }
+            int newline = text.indexOf('\n', start), limit = newline < 0 ? text.length() : newline, end = limit;
+            while (pixels(text.substring(start, end)) > width) end = text.offsetByCodePoints(end, -1);
+            if (end == limit) end = newline < 0 ? limit : newline + 1;
+            else if (text.charAt(end) == ' ') end++;
+            else if (text.lastIndexOf(' ', end - 1) >= start) end = text.lastIndexOf(' ', end - 1) + 1;
             lines.add(text.substring(start, end));
             start = end;
         }
         return lines;
+    }
+
+    private static int pixels(String text) {
+        return text.codePoints().map(point -> point >= 32 && point <= 126 ? 8 : 12).sum();
     }
 
     private static void fits(GameTestHelper helper, String part, int width, int height) {
@@ -77,8 +75,7 @@ public final class ContactQuestsNpcPostcardLettersGameTests {
         for (String line : lines) {
             int end = line.length();
             while (end > 0 && (line.charAt(end - 1) == ' ' || line.charAt(end - 1) == '\n')) end--;
-            String visible = line.substring(0, end);
-            helper.assertTrue(visible.codePointCount(0, visible.length()) * 12 <= width,
+            helper.assertTrue(pixels(line.substring(0, end)) <= width,
                     "Conservative native line exceeds the postcard width");
         }
     }
@@ -113,7 +110,7 @@ public final class ContactQuestsNpcPostcardLettersGameTests {
     public static void npcPostcardLayoutRespectsNativeWrapBoundaries(GameTestHelper helper) {
         // Native StringSplitter first emits the leading space alone, then wraps the long word.
         // The previous token estimator incorrectly fitted this entire input into two rows.
-        helper.assertTrue(NpcPostcardLetters.split(" xxxx", 36, 24).equals(List.of(" xxx", "x")),
+        helper.assertTrue(NpcPostcardLetters.split(" xxxx", 24, 24).equals(List.of(" xxx", "x")),
                 "Leading space plus a long word overflowed the native read screen");
         helper.assertTrue(NpcPostcardLetters.split("a\n", 12, 12).equals(List.of("a\n"))
                         && NpcPostcardLetters.split("\n\n", 12, 12).equals(List.of("\n", "\n")),
@@ -124,6 +121,18 @@ public final class ContactQuestsNpcPostcardLettersGameTests {
             helper.assertTrue(String.join("", parts).equals(text), "Layout boundary changed the exact source body");
             for (var part : parts) fits(helper, part, 180, 96);
         }
+        // 换下一张时不把单词和句子切成两半。
+        String english = "The road over the pass is open again. Bring rope, a lantern and a warm coat before the snow returns.\n".repeat(6);
+        var cards = NpcPostcardLetters.split(english, 180, 96);
+        helper.assertTrue(String.join("", cards).equals(english) && cards.size() > 1 && cards.stream().allMatch(part -> part.endsWith(". ") || part.endsWith("\n")),
+                "A card ends in the middle of a sentence: " + cards);
+        String chinese = "山口的路又通了，趁雪还没下来，带上绳子、提灯和厚衣服。路上要是遇见狼群，别跟它们硬拼。".repeat(5);
+        cards = NpcPostcardLetters.split(chinese, 180, 96);
+        helper.assertTrue(String.join("", cards).equals(chinese) && cards.size() > 1 && cards.stream().allMatch(part -> part.endsWith("。")),
+                "A card ends in the middle of a sentence: " + cards);
+        String words = "lantern ".repeat(60);
+        cards = NpcPostcardLetters.split(words, 180, 96);
+        helper.assertTrue(String.join("", cards).equals(words) && cards.stream().allMatch(part -> part.endsWith(" ")), "A word was cut in two: " + cards);
         String limit = "a".repeat(1023);
         helper.assertTrue(NpcPostcardLetters.split(limit, 24000, 12).equals(List.of(limit))
                         && NpcPostcardLetters.split(limit + "b", 24000, 12).equals(List.of(limit, "b")),

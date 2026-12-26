@@ -41,7 +41,8 @@ jobs:
       - name: Check the script type declarations and examples
         run: |
           npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types
-          npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs
+          npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs/legacy
+          npx --yes -p typescript@5.9.3 tsc -p tests/kubejs/types/probejs/official
       - name: Run server GameTests
         run: python3 tests/runner/run-tests.py server --run-id ci-server
       - name: Kill the server again and again and compare the save

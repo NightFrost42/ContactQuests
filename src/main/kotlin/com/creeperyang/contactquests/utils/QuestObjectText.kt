@@ -4,8 +4,7 @@ import com.creeperyang.contactquests.quest.reward.ParcelChoiceReward
 import com.creeperyang.contactquests.quest.reward.ParcelRandomReward
 import com.creeperyang.contactquests.quest.reward.ParcelReward
 import com.creeperyang.contactquests.quest.reward.RedPacketReward
-import com.creeperyang.contactquests.quest.task.ParcelTask
-import com.creeperyang.contactquests.quest.task.RedPacketTask
+import com.creeperyang.contactquests.quest.task.ContactTask
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile
 import dev.ftb.mods.ftbquests.quest.Quest
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase
@@ -34,8 +33,7 @@ object QuestObjectText {
             is ParcelRandomReward -> obj.table?.rawTitle?.takeIf { it.isNotBlank() && obj !is ParcelChoiceReward }
                 ?.let(Component::literal) ?: obj.type.displayName.copy()
             is ItemTask -> itemTitle(obj.itemStack, obj.maxProgress)
-            is ParcelTask -> itemTitle(obj.itemStack, obj.count)
-            is RedPacketTask -> itemTitle(obj.itemStack, obj.count)
+            is ContactTask -> obj.altTitle
             is Reward -> obj.type.displayName.copy()
             is Task -> obj.type.displayName.copy()
             else -> Component.literal(obj.codeString)

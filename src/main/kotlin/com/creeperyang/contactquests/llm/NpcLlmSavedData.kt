@@ -14,7 +14,14 @@ class NpcLlmSavedData : SavedData() {
     data class Turn(val role: String, val text: String)
     data class Mail(val id: UUID, val playerId: UUID, val text: String, val items: List<ItemStack>)
     data class RewardEscrow(val playerId: UUID, val items: MutableList<ItemStack> = mutableListOf())
-    data class ToolState(val id: String, val name: String, val arguments: String, var result: String? = null)
+    /** [round] 是第几轮，从 0 开始；一封信可能要用好几轮工具。 */
+    data class ToolState @JvmOverloads constructor(
+        val id: String,
+        val name: String,
+        val arguments: String,
+        var result: String? = null,
+        val round: Int = 0
+    )
     data class Conversation(
         val key: String,
         val npc: String,
@@ -142,6 +149,7 @@ class NpcLlmSavedData : SavedData() {
                                 putString("name", tool.name)
                                 putString("arguments", tool.arguments)
                                 tool.result?.let { putString("result", it) }
+                                if (tool.round > 0) putInt("round", tool.round)
                             })
                         }
                     })
@@ -242,7 +250,8 @@ class NpcLlmSavedData : SavedData() {
                         tool.getString("id"),
                         tool.getString("name"),
                         tool.getString("arguments"),
-                        if (tool.contains("result")) tool.getString("result") else null
+                        if (tool.contains("result")) tool.getString("result") else null,
+                        tool.getInt("round")
                     ))
                 }
                 decodeMail(t, "inbox", c.inbox)

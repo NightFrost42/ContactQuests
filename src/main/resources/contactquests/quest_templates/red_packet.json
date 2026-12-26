@@ -8,7 +8,7 @@
     "item": null,
     "blessing": null,
     "count": 16,
-    "title": { "zh_cn": "{npc}的委托", "en_us": "A job for {npc}" },
+    "title": "",
     "description": { "zh_cn": "{npc}急需一批材料，报酬装在红包里。", "en_us": "{npc} needs supplies and will pay with a red packet." },
     "rewardItem": "minecraft:emerald",
     "rewardCount": 5

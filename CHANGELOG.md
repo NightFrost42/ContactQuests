@@ -30,6 +30,13 @@ All notable changes to **ContactQuests** are documented in this file.
 
 **修复**
 
+- **编辑器**　新建寄件任务或邮寄奖励时，选好物品会接着打开设置，直接填收件人和数量。选收件人的界面打开就能打字，输入后按回车或点“确认”就能用，不必先在名单里点一下。
+- **重复提示**　单人玩家收到任务寄来的邮件时，不再连着弹两次提示。
+- **AI 委托**　AI 填错委托时，现在能在同一封信里改正再发；以前信里说给了委托，任务书里却没有。它也知道自己发过哪些委托、完成得怎样，会用玩家写信的语言回信（信里没写字时，用玩家的游戏语言），新委托不再和旧的叠在同一个位置。它会说对收到了什么，也不再用点一下就完成的打勾任务代替要寄东西的委托。
+- **AI 长信**　一张写不下时，在一句话结束的地方换下一张，不再把单词切成两半；英文信用的明信片也更少。
+- **AI 回信被截断**　会先思考的模型容易超出长度上限，然后反复重试、反复花钱。默认上限从 1024 提高到 4096，仍然超出时日志会写明原因。配置里写过 `maxTokens` 的不受影响。
+- **模板**　`send_item` 和 `red_packet` 没写标题时，任务名写明寄什么给谁，同一个 NPC 的几个任务不再同名。
+- **ProbeJS**　和 ProbeJS Legacy 6 或 ProbeJS 7 一起安装时，本模组脚本的补全和检查照常可用。
 - **用词**　界面里“信件”和“明信片”混用的地方已统一。
 - **脚本**　只检查任务定义（`ContactQuests.check`）之后，收件人名单不再需要重新整理。
 
@@ -64,6 +71,13 @@ The documentation is on the [wiki](https://github.com/NightFrost42/ContactQuests
 
 **Fixes**
 
+- **Editor** After you pick the item for a new mail task or mail reward, its settings open, so you can fill in the recipient and amount right away. The recipient list takes your typing as soon as it opens. Press Enter or click Accept to use the name; there is no need to click it in the list first.
+- **Double notice** Players on their own no longer see two pop-ups for every letter from a quest.
+- **AI quests** When the AI makes a mistake in a quest, it can now correct it in the same letter. Before, the letter promised a quest that was not in the quest book. The AI also knows which quests it gave out and how far they are, answers in the language of the player's letter (or of their game, if the letter has no words), and no longer places new quests on top of old ones. It names the items it received correctly, and no longer uses a one-click checkmark task where you should mail something.
+- **Long AI letters** A letter that needs several cards now continues after the end of a sentence instead of cutting words in two, and English letters need fewer cards.
+- **Cut off AI letters** Models that think first often hit the length limit, then retried and cost money again and again. The default limit is now 4096 instead of 1024, and the log names the reason if that is still too little. A `maxTokens` you have set yourself stays as it is.
+- **Templates** Without a title, `send_item` and `red_packet` name the quest after what goes to whom, so several quests for one NPC can be told apart.
+- **ProbeJS** Completion and checks for this mod's scripts keep working next to ProbeJS Legacy 6 or ProbeJS 7.
 - **Wording** Letters and postcards are no longer mixed up in the interface.
 - **Scripts** Only checking quest definitions (`ContactQuests.check`) no longer makes the recipient list be rebuilt.
 
