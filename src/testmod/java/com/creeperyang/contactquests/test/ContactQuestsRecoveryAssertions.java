@@ -557,12 +557,12 @@ public final class ContactQuestsRecoveryAssertions {
             else if (!ledger.done.contains(quest.id)) for (var task : quest.getTasks()) ordered += progress().getProgress(task);
         }
         // 底账和进度、在途的寄件一直对得上，截止后才能一个不差地退回去。
-        compare(problems, "goods on record for the orders", ordered, OrderReceipts.Companion.get(level.getServer()).getReceipts().stream()
-                .flatMap(receipt -> receipt.getItems().stream()).mapToLong(ItemStack::getCount).sum());
+        compare(problems, "goods on record for the orders", ordered, recorded(level, true));
         compare(problems, "changes of the orders", ledger.serial, orders(level).getSerial());
         compare(problems, "orders in the quest book", live.size(), ServerQuestFile.INSTANCE.getAllChapters().stream()
                 .flatMap(chapter -> chapter.getQuests().stream()).filter(quest -> quest.getTags().contains("cq_orders")).count());
-        compare(problems, "cobblestone", 2L * STONES, found(level, Items.COBBLESTONE) + ordered + 2L * ledger.done.size());
+        // 没凑够的订单会先移走，寄来的东西最多过一秒退回，这期间只在底账里。
+        compare(problems, "cobblestone", 2L * STONES, found(level, Items.COBBLESTONE) + ordered + recorded(level, false) + 2L * ledger.done.size());
         compare(problems, "order rewards", (long) players.size() * ledger.done.size(), found(level, Items.QUARTZ));
         compare(problems, "shared order rewards", ledger.done.size(), found(level, Items.AMETHYST_SHARD));
         compare(problems, "coal", 2L * START, found(level, Items.COAL) + delivered + onTheWay);
@@ -571,6 +571,12 @@ public final class ContactQuestsRecoveryAssertions {
         compare(problems, "red packets", lapis, found(level, Items.LAPIS_LAZULI));
         compare(problems, "chosen rewards", gold, found(level, Items.GOLD_INGOT));
         if (!problems.isEmpty()) fail(level.getServer(), String.join(", ", problems) + " " + when, null);
+    }
+
+    /** 底账里还记着多少物品，[present] 表示订单还在不在任务书里。 */
+    private static long recorded(ServerLevel level, boolean present) {
+        return OrderReceipts.Companion.get(level.getServer()).getReceipts().stream().filter(receipt -> (ServerQuestFile.INSTANCE.getQuest(receipt.getQuest()) != null) == present)
+                .flatMap(receipt -> receipt.getItems().stream()).mapToLong(ItemStack::getCount).sum();
     }
 
     private static void compare(List<String> problems, String name, long expected, long found) {

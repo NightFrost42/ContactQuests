@@ -32,6 +32,11 @@ final class ContactQuestsOrderClientAssertions {
         var open = shown.stream().filter(quest -> !OrderMarks.closed(quest)).toList();
         if (open.size() != 2 || shown.size() != (waiting ? 4 : 2)) throw new IllegalStateException("The quest book shows " + shown.stream().map(quest -> quest.getTitle().getString()).toList());
         for (var quest : shown) {
+            // 做完的只等领奖励，不再写截止时间。
+            if (file.selfTeamData.isCompleted(quest)) {
+                if (!quest.getSubtitle().getString().isEmpty()) throw new IllegalStateException(quest.getTitle().getString() + " is done but shows \"" + quest.getSubtitle().getString() + "\"");
+                continue;
+            }
             var note = OrderMarks.note(quest, Minecraft.getInstance().level.getDayTime(), System.currentTimeMillis());
             if (note == null || !quest.getSubtitle().getString().contains(note.getString())) {
                 throw new IllegalStateException(quest.getTitle().getString() + " shows \"" + quest.getSubtitle().getString() + "\" instead of " + (note == null ? "a deadline" : note.getString()));
