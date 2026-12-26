@@ -12,7 +12,7 @@ object FtbCompat {
     /** [mixins] 是该功能必须接入的注入；[client] 为 true 的只在客户端检查。 */
     enum class Feature(val client: Boolean, vararg val mixins: String) {
         EDITOR(true, "GuiProvidersMixin", "QuestEditorMixin"),
-        QUEST_BOOK(true, "OtherButtonsPanelTopMixin", "TaskButtonMixin"),
+        QUEST_BOOK(true, "OtherButtonsPanelTopMixin", "TaskButtonMixin", "QuestDeadlineMixin"),
         SEALED(true, "MailRewardPresentationMixin", "RewardButtonMixin"),
         RULES(false, "QuestRulesMixin", "TeamDataRulesMixin"),
         QUEST_TEXT(false, "QuestTextMixin", "QuestTitleMixin"),

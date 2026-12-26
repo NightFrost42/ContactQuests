@@ -9,6 +9,7 @@ import com.creeperyang.contactquests.config.ContactConfig
 import com.creeperyang.contactquests.config.NpcConfigManager
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.llm.NpcLlmService
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.task.ContactTask
 import com.creeperyang.contactquests.quest.task.PostcardTask
 import com.creeperyang.contactquests.quest.task.RedPacketTask
@@ -50,7 +51,7 @@ internal object TaskMailAllocator {
         while (taskIds.isNotEmpty()) {
             val candidates = taskIds.mapNotNull { id ->
                 val task = strategy.taskMap[id] ?: return@mapNotNull null
-                if (teamData.isLocked || !teamData.canStartTasks(task.quest) || teamData.isCompleted(task)) return@mapNotNull null
+                if (teamData.isLocked || !teamData.canStartTasks(task.quest) || teamData.isCompleted(task) || OrderMarks.closed(task.quest)) return@mapNotNull null
                 val indices = remaining.indices.filter { matches(task, player, teamData, remaining[it]) }
                 val available = indices.sumOf { index -> progressStack(task, remaining[index]).count.toLong() }
                 val capacity = (task.getAmountNeeded(teamData) - queue.getPendingAmount(teamData.teamId, id)).coerceAtLeast(0L)

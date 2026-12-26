@@ -73,7 +73,7 @@ internal object AdminCommands {
         .append(finding.message)
 
     /** 点击后在任务书里打开。 */
-    private fun link(quest: Quest): Component = Component.translatable("contactquests.message.click_to_open", QuestTexts.name(quest)).withStyle {
+    fun link(quest: Quest): Component = Component.translatable("contactquests.message.click_to_open", QuestTexts.name(quest)).withStyle {
         it.withColor(ChatFormatting.AQUA)
             .withClickEvent(ClickEvent(ClickEvent.Action.RUN_COMMAND, "/contactquests open ${quest.codeString}"))
             .withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("contactquests.quest.id", quest.codeString)))

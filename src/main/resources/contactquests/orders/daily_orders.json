@@ -1,0 +1,55 @@
+{
+  // 每日订单示例。把 enabled 改成 true，再执行 /reload 就会生效。
+  // Example of daily orders. Set enabled to true, then run /reload.
+  "enabled": false,
+
+  // 订单放在哪个章节。没有这个章节时会用下面的标题和图标新建一个。
+  // The chapter for the orders. If it does not exist, it is created with the title and icon below.
+  "chapter": "daily_orders",
+  "title": { "zh_cn": "每日订单", "en_us": "Daily orders" },
+  "icon": "minecraft:clock",
+
+  // 多久一换，二选一："days": 1 是游戏里每过一天，"hours": 24 是现实里每天零点。
+  // How often the orders change. Use one: "days": 1 for every in-game day, or "hours": 24 for every real day at midnight.
+  "days": 1,
+
+  // 一次出几个。
+  // How many orders are shown at a time.
+  "amount": 3,
+
+  // "random" 是随机抽取，"in_order" 是按下面的顺序轮流出现。
+  // "random" draws them at random, "in_order" goes down the list below.
+  "pick": "random",
+
+  // 每个订单都用的设置。template 是任务样板的名字，其他几行是填给样板的参数。
+  // Settings shared by every order. template is the name of a quest template, the other lines fill it in.
+  "common": {
+    "template": "send_item",
+    "npc": "杂货店老板",
+    "rewardItem": "minecraft:emerald"
+  },
+
+  // 订单池。weight 越大越容易抽到，不写就是 1。
+  // All possible orders. A higher weight is drawn more often; it is 1 if left out.
+  "orders": [
+    { "item": "minecraft:wheat", "count": 32, "rewardCount": 2, "weight": 3 },
+    { "item": "minecraft:cod", "count": 16, "rewardCount": 3 },
+    { "item": "minecraft:oak_log", "count": 64, "rewardCount": 3 },
+    { "item": "minecraft:white_wool", "count": 16, "rewardCount": 2 },
+    { "item": "minecraft:honey_bottle", "count": 4, "rewardCount": 5 },
+    { "item": "minecraft:coal", "count": 48, "rewardCount": 4 },
+
+    // 也可以写完整的任务，和任务定义文件里的写法一样。
+    // A complete quest works too, written the same way as in a quest definition file.
+    {
+      "title": { "zh_cn": "给镇上的南瓜派", "en_us": "Pies for the town" },
+      "tasks": [
+        { "type": "parcel", "npc": "杂货店老板", "item": "minecraft:pumpkin_pie", "count": 8 }
+      ],
+      "rewards": [
+        { "type": "parcel", "npc": "杂货店老板", "item": "minecraft:emerald", "count": 4 },
+        { "type": "parcel", "npc": "杂货店老板", "item": "minecraft:cookie", "count": 8 }
+      ]
+    }
+  ]
+}

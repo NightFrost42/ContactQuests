@@ -6,6 +6,7 @@ import com.creeperyang.contactquests.compat.kubejs.KubeJSNpcSavedData
 import com.creeperyang.contactquests.llm.NpcLlmConfig
 import com.creeperyang.contactquests.llm.NpcLlmSavedData
 import com.creeperyang.contactquests.llm.NpcLlmService
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.reward.ParcelRewardBase
 import com.creeperyang.contactquests.quest.task.ContactTask
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile
@@ -147,7 +148,7 @@ internal object NpcTargetResolver {
         val level = player.serverLevel()
 
         fun checkAndAdd(task: Task, targetName: String) {
-            if (teamData.canStartTasks(task.quest) && !teamData.isCompleted(task)) {
+            if (teamData.canStartTasks(task.quest) && !teamData.isCompleted(task) && !OrderMarks.closed(task.quest)) {
                 available[targetName] = if (enableDelay) NpcConfigManager.getDeliveryTime(targetName, level) else 0
             }
         }

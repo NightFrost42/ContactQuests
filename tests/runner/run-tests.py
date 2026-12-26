@@ -283,6 +283,8 @@ def stage_documents(game_dir):
     parts = ["const Documents = Java.loadClass('com.creeperyang.contactquests.test.ContactQuestsExampleScripts')\n"]
     imports = game_dir / "config/contactquests/quests"
     imports.mkdir(parents=True, exist_ok=True)
+    orders = game_dir / "contactquests-documented-orders"
+    orders.mkdir(parents=True, exist_ok=True)
     for page in sorted(Path(os.environ.get("CQ_WIKI") or ROOT / "docs/wiki").glob("*.md")):
         blocks = re.findall(r"^```(js|json)\n(.*?)^```", page.read_text(encoding="utf-8"), re.S | re.M)
         for number, (language, block) in enumerate(blocks, 1):
@@ -292,6 +294,8 @@ def stage_documents(game_dir):
                 parts.append(f"Documents.add({json.dumps(name)}, (ContactEvents, ServerEvents) => {{\n{script}\n}})\n")
             elif language == "json" and '"chapters"' in block:
                 (imports / f"{name}.json").write_text(block, encoding="utf-8")
+            elif language == "json" and '"orders"' in block:
+                (orders / f"{name}.json").write_text(block, encoding="utf-8")
     (game_dir / "kubejs/server_scripts/contactquests_documents.js").write_text("".join(parts), encoding="utf-8")
 
 

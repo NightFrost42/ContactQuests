@@ -6,6 +6,7 @@ import com.creeperyang.contactquests.client.util.MailItemInteraction
 import com.creeperyang.contactquests.client.util.RecipientFiller
 import com.creeperyang.contactquests.client.util.TooltipUtils
 import com.creeperyang.contactquests.compat.contact.ContactCompat
+import com.creeperyang.contactquests.order.OrderMarks
 import com.creeperyang.contactquests.quest.task.ContactTask
 import dev.ftb.mods.ftblibrary.ui.Button
 import dev.ftb.mods.ftblibrary.ui.Panel
@@ -72,6 +73,7 @@ abstract class BaseValidTaskScreen<T : ContactTask>(val task: T, private val sub
     private fun blocker(player: Player): Component? = when {
         postmarked() -> Component.translatable("contactquests.slip.completed")
         coveredByTransit() -> Component.translatable("contactquests.mail.covered")
+        OrderMarks.closed(task.quest) -> Component.translatable("contactquests.order.closed")
         team()?.canStartTasks(task.quest) == false -> Component.translatable("contactquests.slip.locked")
         validSlot(player) == -1 -> missingPaper()
         else -> null
@@ -82,6 +84,8 @@ abstract class BaseValidTaskScreen<T : ContactTask>(val task: T, private val sub
         val waiting = team()?.let { ClientMailStatus.pending(task, it) > 0 } == true
         return listOfNotNull(
             reason?.let { Note(it, if (postmarked()) MailUi.Tone.GOOD else if (coveredByTransit()) MailUi.Tone.INFO else MailUi.Tone.WARN) },
+            // 已经截止或全部寄出后，就不用再提醒时间了。
+            if (coveredByTransit() || OrderMarks.closed(task.quest)) null else ClientMailStatus.deadline(task.quest)?.let { Note(it, MailUi.Tone.INFO) },
             if (postmarked() || coveredByTransit()) null else stockNote(player),
             if (waiting) Note(ClientMailStatus.eta(task), MailUi.Tone.INFO) else null
         )

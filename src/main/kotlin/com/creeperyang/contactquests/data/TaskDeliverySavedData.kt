@@ -159,7 +159,11 @@ class TaskDeliverySavedData : SavedData() {
 
         val countToSubmit = parcel.amount.coerceAtMost(task.getAmountNeeded(teamData))
         if (countToSubmit > 0) {
-            teamData.addProgress(task, countToSubmit)
+            // 整队共享的奖励要有一名在线队员才能自动寄出。都不在线时，下次有人登录再寄。
+            val online = teamData.onlineMembers
+            val member = online.firstOrNull { it.uuid == parcel.playerUUID } ?: online.firstOrNull()
+            if (member == null) teamData.addProgress(task, countToSubmit)
+            else questFile.withPlayerContext(member) { teamData.addProgress(task, countToSubmit) }
         }
 
         val player = level.server.playerList.getPlayer(parcel.playerUUID)
