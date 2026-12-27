@@ -4,6 +4,7 @@ import com.creeperyang.contactquests.client.ClientMailStatus;
 import com.creeperyang.contactquests.client.gui.ChoicePostcardScreen;
 import com.creeperyang.contactquests.client.gui.ChoiceRewardScreen;
 import com.creeperyang.contactquests.client.gui.ContactConfigScreen;
+import com.creeperyang.contactquests.client.gui.MachineScreen;
 import com.creeperyang.contactquests.client.gui.MailLogScreen;
 import com.creeperyang.contactquests.client.gui.ParcelTagSelectionScreen;
 import com.creeperyang.contactquests.client.gui.TagSelectionScreen;
@@ -12,6 +13,10 @@ import com.creeperyang.contactquests.data.MailKind;
 import com.creeperyang.contactquests.data.MailRecord;
 import com.creeperyang.contactquests.data.MailState;
 import com.creeperyang.contactquests.machine.DispatchStrategy;
+import com.creeperyang.contactquests.machine.MachineMenu;
+import com.creeperyang.contactquests.machine.MachineState;
+import com.creeperyang.contactquests.machine.MachineStatus;
+import com.creeperyang.contactquests.machine.MachineView;
 import com.creeperyang.contactquests.network.ChoicePostcardMessage;
 import com.creeperyang.contactquests.network.MailPageMessage;
 import com.creeperyang.contactquests.network.TaskTransitMessage;
@@ -131,6 +136,7 @@ final class ContactQuestsUiGallery {
                         : com.creeperyang.contactquests.utils.PostcardUtils.INSTANCE.styleName(style), style -> kotlin.Unit.INSTANCE).openGui());
         PAGES.put("dispatcher", () -> dispatcher(false));
         PAGES.put("dispatcher_upgraded", () -> dispatcher(true));
+        PAGES.put("dispatcher_notes", () -> dispatcher(true));
         PAGES.put("dispatcher_recipient", () -> new com.creeperyang.contactquests.client.gui.RecipientPicker(
                 List.of("会长", "旅行商人", "老猎人", "药剂师", "铁匠"), "会长", name -> kotlin.Unit.INSTANCE).openGui());
         PAGES.put("collector", () -> server = onServer(player -> ContactQuestsMachineFixtures.collector(player.serverLevel(), machines).use(player)));
@@ -289,7 +295,10 @@ final class ContactQuestsUiGallery {
             inside(frame, whole, "window");
             whole = frame;
             for (var slot : container.getMenu().slots) boxes.add(new int[]{left + slot.x - 1, top + slot.y - 1, left + slot.x + 17, top + slot.y + 17});
-            if (container instanceof com.creeperyang.contactquests.client.gui.MachineScreen<?> machine) boxes.add(machine.getTextArea());
+            if (container instanceof MachineScreen<?> machine) {
+                boxes.add(machine.getTextArea());
+                explains(machine);
+            }
         }
         for (int i = 0; i < boxes.size(); i++) {
             int[] a = boxes.get(i);
@@ -301,6 +310,39 @@ final class ContactQuestsUiGallery {
                 }
             }
         }
+    }
+
+    /** 机器停下的每种原因、任务名和跳过任务的提示，都要在界面上写完整，不用悬停。 */
+    private static void explains(MachineScreen<?> machine) {
+        var menu = machine.getMenu();
+        var before = menu.getView();
+        for (var state : MachineState.values()) {
+            Object[] values = switch (state) {
+                case WAITING -> new Object[]{"旅行商人", Component.translatable("item.minecraft.glow_berries"), 128};
+                case UNKNOWN_RECIPIENT, AI_RECIPIENT, NOT_NEEDED -> new Object[]{"旅行商人"};
+                case WRAPPING, GOODS -> new Object[]{12};
+                default -> new Object[0];
+            };
+            for (String note : List.of("undecided", "personal")) {
+                notes(menu, state, values, note);
+                var rows = machine.getTextRows();
+                if (rows.isEmpty() || rows.stream().anyMatch(row -> row.endsWith("...") || row.endsWith("…"))) {
+                    throw new IllegalStateException("The machine screen cuts off " + state + " with " + note + ": " + rows);
+                }
+            }
+        }
+        menu.setView(before);
+    }
+
+    /** 换上一种情况的说明。会挑任务的几种情况带着任务名和一条补充。 */
+    private static void notes(MachineMenu menu, MachineState state, Object[] values, String... notes) {
+        var status = new MachineStatus(state, values);
+        boolean chooses = List.of(MachineState.WAITING, MachineState.WRAPPING, MachineState.UNWANTED, MachineState.NO_TASK, MachineState.NO_PINNED).contains(state);
+        if (chooses) for (String note : notes) status.note(note, 12);
+        var lines = new ArrayList<Component>(List.of(status.text()));
+        lines.addAll(status.getNotes());
+        boolean named = state == MachineState.WAITING || state == MachineState.WRAPPING;
+        menu.setView(new MachineView(lines, named ? supply() : 0, menu.getView().getRecipient(), menu.getView().getStrategy(), true, true));
     }
 
     private static void inside(int[] box, int[] outer, String name) {
@@ -427,6 +469,10 @@ final class ContactQuestsUiGallery {
                 row(MailKind.TASK, MailState.DELIVERED, "铁匠", 0, 0, now - 90000, null));
         status.receivePage(new MailPageMessage(team, true, com.creeperyang.contactquests.network.RequestMailPage.CONTACTS, met.size(), true, now, met));
         if (index < pages.size() && pages.get(index).equals("contacts_empty")) forgetEveryone();
+        // 说明最长时的样子：两种跳过的任务都有。
+        if (index < pages.size() && pages.get(index).equals("dispatcher_notes") && Minecraft.getInstance().screen instanceof MachineScreen<?> machine) {
+            notes(machine.getMenu(), MachineState.WAITING, new Object[]{"会长", Component.translatable("item.minecraft.iron_ingot"), 20}, "undecided", "personal");
+        }
     }
 
     private static MailRecord row(MailKind kind, MailState state, String peer, long amount, int ticks, long time, net.minecraft.world.item.Item item) {

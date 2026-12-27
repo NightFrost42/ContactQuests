@@ -75,7 +75,7 @@ With the upgrade, the dispatcher looks at the tasks your team can do and mails g
 Click the button for the next order, right-click for the previous one.
 
 - With **Whole tasks** on, a task is mailed only after everything it needs is here, even if a redstone signal arrives. A task that is larger than one parcel is mailed parcel by parcel.
-- Tasks where you can only take one side are skipped until you choose. Mail for AI NPCs is also left to you. The screen says how many were skipped.
+- Tasks where you can only take one side are skipped until you choose. Mail for AI NPCs is also left to you. The screen says how many are waiting for you.
 - With the upgrade, the chosen recipient is only used for sealed mail.
 
 ## Together with Create
@@ -108,7 +108,7 @@ Right-click it. The top of the screen says what it is waiting for. With Jade, lo
 | The mailbox does not belong to this team | Bind the mailbox to your team with a binding card first |
 | More wrapping needed | Add envelopes or wrapping paper |
 | Does not need this right now | The task is done, locked or past its deadline, or enough is already on the way. Take the goods out |
-| Skipped tasks where you can only take one side | Mail one parcel by hand to choose a side. After that it works by itself |
+| Tasks wait: pick a side | Mail one parcel by hand to choose a side. After that it works by itself |
 | Its binding is no longer valid | The player who bound it or a teammate right-clicks it to bind it to their current team |
 
 Servers can turn both machines off, or let the dispatcher work without wrapping. See [Configuration](./Configuration).

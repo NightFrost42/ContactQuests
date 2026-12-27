@@ -2,6 +2,16 @@
 
 All notable changes to **ContactQuests** are documented in this file.
 
+## [2.4.1-1.21.1] - 2026-12-28
+
+### 🇨🇳 中文更新日志
+
+- **寄件台说明显示不全**　装了派件升级后，说明最后一行经常被切掉一半，看不出有几个任务在等你选边、有几个要你亲手寄。现在说明从三行加到四行，这两条提示也写短了，中英文界面都能一眼看完。文字实在太长时末尾会有省略号，把鼠标移到说明上可以看全文。
+
+### 🇺🇸 English
+
+- **Cut-off text on the Mail Dispatcher** With a Dispatch Upgrade installed, the last line of the notes was often cut in half, so you could not see how many tasks wait for you to pick a side or have to be mailed by hand. The notes now have four lines instead of three, and both messages are shorter. If a text is still too long, it ends with an ellipsis, and hovering over the notes shows all of it.
+
 ## [2.4.0-1.21.1] - 2026-12-27
 
 ### 🇨🇳 中文更新日志
