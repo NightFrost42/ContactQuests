@@ -636,20 +636,21 @@ def required_phase_cases(coverage, phase, server_data, client_data=None):
             "failedCases": sorted(case_id for case_id in required & observed.keys() if not observed[case_id])}
 
 
-def write_server_properties(server_dir, port):
+def write_server_properties(server_dir, port, extra=""):
     # This test server accepts only local test clients and never exposes an
     # offline-mode server to the LAN or internet.
     (server_dir / "server.properties").write_text(
         f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
         "level-name=world\nspawn-protection=0\nview-distance=3\nsimulation-distance=3\n"
-        "gamemode=creative\nallow-flight=true\nmax-tick-time=120000\n", encoding="utf-8")
+        "gamemode=creative\nallow-flight=true\nmax-tick-time=120000\n" + extra, encoding="utf-8")
 
 
 def run_recovery(record, game_root, result_dir, platform, timeout):
     """Open one world again and again, killing the server at a random moment every time but the last."""
     server_dir = game_root / "recovery"
     stage(server_dir, kubejs=False)
-    write_server_properties(server_dir, reserve_local_port(platform))
+    # Random terrain can break the mailbox of the test, for example a mushroom where its upper half goes.
+    write_server_properties(server_dir, reserve_local_port(platform), "level-type=flat\n")
     for number in range(1, RECOVERY_ROUNDS + 1):
         last = number == RECOVERY_ROUNDS
         folder = result_dir / ("recovery" if last else f"recovery-round-{number}")

@@ -570,6 +570,10 @@ public final class ContactQuestsRecoveryAssertions {
         compare(problems, "parcel rewards", emeralds, found(level, Items.EMERALD));
         compare(problems, "red packets", lapis, found(level, Items.LAPIS_LAZULI));
         compare(problems, "chosen rewards", gold, found(level, Items.GOLD_INGOT));
+        // 绑定只该跟着邮箱方块一起消失，这里没人拆它。写明两格现在是什么，便于分清是场地还是模组的问题。
+        if (!team.getId().equals(PlatformHelper.getMailboxOwner(level.dimension(), MAILBOX.above()))) {
+            problems.add("the mailbox lost its team, its place now holds " + level.getBlockState(MAILBOX) + " and " + level.getBlockState(MAILBOX.above()));
+        }
         if (!problems.isEmpty()) fail(level.getServer(), String.join(", ", problems) + " " + when, null);
     }
 
