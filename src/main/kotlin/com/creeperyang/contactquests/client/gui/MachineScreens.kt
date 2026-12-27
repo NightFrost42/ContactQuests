@@ -20,7 +20,9 @@ import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.renderer.RenderType
+import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.Style
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
@@ -42,11 +44,18 @@ abstract class MachineScreen<T : MachineMenu>(menu: T, inventory: Inventory, tit
     /** 说明占的地方：左、上、右、下。 */
     val textArea get() = intArrayOf(leftPos + 8, topPos + textTop, leftPos + imageWidth - 8, topPos + textTop + TEXT_HEIGHT)
 
+    private fun quest(): Component? = menu.view.quest.takeIf { it != 0L && ClientQuestFile.exists() }?.let { ClientQuestFile.INSTANCE.getQuest(it) }
+        ?.let { Component.translatable("contactquests.machine.note.task", it.title) }
+
     /** 第一行说明此刻的情况，其余是任务和补充。 */
-    protected fun lines(): List<Component> {
-        val quest = menu.view.quest.takeIf { it != 0L && ClientQuestFile.exists() }?.let { ClientQuestFile.INSTANCE.getQuest(it) }
-        val lines = menu.view.lines
-        return lines.take(1) + listOfNotNull(quest?.let { Component.translatable("contactquests.machine.note.task", it.title) }) + lines.drop(1)
+    private fun lines(): List<Component> = menu.view.lines.take(1) + listOfNotNull(quest()) + menu.view.lines.drop(1)
+
+    /** 画出来的几行。任务名只占一行；放不下的文字以省略号结尾，指着说明能看到全部。 */
+    val textRows: List<String> get() {
+        val width = imageWidth - 24
+        fun wrap(line: Component) = font.splitter.splitLines(line, width, Style.EMPTY).map { it.string }
+        val rows = menu.view.lines.take(1).flatMap(::wrap) + listOfNotNull(quest()?.let { MailUi.fit(it.string, width) }) + menu.view.lines.drop(1).flatMap(::wrap)
+        return if (rows.size <= LINES) rows else rows.take(LINES - 1) + MailUi.fit(rows.drop(LINES - 1).joinToString(" "), width)
     }
 
     override fun renderBg(g: GuiGraphics, partialTick: Float, mouseX: Int, mouseY: Int) {
@@ -73,10 +82,11 @@ abstract class MachineScreen<T : MachineMenu>(menu: T, inventory: Inventory, tit
         MailUi.text(g, title, 9, 9, MailUi.INK)
         val team = MailUi.fit(menu.team.string, imageWidth - 30 - font.width(title))
         MailUi.text(g, team, imageWidth - 9 - font.width(team), 9, MailUi.INK_SOFT)
-        wrapped().take(LINES).forEachIndexed { index, line -> MailUi.text(g, line, 12, textTop + 4 + index * 10, if (index == 0) MailUi.INK else MailUi.INK_SOFT) }
+        val rows = textRows
+        // 写满时行距收紧一点，才放得下。
+        val step = if (rows.size < LINES) 10 else 9
+        rows.forEachIndexed { index, line -> MailUi.text(g, line, 12, textTop + 3 + index * step, if (index == 0) MailUi.INK else MailUi.INK_SOFT) }
     }
-
-    private fun wrapped(): List<String> = lines().flatMap { line -> font.splitter.splitLines(line, imageWidth - 24, net.minecraft.network.chat.Style.EMPTY).map { it.string } }
 
     override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         renderBackground(g)
@@ -85,13 +95,13 @@ abstract class MachineScreen<T : MachineMenu>(menu: T, inventory: Inventory, tit
         val slot = hoveredSlot
         if (slot != null && !slot.hasItem()) describe(slot)?.let { g.renderTooltip(font, font.split(it, 180), mouseX, mouseY) }
         // 说明放不下时，指着它能看到全部。
-        if (isHovering(8, textTop, imageWidth - 16, TEXT_HEIGHT, mouseX.toDouble(), mouseY.toDouble()) && wrapped().size > LINES)
+        if (isHovering(8, textTop, imageWidth - 16, TEXT_HEIGHT, mouseX.toDouble(), mouseY.toDouble()) && textRows.any { it.endsWith(CommonComponents.ELLIPSIS.string) })
             g.renderTooltip(font, lines().flatMap { font.split(it, 220) }, mouseX, mouseY)
     }
 
     protected companion object {
-        const val LINES = 3
-        const val TEXT_HEIGHT = LINES * 10 + 7
+        const val LINES = 4
+        const val TEXT_HEIGHT = LINES * 9 + 5
         const val SLOT_EDGE = 0xFFB59B6A.toInt()
         const val SLOT = 0xFFE2D3AC.toInt()
     }
